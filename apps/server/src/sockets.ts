@@ -82,6 +82,14 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
     hostAction('host:pause', () => ({ type: 'host:pause' }));
     hostAction('host:resume', () => ({ type: 'host:resume' }));
     hostAction('host:settle', () => ({ type: 'host:settle' }));
+    // roll on behalf of the current team (e.g. nobody on it has joined yet); prefers a connected member
+    hostAction('host:roll', () => {
+      const s = game.state;
+      const team = s.teams[s.currentTeam];
+      const ms = Object.values(s.players).filter(p => p.teamId === team?.id && p.status === 'active');
+      const who = ms.find(p => p.connected) ?? ms[0];
+      return who ? { type: 'turn:roll', playerId: who.id, step: s.step } : null;
+    });
     hostAction('host:restore', () => null);
 
     // --- player actions: identity always comes from the socket, never from the payload ---

@@ -10,11 +10,11 @@ const data = mkdtempSync(join(tmpdir(), 'astra-'));
 let proc: ChildProcess;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const up = async () => { try { return (await fetch(`http://localhost:${PORT}/healthz`)).ok; } catch { return false; } };
-const boot = async () => {
+const boot = async (dataDir = data) => {
   // a leftover server on this port would silently answer with stale state — refuse instead
   if (await up()) throw new Error(`port ${PORT} already in use (stale server?)`);
   // run node directly (not via npx) so kill() reaches the actual server process
-  proc = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: data, TEST_MODE: '' }, stdio: 'pipe' });
+  proc = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, TEST_MODE: '' }, stdio: 'pipe' });
   for (let i = 0; i < 100; i++) { if (await up()) return; await sleep(100); }
   throw new Error('server did not start');
 };
@@ -84,4 +84,35 @@ describe('server smoke', () => {
     expect(sv2().step).toBeGreaterThanOrEqual(0);
     await stop();
   }, 60000);
+
+  it('starts with only some players online; host can roll for an empty team', async () => {
+    await boot(mkdtempSync(join(tmpdir(), 'astra-')));
+    const screen = await connect(); const sv = lastState(screen);
+    await emit(screen, 'screen:join');
+    await emit(screen, 'host:auth', { pin: '8888' });
+    const jonas = await connect();
+    expect((await emit(jonas, 'player:join', { playerId: 'jonas' })).ok).toBe(true);
+    // 1 of 16 online is enough to start and draw teams
+    expect((await emit(screen, 'host:start')).ok).toBe(true);
+    expect((await emit(screen, 'host:drawTeams')).ok).toBe(true);
+    await sleep(6500);
+    expect(sv().phase).toBe('WAIT_ROLL');
+    // a team with nobody online can still move: the host rolls for it
+    const st = sv();
+    const team = st.teams[st.currentTeam].id;
+    const online = Object.values<any>(st.players).some(p => p.teamId === team && p.connected);
+    if (!online) expect((await emit(jonas, 'turn:roll', { step: st.step })).ok).toBe(false);
+    expect((await emit(jonas, 'host:roll')).error).toBe('host only');
+    expect((await emit(screen, 'host:roll')).ok).toBe(true);
+    await sleep(100);
+    expect(sv().phase).toBe('MOVING');
+    // a latecomer can still join mid-game and lands in their drawn team
+    const late = await connect();
+    const r = await emit(late, 'player:join', { playerId: 'ching' });
+    expect(r.ok).toBe(true);
+    await sleep(100);
+    expect(sv().players.ching.teamId).toBeTruthy();
+    expect(sv().players.ching.connected).toBe(true);
+    await stop();
+  }, 30000);
 });

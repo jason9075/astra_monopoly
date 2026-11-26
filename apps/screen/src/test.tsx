@@ -40,6 +40,7 @@ function TestPage() {
         <span>{state ? `${state.phase} · 輪 ${state.round + 1} · 步 ${state.step}` : '…'}</span>
         <button onClick={() => act('host:start')}>開始</button>
         <button onClick={() => act('host:drawTeams')}>抽籤分組</button>
+        <button onClick={() => act('host:roll')}>代擲骰</button>
         <button onClick={() => act('host:pause')}>暫停</button>
         <button onClick={() => act('host:resume')}>恢復</button>
         <button onClick={() => act('host:settle')}>結算</button>

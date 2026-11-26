@@ -38,7 +38,7 @@ export function App() {
       {cfg.testMode && <div className="testbadge">TEST MODE</div>}
       {!settled && <Scoreboard state={state} />}
       {!settled && <StockBoard state={state} />}
-      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} />}
+      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} hostOk={hostOk} auth={auth} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
       {dice && <Dice fx={dice as TimedFx} now={now} />}
       {state.phase === 'WAIT_ROLL' && <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 手機搶按擲骰!</div>}
@@ -96,7 +96,23 @@ function StockBoard({ state }: { state: GameState }) {
   );
 }
 
-function Lobby({ state, compact }: { state: GameState; compact?: boolean }) {
+function LobbyStart({ online, total, hostOk, auth }: { online: number; total: number; hostOk: boolean; auth: (p: string) => Promise<boolean> }) {
+  const [pin, setPin] = useState(''); const [msg, setMsg] = useState('');
+  const start = async () => {
+    if (!hostOk && !(await auth(pin))) return setMsg('PIN 錯誤');
+    const r = await send('host:start'); setMsg(r.ok ? '' : r.error ?? '失敗');
+  };
+  return (
+    <div className="lobbystart">
+      {!hostOk && <input type="password" placeholder="主持人 PIN" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && start()} />}
+      <button className="startbtn" onClick={start}>開始遊戲 ▶</button>
+      <div className="mut">目前 {online}/{total} 人上線 · 不用等到齊,晚到的人隨時掃 QR 加入,會直接回到自己那組</div>
+      {msg && <div className="err">{msg}</div>}
+    </div>
+  );
+}
+
+function Lobby({ state, compact, hostOk, auth }: { state: GameState; compact?: boolean; hostOk: boolean; auth: (p: string) => Promise<boolean> }) {
   const [qr, setQr] = useState('');
   const url = `${location.origin}/m/`;
   useEffect(() => { QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr); }, [url]);
@@ -112,6 +128,7 @@ function Lobby({ state, compact }: { state: GameState; compact?: boolean }) {
         <div className="joined">{ps.map(p => <span key={p.id} className={'chip' + (p.connected ? ' on' : '')}>{p.name}</span>)}
           <div className="mut">{ps.filter(p => p.connected).length} / {ps.length} 已上線</div></div></div>
       <div className="mut">{url}</div>
+      <LobbyStart online={ps.filter(p => p.connected).length} total={ps.length} hostOk={hostOk} auth={auth} />
     </div>
   );
 }
@@ -181,6 +198,7 @@ function HostPanel({ state, hostOk, auth }: { state: GameState; hostOk: boolean;
             <button onClick={async () => setMsg((await auth(pin)) ? '' : 'PIN 錯誤')}>登入</button></> : <>
             {p === 'LOBBY' && <button onClick={() => act('host:start')}>開始遊戲</button>}
             {p === 'TEAM_DRAW' && <button onClick={() => act('host:drawTeams')}>🎲 分組抽籤</button>}
+            {p === 'WAIT_ROLL' && <button onClick={() => act('host:roll')} title="這組沒人在線時用">🎲 代擲骰</button>}
             {p === 'PAUSED' ? <button onClick={() => act('host:resume')}>▶ 恢復</button> : !['LOBBY', 'SETTLEMENT'].includes(p) && <button onClick={() => act('host:pause')}>⏸ 暫停</button>}
             {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm(true)}>🏁 結算</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
