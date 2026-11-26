@@ -19,7 +19,6 @@ export function App() {
   const now = useNow();
   if (!state || !cfg) return <div className="boot">連線中…</div>;
   const nameOf = (id: string) => state.players[id]?.name ?? id;
-  const dice = live(fx, 'fx:dice', now, 1500);
   const card = live(fx, 'fx:card', now);
   const rent = live(fx, 'fx:rent', now);
   const buy = live(fx, 'fx:buy', now) ?? live(fx, 'fx:upgrade', now);
@@ -40,8 +39,12 @@ export function App() {
       {!settled && <StockBoard state={state} />}
       {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} hostOk={hostOk} auth={auth} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
-      {dice && <Dice fx={dice as TimedFx} now={now} />}
-      {state.phase === 'WAIT_ROLL' && <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 手機搶按擲骰!</div>}
+      {state.phase === 'WAIT_ROLL' && (
+        <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 手機搶按擲骰!
+          {/* safety net for the host: roll for the team if phones misbehave */}
+          {hostOk && <button className="hostroll" onClick={() => send('host:roll')}>🎲 主持人代擲</button>}
+        </div>
+      )}
       {state.phase === 'BUY_DECISION' && <BuyInfo state={state} />}
       {card && <CardView fx={card} state={state} nameOf={nameOf} />}
       {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 ${fmt(rent.amount)}(每人 ${fmt(rent.share)})→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
@@ -58,18 +61,18 @@ export function App() {
 
 function TopBar({ state, teamName, color }: { state: GameState; teamName: string; color: string }) {
   const label: Record<string, string> = { LOBBY: '等待玩家', TEAM_DRAW: '分組抽籤', WAIT_ROLL: '擲骰', MOVING: '移動中', BUY_DECISION: '決策中', CARD: '事件卡', MINIGAME: '小遊戲', END_TURN: '結算中', PAUSED: '暫停', SETTLEMENT: '結算' };
-  return <div className="topbar"><img className="logoimg" src="/brand/astra_logo_white.svg" alt="astra" /><span className="logo">盛星大富翁</span><span>第 {state.round + 1} 輪 · 步 {state.step}</span>
+  return <div className="topbar"><img className="logoimg" src="/brand/astra_logo_white.svg" alt="astra" /><span className="logo">盛星大富翁</span><span>第 {state.round + 1} 天 · 步 {state.step}</span>
     {state.phase !== 'LOBBY' && state.phase !== 'SETTLEMENT' && <span style={{ color }}>● {teamName}</span>}<span className="pill">{label[state.phase]}</span></div>;
 }
 
 function Scoreboard({ state }: { state: GameState }) {
   const staff = Object.values(state.players).filter(p => p.role === 'staff');
-  const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 8);
+  const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
   const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) + state.properties.filter(x => x.teamId === t.id).reduce((a, x) => a + x.invested, 0) })).sort((a, b) => b.v - a.v);
   return (
     <div className="panel left">
       <h3>🏆 組別</h3>{teams.map(({ t, v }) => <div key={t.id} className="line"><span style={{ color: t.color }}>● {t.name}</span><b>${fmt(v)}</b></div>)}
-      <h3>個人 Top 8</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}>${fmt(n)}</b></div>)}
+      <h3>個人 Top 3</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}>${fmt(n)}</b></div>)}
     </div>
   );
 }
@@ -140,20 +143,6 @@ function TeamDraw({ fx, state, now }: { fx: TimedFx; state: GameState; now: numb
       <div className="teams">{state.teams.map(t => <div key={t.id} className="tcol" style={{ borderColor: t.color }}><h2 style={{ color: t.color }}>{t.name}</h2>
         {order.slice(0, shown).filter(id => state.players[id].teamId === t.id).map(id => <div key={id} className="pop">{state.players[id].name}</div>)}</div>)}</div>
       <div className="mut">Gary 是主力,不分組 👔</div>
-    </div>
-  );
-}
-
-const FACE: Record<number, string> = { 1: 'rotateX(0) rotateY(0)', 2: 'rotateY(-90deg)', 3: 'rotateX(90deg)', 4: 'rotateX(-90deg)', 5: 'rotateY(90deg)', 6: 'rotateY(180deg)' };
-const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-function Dice({ fx, now }: { fx: TimedFx; now: number }) {
-  const rolling = now - fx.t0 < 1700;
-  return (
-    <div className="dicebox">{(fx.dice as number[]).map((v, i) => (
-      <div key={i} className="scene"><div className={'cube' + (rolling ? ' spin' : '')} style={rolling ? { animationDelay: `${i * 0.15}s` } : { transform: `rotateX(-20deg) rotateY(20deg) ${FACE[v]}` }}>
-        {[1, 2, 3, 4, 5, 6].map(f => <div key={f} className={'face f' + f}>{Array.from({ length: 9 }, (_, k) => <i key={k} className={PIPS[f].includes(k) ? 'pip' : ''} />)}</div>)}
-      </div></div>))}
-      {!rolling && <div className="sum">{(fx.dice as number[]).reduce((a, b) => a + b, 0)} 點</div>}
     </div>
   );
 }

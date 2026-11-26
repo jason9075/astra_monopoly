@@ -12,7 +12,11 @@ export interface Player {
   heldUntilStep?: number;
   connected: boolean;
 }
-export interface Team { id: string; name: string; position: number; color: string }
+export interface Team {
+  id: string; name: string; position: number; color: string;
+  /** the one member whose model stands on the board for this team (null = nobody active) */
+  repId?: string | null;
+}
 export interface Property { tileId: number; teamId: string | null; ownerId: string | null; level: 0 | 1 | 2; invested: number }
 
 export type TileType = 'start' | 'land' | 'event' | 'game';

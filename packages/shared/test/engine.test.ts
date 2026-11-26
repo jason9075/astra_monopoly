@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -201,5 +201,38 @@ describe('full game simulation', () => {
       if (i === 0) expect(s.players[p.id].status).toBe('jail');
     }
     expect(s.players[p.id].status).toBe('active');
+  });
+});
+
+describe('board representative (one model per team)', () => {
+  it('starts as a random member, becomes whoever rolls', () => {
+    let s = start(3);
+    for (const t of s.teams) expect(Object.values(s.players).find(p => p.id === t.repId)?.teamId).toBe(t.id);
+    const team = s.teams[s.currentTeam];
+    const roller = Object.values(s.players).find(p => p.teamId === team.id && p.id !== team.repId)!;
+    s = reduce(s, { type: 'turn:roll', playerId: roller.id, step: s.step }, cfg).state;
+    expect(s.teams.find(t => t.id === team.id)!.repId).toBe(roller.id);
+  });
+  it('hands over to the next active teammate when the rep is held; null when all are held', () => {
+    const s = start(4);
+    const team = s.teams[0];
+    const ms = Object.values(s.players).filter(p => p.teamId === team.id);
+    team.repId = ms[1].id;
+    ms[1].status = 'jail'; ensureRep(s, team.id);
+    expect(team.repId).toBe(ms[2].id);           // next in member order
+    ms[2].status = 'hospital'; ms[3].status = 'jail'; ms[4].status = 'jail'; ensureRep(s, team.id);
+    expect(team.repId).toBe(ms[0].id);           // wraps around
+    ms[0].status = 'jail'; ensureRep(s, team.id);
+    expect(team.repId).toBeNull();
+    ms[3].status = 'active'; ensureRep(s, team.id);
+    expect(team.repId).toBe(ms[3].id);           // first one back steps in
+  });
+  it('a card that jails the rep moves the role on, and release restores one', () => {
+    let s = playGame(21, 120);
+    for (const t of s.teams) {
+      const rep = t.repId ? s.players[t.repId] : null;
+      const anyActive = Object.values(s.players).some(p => p.teamId === t.id && p.status === 'active');
+      if (anyActive) expect(rep?.status).toBe('active'); else expect(t.repId).toBeNull();
+    }
   });
 });

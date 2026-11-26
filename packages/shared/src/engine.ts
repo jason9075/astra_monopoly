@@ -66,6 +66,22 @@ function nextHoldStep(s: GameState, teamId: string): number {
   return s.step + (((idx - s.currentTeam + n) % n) || n);
 }
 function setPhase(c: Ctx, phase: Phase) { c.s.phase = phase; }
+
+/** Keep a team's board representative valid: if they're held, hand over to the next active
+ *  teammate in member order (wrapping); if everyone is held, nobody stands on the board. */
+export function ensureRep(s: GameState, teamId: string) {
+  const team = s.teams.find(t => t.id === teamId);
+  if (!team) return;
+  const ms = members(s, teamId);
+  const cur = ms.find(p => p.id === team.repId);
+  if (cur && cur.status === 'active') return;
+  const start = cur ? ms.indexOf(cur) : -1;
+  for (let k = 1; k <= ms.length; k++) {
+    const cand = ms[(start + k) % ms.length];
+    if (cand.status === 'active') { team.repId = cand.id; return; }
+  }
+  team.repId = null;
+}
 const secs = (ms: number) => ms;
 
 // ---------- turn flow ----------
@@ -84,6 +100,7 @@ function doRoll(c: Ctx, rollerId: string | null) {
   }
   team.position = to;
   s.rollerId = rollerId;
+  if (rollerId) team.repId = rollerId; // whoever rolled now represents the team on the board
   s.pending = rollerId ? { kind: 'land', tileId: to } : { kind: 'none' };
   setPhase(c, 'MOVING');
   log(c, 'roll', { team: team.id, roller: rollerId, dice, from, to });
@@ -106,6 +123,7 @@ function endTurn(c: Ctx) {
     if (p.status !== 'active' && p.heldUntilStep !== undefined && p.heldUntilStep <= s.step) {
       c.fx.push({ type: 'fx:release', player: p.id, from: p.status, duration: 0 });
       p.status = 'active'; delete p.heldUntilStep;
+      ensureRep(s, p.teamId!);
       log(c, 'release', { player: p.id });
     }
   }
@@ -231,6 +249,7 @@ function applyEffect(c: Ctx, e: CardEffect, roller: Player, summary: Fx[]) {
     const ts = targets(c, { target: e.target }, roller).filter(p => p.status === 'active');
     for (const p of ts) {
       p.status = e.type; p.heldUntilStep = nextHoldStep(s, p.teamId!);
+      ensureRep(s, p.teamId!);
       if (e.type === 'hospital') p.cash -= g.hospitalFee;
     }
     summary.push({ type: e.type, players: ts.map(p => p.id), fee: e.type === 'hospital' ? g.hospitalFee : 0, duration: 0 });
@@ -323,6 +342,8 @@ function run(c: Ctx, a: Action) {
       if (staff(s).some(p => p.teamId)) fail('already drawn');
       const order = c.rng.shuffle(staff(s).map(p => p.id));
       order.forEach((id, i) => (s.players[id].teamId = s.teams[i % s.teams.length].id));
+      // each team starts with a random member standing on the board
+      for (const t of s.teams) { const ms = members(s, t.id); t.repId = ms.length ? ms[c.rng.int(ms.length)].id : null; }
       log(c, 'teamDraw', { teams: Object.fromEntries(s.teams.map(t => [t.id, members(s, t.id).map(p => p.id)])) });
       c.fx.push({ type: 'fx:teamDraw', order, duration: secs(6000), phase: 'TEAM_DRAW' });
       return;

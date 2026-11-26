@@ -50,6 +50,9 @@ importers:
       '@react-three/fiber':
         specifier: ^8.17.0
         version: 8.18.0(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.169.0)
+      cannon-es:
+        specifier: 0.20.0
+        version: 0.20.0
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -87,6 +90,9 @@ importers:
       vite:
         specifier: ^5.4.0
         version: 5.4.21(@types/node@22.20.7)
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@22.20.7)
 
   apps/server:
     dependencies:
@@ -1062,6 +1068,9 @@ packages:
 
   caniuse-lite@1.0.30001828:
     resolution: {integrity: sha512-7MWeT+3DlrpuDybTWHl4Zb1Z80Z1fLLnOXuBjDXebzDVcqnEWUlV8JcbASg8B8BhcW8QT2UiR1KAtzYFIZHZYA==}
+
+  cannon-es@0.20.0:
+    resolution: {integrity: sha512-eZhWTZIkFOnMAJOgfXJa9+b3kVlvG+FX4mdkpePev/w/rP5V8NRquGyEozcjPfEoXUlb+p7d9SUcmDSn14prOA==}
 
   chai@5.3.3:
     resolution: {integrity: sha512-4zNhdJD/iOjSH0A05ea+Ke6MU5mmpQcbQsSOkgdaUMJ9zTlDTD/GYlwohmIE2u0gaxHYiVHEn1Fw9mZ/ktJWgw==}
@@ -2857,6 +2866,8 @@ snapshots:
       three: 0.169.0
 
   caniuse-lite@1.0.30001828: {}
+
+  cannon-es@0.20.0: {}
 
   chai@5.3.3:
     dependencies:

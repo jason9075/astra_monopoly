@@ -17,12 +17,12 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
   const empHeld = (s: Sector) => staff.reduce((a, p) => a + p.shares[s], 0);
   // preview mirrors the server: clip(V / depth, ±30%)
   const impactBuy = Math.max(-0.3, Math.min(0.3, amount / 50000));
-  const act = async (side: 'buy' | 'sell') => { const r = await send('boss:trade', { sector, amount, side }); setMsg(r.ok ? '已出手' : ({ cooldown: '本輪已出手', 'not enough chips': '籌碼不足', 'amount too small': '金額太小或持股不足', 'market closed': '休市' } as any)[r.error!] ?? r.error!); };
+  const act = async (side: 'buy' | 'sell') => { const r = await send('boss:trade', { sector, amount, side }); setMsg(r.ok ? '已出手' : ({ cooldown: '今天已出手', 'not enough chips': '籌碼不足', 'amount too small': '金額太小或持股不足', 'market closed': '休市' } as any)[r.error!] ?? r.error!); };
   const doGift = async () => { const r = await send('boss:gift', { to, amount: gift }); setMsg(r.ok ? '紅包已發' : r.error!); };
   return (
     <>
       <div className="card"><h2>出手面板</h2>
-        <div className="mut">剩餘籌碼 ${f(player.cash)} · {cooling ? '本輪冷卻中(等三組都擲完)' : '可出手'}</div>
+        <div className="mut">剩餘籌碼 ${f(player.cash)} · {cooling ? '今天已出手,明天再來(三組都擲完 = 過一天)' : '可出手'}</div>
         <div className="row" style={{ margin: '10px 0' }}>
           <select value={sector} onChange={e => setSector(e.target.value as Sector)} style={{ padding: 10, fontSize: 16 }}>
             {SECTORS.map(s => <option key={s} value={s}>{NAME[s]} {state.stocks[s].price.toFixed(2)}</option>)}

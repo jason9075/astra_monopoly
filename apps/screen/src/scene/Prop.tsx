@@ -9,6 +9,10 @@ export const PROP_NAMES = [
   'rock', 'mushroom', 'fence', 'lamp', 'cloud', 'villager', 'house_lv1', 'house_lv2', 'house_lv3',
   'prop_tech', 'prop_fin', 'prop_ship', 'prop_bio', 'prop_tour', 'start_arch', 'event_block', 'game_star',
   'jail', 'hospital', 'astra_logo', 'goface_gate',
+  // Taipei city (modelled from design/reference/*)
+  'taipei101', 'apt_beige', 'apt_pink', 'apt_mint', 'shophouse_a', 'shophouse_b', 'conv_store', 'tea_shop',
+  'office_tower', 'temple', 'red_house', 'mrt_pillar', 'mrt_train', 'scooter_red', 'scooter_blue', 'mountain',
+  'tree_cherry', 'bench', 'gazebo', 'sailboat', 'islet_terraced', 'islet_sand', 'wind_turbine', 'turbine_rotor', 'crane', 'bus',
 ] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 const url = (n: string) => `/models/props/${n}.glb`;
@@ -45,7 +49,10 @@ export function toonOf(src: THREE.Material, tint?: string): THREE.Material {
 }
 
 /** One prop instance. `tint` maps a material name (Body / Hair / Roof) to a colour. */
-export function Prop({ name, tint, shadow = true, ...props }: { name: PropName; tint?: Record<string, string>; shadow?: boolean } & GroupProps) {
+type PropProps = { name: PropName; tint?: Record<string, string>; shadow?: boolean } & GroupProps;
+/** Each prop gets its own error boundary: one missing model never blanks the rest of the scene. */
+export function Prop(p: PropProps) { return <PropBoundary><PropInner {...p} /></PropBoundary>; }
+function PropInner({ name, tint, shadow = true, ...props }: PropProps) {
   const { scene } = useGLTF(url(name), false);
   const tintKey = tint ? JSON.stringify(tint) : '';
   const obj = useMemo(() => {
@@ -67,7 +74,9 @@ export function Prop({ name, tint, shadow = true, ...props }: { name: PropName; 
 export interface Placement { p: [number, number, number]; r?: number; s?: number }
 
 /** Many copies of one prop in a handful of draw calls (one InstancedMesh per sub-mesh). */
-export function InstancedProp({ name, items, shadow = true }: { name: PropName; items: Placement[]; shadow?: boolean }) {
+type InstProps = { name: PropName; items: Placement[]; shadow?: boolean };
+export function InstancedProp(p: InstProps) { return <PropBoundary><InstancedPropInner {...p} /></PropBoundary>; }
+function InstancedPropInner({ name, items, shadow = true }: InstProps) {
   const { scene } = useGLTF(url(name), false);
   const parts = useMemo(() => {
     scene.updateMatrixWorld(true);

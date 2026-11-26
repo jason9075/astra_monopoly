@@ -37,7 +37,7 @@ function TestPage() {
     <div className="tpage">
       <div className="tbar">
         <b>TEST</b>
-        <span>{state ? `${state.phase} · 輪 ${state.round + 1} · 步 ${state.step}` : '…'}</span>
+        <span>{state ? `${state.phase} · 第 ${state.round + 1} 天 · 步 ${state.step}` : '…'}</span>
         <button onClick={() => act('host:start')}>開始</button>
         <button onClick={() => act('host:drawTeams')}>抽籤分組</button>
         <button onClick={() => act('host:roll')}>代擲骰</button>
