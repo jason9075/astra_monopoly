@@ -1,0 +1,29 @@
+import type { GameState } from '@astra/shared';
+import type { TimedFx } from './net';
+
+const NAMES: Record<string, string> = { catch: '接錢大作戰', whack: '打老闆地鼠', rps: '老闆猜拳', clicker: '狂點加班' };
+export function MiniView({ state, result }: { state: GameState; result?: TimedFx }) {
+  const m = state.minigame!; const d = m.data;
+  const nm = (id: string) => state.players[id]?.name ?? id;
+  if (result) {
+    return <div className="overlay mini"><h1>{NAMES[m.kind]} 結算</h1>{Object.entries(result.payouts as Record<string, number>).map(([id, v]) => <div key={id} className="line big">{nm(id)} <b className={v < 0 ? 'neg' : 'pos'}>{v >= 0 ? '+' : ''}{v}</b></div>)}
+      {Object.keys(result.payouts).length === 0 && <div className="mut">沒有人得到獎金</div>}</div>;
+  }
+  if (m.elapsed < 0) return <div className="overlay mini"><h1>{NAMES[m.kind]}</h1><div className="count">{Math.ceil(-m.elapsed)}</div><div className="mut">參賽:{m.participants.map(nm).join('、')}</div></div>;
+  const left = Math.max(0, Math.ceil(m.duration - m.elapsed));
+  return (
+    <div className="overlay mini"><h1>{NAMES[m.kind]} <span className="pill">{m.kind === 'rps' ? '' : left + 's'}</span></h1>
+      {m.kind === 'catch' && <div className="field">
+        {d.coins.filter((c: any) => !c.done && m.elapsed >= c.t0).map((c: any) => <div key={c.id} className="coin" style={{ left: `${c.x * 100}%`, top: `${((m.elapsed - c.t0) / c.fall) * 90}%` }}>{c.bomb ? '💣' : '💰'}</div>)}
+        {m.participants.map((p, i) => <div key={p} className="bk" style={{ left: `${d.baskets[p] * 100}%`, bottom: i * 26 }}>{nm(p)} {Math.max(0, d.scores[p])}</div>)}
+      </div>}
+      {m.kind === 'whack' && <div><div className="holes">{Array.from({ length: 9 }, (_, i) => {
+        const up = d.moles.find((mo: any) => mo.cell === i && !mo.hit && m.elapsed >= mo.t0 && m.elapsed < mo.t0 + mo.dur);
+        return <div key={i} className="hole">{up ? '👔' : ''}</div>; })}</div><div className="count">{d.hits} 打中</div></div>}
+      {m.kind === 'clicker' && <div className="count">{d.counts[m.rollerId] ?? 0}<div className="mut">{nm(m.rollerId)} 狂點中!</div></div>}
+      {m.kind === 'rps' && <div><div className="count">{nm(m.rollerId)} {d.wins.roller} : {d.wins.boss} Gary</div>
+        <div className="mut">賭注 ${d.stake} · {d.choices.roller ? '擲骰者已出拳' : '等擲骰者…'} / {d.choices.boss ? 'Gary 已出拳' : '等 Gary…'}</div>
+        <div>{d.history.map((h: any, i: number) => <span key={i} className="chip">{{ rock: '✊', paper: '✋', scissors: '✌️' }[h.roller as string]} vs {{ rock: '✊', paper: '✋', scissors: '✌️' }[h.boss as string]}</span>)}</div></div>}
+    </div>
+  );
+}

@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react';
+import { SECTORS } from '@astra/shared';
+import type { GameState, Player, Sector } from '@astra/shared';
+import { asPlayer, send, setToken, socket, useGame } from './socket';
+import { Minigame } from './Minigame';
+import { BossPanel } from './BossPanel';
+
+const SECTOR_NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
+export const fmt = (n: number) => Math.round(n).toLocaleString();
+
+function Avatar({ p }: { p: { name: string; avatarUrl: string } }) {
+  const [bad, setBad] = useState(false);
+  return <div className="avatar">{bad ? p.name[0] : <img src={'/' + p.avatarUrl} onError={() => setBad(true)} />}</div>;
+}
+
+function Login({ onJoined }: { onJoined: (id: string) => void }) {
+  const [players, setPlayers] = useState<{ id: string; name: string; avatar: string }[]>([]);
+  const [err, setErr] = useState('');
+  useEffect(() => { fetch('/api/config').then(r => r.json()).then(c => setPlayers(c.players)); }, []);
+  const join = async (id: string) => {
+    // iOS needs a user gesture to grant motion access (needed for the shake game later)
+    try { const D: any = (window as any).DeviceMotionEvent; if (D?.requestPermission) await D.requestPermission(); } catch {}
+    socket.emit('player:join', { playerId: id }, (r: any) => {
+      if (r.ok) { setToken(r.token); onJoined(id); } else setErr(r.error === 'taken' ? '這個名字已有人登入' : r.error);
+    });
+  };
+  return (
+    <main>
+      <div style={{ textAlign: "center", margin: "18px 0 22px" }}><img src="/brand/astra_logo_white.svg" alt="astra" style={{ height: 44 }} /><div style={{ fontWeight: 800, fontSize: 20, marginTop: 6 }}>盛星大富翁</div></div>
+      <h2>你是誰?</h2>
+      <div className="mut" style={{ marginBottom: 10 }}>點選自己的名字登入(會要求動作感測權限,搖晃遊戲用)</div>
+      {err && <div className="card" style={{ background: 'var(--bad)' }}>{err}</div>}
+      <div className="grid names">
+        {players.map(p => <button key={p.id} className="b" style={{ padding: 16, fontSize: 17 }} onClick={() => join(p.id)}>{p.name}{p.id === 'gary' ? ' 👔' : ''}</button>)}
+      </div>
+    </main>
+  );
+}
+
+export function App() {
+  const { state, me, setMe } = useGame();
+  const [tab, setTab] = useState<'game' | 'stock' | 'me'>('game');
+  // The server only pushes state after a phone has joined, so the name list must not wait for it.
+  if (!me.playerId) return <div className="app"><Login onJoined={id => setMe({ playerId: id, connected: true })} /></div>;
+  if (!state) return <div className="app"><main>連線中…</main></div>;
+  const player = state.players[me.playerId];
+  if (!player) return <div className="app"><Login onJoined={id => setMe({ playerId: id, connected: true })} /></div>;
+  const isBoss = player.role === 'boss';
+  return (
+    <div className="app">
+      {!me.connected && <div className="net">連線中斷,自動重連中…</div>}
+      <header className="top">
+        <Avatar p={player} />
+        <div className="grow"><b>{player.name}</b><div className="mut">{isBoss ? '老闆 · 籌碼' : state.teams.find(t => t.id === player.teamId)?.name ?? '尚未分組'}</div></div>
+        <div className={'cash' + (player.cash < 0 ? ' debt' : '')}>${fmt(player.cash)}</div>
+      </header>
+      <main>
+        {tab === 'game' && <GameTab state={state} player={player} />}
+        {tab === 'stock' && (isBoss ? <BossPanel state={state} player={player} /> : <StockTab state={state} player={player} />)}
+        {tab === 'me' && <MeTab state={state} player={player} />}
+      </main>
+      <nav className="tabs">
+        {(['game', 'stock', 'me'] as const).map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ game: '遊戲', stock: isBoss ? '出手' : '股票', me: '資產' }[t]}</button>)}
+      </nav>
+    </div>
+  );
+}
+
+function useCountdown(deadline: number) {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick(x => x + 1), 250); return () => clearInterval(i); }, []);
+  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+}
+
+function BuyBox({ state, player }: { state: GameState; player: Player }) {
+  const pd = state.pending as any;
+  const [deadline] = useState(() => Date.now() + 15000);
+  const left = useCountdown(deadline);
+  const tile = pd.tileId;
+  const isUpgrade = pd.kind === 'upgrade';
+  const decider = isUpgrade ? pd.deciderId : state.rollerId;
+  const roller = state.players[state.rollerId!];
+  const price = isUpgrade ? pd.cost : pd.price;
+  const mine = player.id === decider;
+  const canProxy = !isUpgrade && pd.allowProxy && player.teamId === roller.teamId && player.status === 'active';
+  const afford = player.cash >= price && player.cash >= 0;
+  if (!mine && !canProxy) return <div className="card"><h2>{isUpgrade ? '升級決策中' : '買地決策中'}</h2><div className="mut">{state.players[decider].name} 正在決定…</div></div>;
+  return (
+    <div className="card">
+      <h2>{isUpgrade ? '升級這塊地?' : mine ? '要買這塊地嗎?' : `${roller.name} 錢不夠,你要代買嗎?`}</h2>
+      <div className="timer">{left}</div>
+      <div className="mut" style={{ textAlign: 'center', marginBottom: 10 }}>格子 #{tile} · ${fmt(price)}{!afford && ' · 現金不足'}</div>
+      <div className="row">
+        <button className="b g" disabled={!afford} onClick={() => send(isUpgrade ? 'land:upgrade' : 'land:buy', { step: state.step })}>{isUpgrade ? '升級' : '買下'}</button>
+        {mine && <button className="b r" onClick={() => send('land:pass', { step: state.step })}>放棄</button>}
+      </div>
+    </div>
+  );
+}
+
+function GameTab({ state, player }: { state: GameState; player: Player }) {
+  const team = state.teams[state.currentTeam];
+  const myTurn = player.teamId === team.id;
+  const phase = state.phase;
+  if (player.status !== 'active') {
+    return <div className="card"><h2>{player.status === 'jail' ? '🚔 你在監獄' : '🏥 你在醫院'}</h2><div className="mut">缺席一回合,本組下一回合結束後自動歸隊。{player.status === 'jail' ? '資產凍結,無法交易。' : '股票仍可交易。'}</div></div>;
+  }
+  if (phase === 'LOBBY') return <div className="card"><h2>等待開始</h2><div className="mut">主持人按下開始後會抽籤分組</div></div>;
+  if (phase === 'TEAM_DRAW') return <div className="card"><h2>🎲 分組抽籤中…</h2><div className="mut">看主畫面!</div></div>;
+  if (phase === 'PAUSED') return <div className="card"><h2>⏸ 暫停中</h2></div>;
+  if (phase === 'SETTLEMENT') return <Result state={state} player={player} />;
+  if (phase === 'WAIT_ROLL') {
+    return (
+      <>
+        <div className="card"><div className="mut">輪到</div><h2 style={{ color: team.color }}>{team.name}</h2></div>
+        {myTurn ? <button className="big" onClick={() => send('turn:roll', { step: state.step })}>🎲 擲骰!</button>
+          : <button className="big" disabled>其他組擲骰中</button>}
+        {myTurn && <div className="mut" style={{ marginTop: 8, textAlign: 'center' }}>全組先按先擲,按下的人就是擲骰者</div>}
+      </>
+    );
+  }
+  if (phase === 'BUY_DECISION') return <BuyBox key={state.step} state={state} player={player} />;
+  if (phase === 'MINIGAME' && state.minigame) return <Minigame state={state} player={player} />;
+  if (phase === 'CARD' && state.lastCard) return <div className="card"><h2>🃏 事件卡</h2><div className="mut">看主畫面</div></div>;
+  return <div className="card"><h2>{team.name} 行動中</h2><div className="mut">看主畫面</div></div>;
+}
+
+function StockTab({ state, player }: { state: GameState; player: Player }) {
+  const [msg, setMsg] = useState('');
+  const closed = ['LOBBY', 'PAUSED', 'SETTLEMENT'].includes(state.phase) || player.status === 'jail';
+  const trade = async (sector: Sector, qty: number) => { const r = await send('stock:trade', { sector, qty }); setMsg(r.ok ? '' : ({ 'insufficient cash': '現金不足', 'not enough shares': '持股不足', 'assets frozen': '資產凍結', 'market closed': '休市中' } as any)[r.error!] ?? r.error!); };
+  return (
+    <>
+      {closed && <div className="card" style={{ background: 'var(--bad)' }}>目前無法交易{player.status === 'jail' ? '(資產凍結)' : ''}</div>}
+      {player.cash < 0 && <div className="card" style={{ background: '#5a2a30' }}>負債中:不能買股票,但可以賣出還債</div>}
+      {msg && <div className="mut" style={{ color: 'var(--bad)' }}>{msg}</div>}
+      {SECTORS.map(sec => {
+        const h = state.stocks[sec].history; const p = state.stocks[sec].price; const prev = h.length > 1 ? h[h.length - 2] : p;
+        const chg = ((p - prev) / prev) * 100;
+        return (
+          <div className="card" key={sec}>
+            <div className="row"><div><b>{SECTOR_NAME[sec]}</b> <span className="mut">{sec}</span></div>
+              <div style={{ textAlign: 'right' }}><b>{p.toFixed(2)}</b> <span className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{Math.abs(chg).toFixed(1)}%</span></div></div>
+            <div className="mut" style={{ margin: '4px 0 8px' }}>持有 {player.shares[sec]} 股</div>
+            <div className="row">
+              {[1, 5, 10].map(q => <button key={'b' + q} className="b g" disabled={closed} onClick={() => trade(sec, q)}>買 {q}</button>)}
+              {[1, 5, 10].map(q => <button key={'s' + q} className="b r" disabled={closed} onClick={() => trade(sec, -q)}>賣 {q}</button>)}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function netOf(state: GameState, p: Player) { return p.cash + SECTORS.reduce((a, s) => a + p.shares[s] * state.stocks[s].price, 0); }
+
+function MeTab({ state, player }: { state: GameState; player: Player }) {
+  const sv = SECTORS.reduce((a, s) => a + player.shares[s] * state.stocks[s].price, 0);
+  return (
+    <>
+      <div className="card"><h2>我的資產</h2>
+        <div className="row"><span>現金</span><b style={{ textAlign: 'right' }} className={player.cash < 0 ? 'debt' : ''}>${fmt(player.cash)}</b></div>
+        <div className="row"><span>股票市值</span><b style={{ textAlign: 'right' }}>${fmt(sv)}</b></div>
+        <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}>${fmt(netOf(state, player))}</b></div>
+      </div>
+      <div className="card"><h2>持股</h2>{SECTORS.map(s => <div className="row" key={s}><span>{SECTOR_NAME[s]}</span><span style={{ textAlign: 'right' }}>{player.shares[s]} 股</span></div>)}</div>
+      {!asPlayer && <button className="b" onClick={() => { setToken(null); location.reload(); }}>換人登入</button>}
+    </>
+  );
+}
+
+function Result({ state, player }: { state: GameState; player: Player }) {
+  const r = state.result; if (!r) return null;
+  if (player.role === 'boss') return <div className="card"><h2>遊戲結束</h2><div className="mut">看主畫面的主力紀錄</div></div>;
+  const idx = r.individual.findIndex(i => i.id === player.id);
+  const mine = r.individual[idx];
+  return (
+    <div className="card"><h2>🏆 你的成績單</h2>
+      <div className="timer">第 {idx + 1} 名</div>
+      <div className="row"><span>現金</span><b style={{ textAlign: 'right' }}>${fmt(mine.cash)}</b></div>
+      <div className="row"><span>股票</span><b style={{ textAlign: 'right' }}>${fmt(mine.stockValue)}</b></div>
+      <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}>${fmt(mine.net)}</b></div>
+      <div className="mut" style={{ marginTop: 8 }}>經歷事件:{state.log.length ? '' : '(詳細請看主畫面)'}</div>
+    </div>
+  );
+}

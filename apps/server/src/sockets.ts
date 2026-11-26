@@ -1,0 +1,105 @@
+import type { Server, Socket } from 'socket.io';
+import type { Action, Config } from '@astra/shared';
+import type { Game } from './game.js';
+
+type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
+
+export function attachSockets(io: Server, game: Game, cfg: Config, testMode = false) {
+  const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
+  const isHost = (s: Socket) => s.data.host === true;
+
+  io.on('connection', (sock: Socket) => {
+    // --- identity ---
+    sock.on('screen:join', (_: unknown, ack?: Ack) => {
+      sock.data.viewer = 'screen';
+      sock.emit('state:sync', game.snapshot('screen'));
+      ack?.({ ok: true });
+    });
+
+    sock.on('player:join', (msg: { playerId?: string; token?: string }, ack?: Ack) => {
+      const pid = msg?.playerId;
+      const p = pid ? game.state.players[pid] : undefined;
+      if (!pid || !p) return ack?.({ ok: false, error: 'unknown player' });
+      const known = game.tokens[pid];
+      const tokenOk = !!msg.token && msg.token === known;
+      if (known && !tokenOk && p.connected) return ack?.({ ok: false, error: 'taken' });
+      // someone else's reconnect isn't possible without the token once claimed & still connected
+      const token = tokenOk ? known : game.issueToken(pid);
+      sock.data.viewer = pid; sock.data.playerId = pid;
+      sock.join(`p:${pid}`);
+      game.dispatch({ type: 'conn', playerId: pid, connected: true });
+      ack?.({ ok: true, token, playerId: pid });
+      sock.emit('state:sync', game.snapshot(pid));
+    });
+
+    // reconnect by token alone (phone woke up, page reloaded)
+    sock.on('player:resume', (msg: { token?: string }, ack?: Ack) => {
+      const hit = Object.entries(game.tokens).find(([, t]) => t === msg?.token);
+      if (!hit) return ack?.({ ok: false, error: 'bad token' });
+      const pid = hit[0];
+      sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
+      game.dispatch({ type: 'conn', playerId: pid, connected: true });
+      ack?.({ ok: true, playerId: pid });
+      sock.emit('state:sync', game.snapshot(pid));
+    });
+
+    sock.on('disconnect', () => {
+      const pid = sock.data.playerId as string | undefined;
+      if (!pid) return;
+      // only mark disconnected if no other socket for this player remains
+      const still = io.sockets.adapter.rooms.get(`p:${pid}`)?.size ?? 0;
+      if (still === 0) game.dispatch({ type: 'conn', playerId: pid, connected: false });
+    });
+
+    // --- test mode only: act as any player without a token, reset the game ---
+    if (testMode) {
+      sock.on('test:join', (msg: { playerId?: string }, ack?: Ack) => {
+        const pid = msg?.playerId;
+        if (!pid || !game.state.players[pid]) return ack?.({ ok: false, error: 'unknown player' });
+        sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
+        game.dispatch({ type: 'conn', playerId: pid, connected: true });
+        ack?.({ ok: true, playerId: pid });
+        sock.emit('state:sync', game.snapshot(pid));
+      });
+      sock.on('test:reset', (_: unknown, ack?: Ack) => { game.reset(); ack?.({ ok: true }); });
+    }
+
+    // --- host (PIN protected) ---
+    sock.on('host:auth', (msg: { pin?: string }, ack?: Ack) => {
+      if (testMode || msg?.pin === cfg.game.hostPin) { sock.data.host = true; ack?.({ ok: true }); }
+      else ack?.({ ok: false, error: 'bad pin' });
+    });
+    const hostAction = (ev: string, build: (msg: any) => Action | null) =>
+      sock.on(ev, (msg: any, ack?: Ack) => {
+        if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+        if (ev === 'host:restore') return ack?.({ ok: game.restoreFromDisk() });
+        const a = build(msg); if (!a) return ack?.({ ok: false, error: 'bad request' });
+        const err = game.dispatch(a);
+        ack?.(err ? { ok: false, error: err } : { ok: true });
+      });
+    hostAction('host:start', () => ({ type: 'host:start' }));
+    hostAction('host:drawTeams', () => ({ type: 'host:drawTeams' }));
+    hostAction('host:pause', () => ({ type: 'host:pause' }));
+    hostAction('host:resume', () => ({ type: 'host:resume' }));
+    hostAction('host:settle', () => ({ type: 'host:settle' }));
+    hostAction('host:restore', () => null);
+
+    // --- player actions: identity always comes from the socket, never from the payload ---
+    const playerAction = (ev: string, build: (pid: string, msg: any) => Action) =>
+      sock.on(ev, (msg: any, ack?: Ack) => {
+        const pid = viewerOf(sock);
+        if (!pid || pid === 'screen') return ack?.({ ok: false, error: 'not joined' });
+        const err = game.dispatch(build(pid, msg ?? {}));
+        ack?.(err ? { ok: false, error: err } : { ok: true });
+      });
+    playerAction('turn:roll', (playerId, m) => ({ type: 'turn:roll', playerId, step: Number(m.step) }));
+    playerAction('land:buy', (playerId, m) => ({ type: 'land:buy', playerId, step: Number(m.step) }));
+    playerAction('land:pass', (playerId, m) => ({ type: 'land:pass', playerId, step: Number(m.step) }));
+    playerAction('land:upgrade', (playerId, m) => ({ type: 'land:upgrade', playerId, step: Number(m.step) }));
+    playerAction('stock:trade', (playerId, m) => ({ type: 'stock:trade', playerId, sector: m.sector, qty: Math.trunc(Number(m.qty)) }));
+    playerAction('mg:input', (playerId, m) => ({ type: 'mg:input', playerId, data: m }));
+    playerAction('boss:trade', (playerId, m) => ({ type: 'boss:trade', playerId, sector: m.sector, amount: Number(m.amount), side: m.side }));
+    playerAction('boss:gift', (playerId, m) => ({ type: 'boss:gift', playerId, to: String(m.to), amount: Number(m.amount) }));
+    playerAction('boss:bomb', (playerId, m) => ({ type: 'boss:bomb', playerId, x: Number(m.x) }));
+  });
+}

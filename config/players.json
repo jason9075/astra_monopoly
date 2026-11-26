@@ -1,0 +1,98 @@
+[
+  {
+    "id": "gary",
+    "name": "Gary",
+    "role": "boss",
+    "avatar": "avatars/gary.png"
+  },
+  {
+    "id": "jonas",
+    "name": "Jonas",
+    "role": "staff",
+    "avatar": "avatars/jonas.png"
+  },
+  {
+    "id": "marco",
+    "name": "Marco",
+    "role": "staff",
+    "avatar": "avatars/marco.png"
+  },
+  {
+    "id": "milo",
+    "name": "Milo",
+    "role": "staff",
+    "avatar": "avatars/milo.png"
+  },
+  {
+    "id": "kelly",
+    "name": "Kelly",
+    "role": "staff",
+    "avatar": "avatars/kelly.png"
+  },
+  {
+    "id": "ray",
+    "name": "Ray",
+    "role": "staff",
+    "avatar": "avatars/ray.png"
+  },
+  {
+    "id": "mei",
+    "name": "Mei",
+    "role": "staff",
+    "avatar": "avatars/mei.png"
+  },
+  {
+    "id": "jason",
+    "name": "Jason",
+    "role": "staff",
+    "avatar": "avatars/jason.png"
+  },
+  {
+    "id": "vera",
+    "name": "Vera",
+    "role": "staff",
+    "avatar": "avatars/vera.png"
+  },
+  {
+    "id": "stella",
+    "name": "Stella",
+    "role": "staff",
+    "avatar": "avatars/stella.png"
+  },
+  {
+    "id": "joy",
+    "name": "Joy",
+    "role": "staff",
+    "avatar": "avatars/joy.png"
+  },
+  {
+    "id": "max",
+    "name": "Max",
+    "role": "staff",
+    "avatar": "avatars/max.png"
+  },
+  {
+    "id": "li",
+    "name": "Li",
+    "role": "staff",
+    "avatar": "avatars/li.png"
+  },
+  {
+    "id": "liv",
+    "name": "Liv",
+    "role": "staff",
+    "avatar": "avatars/liv.png"
+  },
+  {
+    "id": "tim",
+    "name": "Tim",
+    "role": "staff",
+    "avatar": "avatars/tim.png"
+  },
+  {
+    "id": "ching",
+    "name": "Ching",
+    "role": "staff",
+    "avatar": "avatars/ching.png"
+  }
+]

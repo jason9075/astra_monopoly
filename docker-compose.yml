@@ -1,0 +1,19 @@
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    environment:
+      - S3_BUCKET=${S3_BUCKET:-}
+      - AWS_REGION=${AWS_REGION:-ap-northeast-1}
+    volumes:
+      - gamedata:/data
+      - ./config:/app/config
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+    depends_on: [game]
+volumes: { gamedata: {}, caddy_data: {} }

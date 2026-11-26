@@ -1,0 +1,28 @@
+{
+  "startCash": 10000,
+  "salary": 1000,
+  "hospitalFee": 500,
+  "buyDecisionSeconds": 15,
+  "stockEventChance": 0.4,
+  "rentRate": 0.25,
+  "rentMultiplier": 2,
+  "maxLevel": 2,
+  "upgradeCostRate": 0.5,
+  "diceCount": 2,
+  "weak": { "p0": 0.45, "delta": 0.15, "pMax": 0.8 },
+  "stock": {
+    "mu": 0.001, "epsClip": 2.5, "minRatio": 0.1,
+    "sectors": {
+      "TECH": { "name": "科技", "open": 100, "sigma": 0.03 },
+      "FIN":  { "name": "金融", "open": 50,  "sigma": 0.01 },
+      "SHIP": { "name": "航運", "open": 30,  "sigma": 0.04 },
+      "BIO":  { "name": "生技", "open": 60,  "sigma": 0.005 },
+      "TOUR": { "name": "觀光餐飲", "open": 40, "sigma": 0.02 }
+    }
+  },
+  "boss": {
+    "startChips": 100000, "perUnit": 500, "depth": 50000, "maxImpact": 0.3,
+    "rumorThreshold": 5000
+  },
+  "hostPin": "8888"
+}

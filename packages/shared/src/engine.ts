@@ -1,0 +1,493 @@
+import type {
+  Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, ReduceResult, Sector, Tile,
+} from './types';
+import { SECTORS } from './types';
+import { Rng } from './rng';
+import { applyShock, bossImpact, fluctuate, pGood, setPrice } from './stock';
+import { MINI_KINDS, dropBomb, initMini, miniInput, miniPayouts, miniTick } from './minigame';
+
+class EngineError extends Error {}
+function fail(m: string): never { throw new EngineError(m); }
+
+interface Ctx { s: GameState; cfg: Config; g: GameConfig; rng: Rng; fx: Fx[] }
+
+const TEAM_META = [
+  { id: 'red', name: '紅隊', color: '#e5484d' },
+  { id: 'blue', name: '藍隊', color: '#3e63dd' },
+  { id: 'green', name: '綠隊', color: '#30a46c' },
+];
+const zeroShares = (): Record<Sector, number> => ({ TECH: 0, FIN: 0, SHIP: 0, BIO: 0, TOUR: 0 });
+
+export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
+  const g = cfg.game;
+  const rng = new Rng(seed);
+  const players: Record<string, Player> = {};
+  for (const p of cfg.players) {
+    players[p.id] = {
+      id: p.id, name: p.name, role: p.role, teamId: null, avatarUrl: p.avatar,
+      cash: p.role === 'boss' ? g.boss.startChips : g.startCash, shares: zeroShares(), status: 'active', connected: false,
+    };
+  }
+  const stocks = {} as GameState['stocks'];
+  for (const sec of SECTORS) stocks[sec] = { price: g.stock.sectors[sec].open, history: [g.stock.sectors[sec].open] };
+  const good = cfg.cards.filter(c => c.tone === 'good').map(c => c.id);
+  const other = cfg.cards.filter(c => c.tone !== 'good').map(c => c.id);
+  return {
+    phase: 'LOBBY', step: 0, round: 0, currentTeam: 0, rollerId: null,
+    players, teams: TEAM_META.map(t => ({ ...t, position: 0 })),
+    properties: cfg.board.filter(t => t.type === 'land').map(t => ({ tileId: t.id, teamId: null, ownerId: null, level: 0, invested: 0 })),
+    stocks, deckGood: rng.shuffle(good), deckOther: rng.shuffle(other), rngState: rng.state,
+    pending: { kind: 'none' }, minigame: null, lastCard: null,
+    boss: { lastTradeRound: -1, records: [], gifts: [] },
+    settleRequested: false, result: null, log: [], seq: 0,
+  };
+}
+
+// ---------- helpers ----------
+const staff = (s: GameState) => Object.values(s.players).filter(p => p.role === 'staff');
+const bossPlayer = (s: GameState) => Object.values(s.players).find(p => p.role === 'boss') ?? null;
+const members = (s: GameState, teamId: string) => staff(s).filter(p => p.teamId === teamId);
+const active = (s: GameState, teamId: string) => members(s, teamId).filter(p => p.status === 'active');
+const curTeam = (s: GameState) => s.teams[s.currentTeam];
+const tileOf = (c: Ctx, id: number): Tile => c.cfg.board[id];
+const propOf = (s: GameState, tileId: number) => s.properties.find(p => p.tileId === tileId)!;
+export const netWorth = (s: GameState, p: Player) =>
+  p.cash + SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0);
+
+function log(c: Ctx, kind: string, data: Record<string, any> = {}) {
+  c.s.log.push({ seq: c.s.seq++, step: c.s.step, kind, ...data });
+}
+function touchHistory(s: GameState, sec: Sector) {
+  const h = s.stocks[sec].history; h[h.length - 1] = s.stocks[sec].price;
+}
+function nextHoldStep(s: GameState, teamId: string): number {
+  const idx = s.teams.findIndex(t => t.id === teamId);
+  const n = s.teams.length;
+  return s.step + (((idx - s.currentTeam + n) % n) || n);
+}
+function setPhase(c: Ctx, phase: Phase) { c.s.phase = phase; }
+const secs = (ms: number) => ms;
+
+// ---------- turn flow ----------
+function doRoll(c: Ctx, rollerId: string | null) {
+  const { s, g } = c;
+  const team = curTeam(s);
+  const dice: number[] = [];
+  for (let i = 0; i < g.diceCount; i++) dice.push(1 + c.rng.int(6));
+  const sum = dice.reduce((a, b) => a + b, 0);
+  const N = c.cfg.board.length;
+  const from = team.position;
+  const to = (from + sum) % N;
+  if (from + sum >= N) {
+    for (const p of active(s, team.id)) p.cash += g.salary;
+    log(c, 'salary', { team: team.id, amount: g.salary, to: active(s, team.id).map(p => p.id) });
+  }
+  team.position = to;
+  s.rollerId = rollerId;
+  s.pending = rollerId ? { kind: 'land', tileId: to } : { kind: 'none' };
+  setPhase(c, 'MOVING');
+  log(c, 'roll', { team: team.id, roller: rollerId, dice, from, to });
+  c.fx.push({ type: 'fx:dice', team: team.id, roller: rollerId, dice, duration: secs(2200) });
+  c.fx.push({ type: 'fx:move', team: team.id, from, to, steps: sum, duration: secs(sum * 350) });
+  c.fx.forEach(f => (f.phase = 'MOVING'));
+}
+
+function waitEnd(c: Ctx, fx?: Fx) {
+  setPhase(c, 'END_TURN');
+  c.s.pending = { kind: 'none' };
+  if (fx) c.fx.push({ ...fx, phase: 'END_TURN' });
+  else c.fx.push({ type: 'fx:wait', duration: 300, phase: 'END_TURN' });
+}
+
+function endTurn(c: Ctx) {
+  const { s, g } = c;
+  // release held players of the team whose turn just ended
+  for (const p of members(s, curTeam(s).id)) {
+    if (p.status !== 'active' && p.heldUntilStep !== undefined && p.heldUntilStep <= s.step) {
+      c.fx.push({ type: 'fx:release', player: p.id, from: p.status, duration: 0 });
+      p.status = 'active'; delete p.heldUntilStep;
+      log(c, 'release', { player: p.id });
+    }
+  }
+  fluctuate(s, g, c.rng);
+  s.step++;
+  s.currentTeam = (s.currentTeam + 1) % s.teams.length;
+  if (s.currentTeam === 0) s.round++;
+  s.rollerId = null; s.pending = { kind: 'none' }; s.minigame = null; s.lastCard = null;
+  c.fx.push({ type: 'fx:stocks', duration: 0 });
+  if (s.settleRequested) return settle(c);
+  if (active(s, curTeam(s).id).length === 0 && members(s, curTeam(s).id).length > 0) {
+    doRoll(c, null); // fully jailed team: system rolls, nobody buys
+  } else {
+    setPhase(c, 'WAIT_ROLL');
+    c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 });
+  }
+}
+
+function resolveLanding(c: Ctx) {
+  const { s, g } = c;
+  const p = s.pending;
+  if (p.kind !== 'land' || !s.rollerId) return endTurn(c);
+  const tile = tileOf(c, p.tileId);
+  const roller = s.players[s.rollerId];
+  if (tile.type === 'land') {
+    const prop = propOf(s, tile.id);
+    const price = tile.price!;
+    if (!prop.teamId) {
+      s.pending = { kind: 'buy', tileId: tile.id, price, allowProxy: roller.cash < price || roller.cash < 0 };
+      setPhase(c, 'BUY_DECISION');
+      c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
+    } else if (prop.teamId === curTeam(s).id) {
+      const owner = prop.ownerId ? s.players[prop.ownerId] : null;
+      const cost = Math.floor(price * g.upgradeCostRate);
+      if (owner && owner.status === 'active' && prop.level < g.maxLevel && owner.cash >= cost && owner.cash >= 0) {
+        s.pending = { kind: 'upgrade', tileId: tile.id, cost, deciderId: owner.id };
+        setPhase(c, 'BUY_DECISION');
+        c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
+      } else endTurn(c);
+    } else payRent(c, tile);
+  } else if (tile.type === 'event') drawCard(c);
+  else if (tile.type === 'game') startMini(c);
+  else endTurn(c);
+}
+
+function payRent(c: Ctx, tile: Tile) {
+  const { s, g } = c;
+  const prop = propOf(s, tile.id);
+  const amount = Math.round(tile.price! * g.rentRate * Math.pow(g.rentMultiplier, prop.level));
+  const payers = active(s, curTeam(s).id);
+  const receivers = active(s, prop.teamId!);
+  if (!payers.length || !receivers.length) return endTurn(c);
+  const share = Math.ceil(amount / payers.length);
+  const total = share * payers.length;
+  for (const p of payers) p.cash -= share;
+  const owner = receivers.find(r => r.id === prop.ownerId);
+  const gains: Record<string, number> = {};
+  if (owner) {
+    const others = receivers.filter(r => r !== owner);
+    const ownerBase = others.length ? Math.round(total * 0.5) : total;
+    const each = others.length ? Math.floor((total - ownerBase) / others.length) : 0;
+    const rem = others.length ? total - ownerBase - each * others.length : 0;
+    gains[owner.id] = ownerBase + rem;
+    for (const o of others) gains[o.id] = each;
+  } else {
+    const each = Math.floor(total / receivers.length);
+    receivers.forEach((r, i) => (gains[r.id] = each + (i === 0 ? total - each * receivers.length : 0)));
+  }
+  for (const [id, v] of Object.entries(gains)) s.players[id].cash += v;
+  log(c, 'rent', { tile: tile.id, amount, share, payers: payers.map(p => p.id), gains, fromTeam: curTeam(s).id, toTeam: prop.teamId });
+  waitEnd(c, { type: 'fx:rent', tile: tile.id, amount: total, share, payers: payers.map(p => p.id), gains, fromTeam: curTeam(s).id, toTeam: prop.teamId, duration: secs(3500) });
+}
+
+function hasStock(card: Card) { return card.effects.some(e => e.type === 'stock'); }
+
+function drawCard(c: Ctx) {
+  const { s, g } = c;
+  const roller = s.players[s.rollerId!];
+  const k = members(s, roller.teamId!).filter(p => p.cash < 0).length;
+  const good = c.rng.next() < pGood(k, g);
+  const key = good ? 'deckGood' : 'deckOther';
+  const tone = good ? (x: Card) => x.tone === 'good' : (x: Card) => x.tone !== 'good';
+  if (s[key].length === 0) {
+    s[key] = c.rng.shuffle(c.cfg.cards.filter(tone).map(x => x.id));
+  }
+  // stock side-effects only ~stockEventChance of draws: push a rejected stock card to the bottom
+  let card: Card | undefined;
+  for (let i = 0; i < s[key].length; i++) {
+    const id = s[key].shift()!;
+    const cand = c.cfg.cards.find(x => x.id === id)!;
+    if (hasStock(cand) && c.rng.next() >= g.stockEventChance && i < s[key].length) { s[key].push(id); continue; }
+    card = cand; break;
+  }
+  if (!card) card = c.cfg.cards.find(x => x.id === s[key].shift()!)!;
+  s.pending = { kind: 'card', cardId: card.id };
+  s.lastCard = { cardId: card.id, rollerId: roller.id, effects: card.effects };
+  const summary: Fx[] = [];
+  for (const e of card.effects) applyEffect(c, e, roller, summary);
+  log(c, 'card', { card: card.id, roller: roller.id });
+  setPhase(c, 'CARD');
+  c.fx.push({ type: 'fx:card', card, roller: roller.id, effects: summary, duration: secs(6000), phase: 'CARD' });
+}
+
+function targets(c: Ctx, e: { target: 'roller' | 'team' | 'all'; includeHeld?: boolean }, roller: Player): Player[] {
+  const { s } = c;
+  const incl = (p: Player) => e.includeHeld || p.status === 'active';
+  if (e.target === 'roller') return [roller];
+  if (e.target === 'team') return members(s, roller.teamId!).filter(incl);
+  return staff(s).filter(incl);
+}
+
+function applyEffect(c: Ctx, e: CardEffect, roller: Player, summary: Fx[]) {
+  const { s, g } = c;
+  if (e.type === 'cash') {
+    const ts = targets(c, e, roller);
+    for (const p of ts) p.cash += e.amount;
+    summary.push({ type: 'cash', amount: e.amount, players: ts.map(p => p.id), duration: 0 });
+  } else if (e.type === 'stock') {
+    const before = s.stocks[e.sector].price;
+    applyShock(s, g, e.sector, e.pct); touchHistory(s, e.sector);
+    summary.push({ type: 'stock', sector: e.sector, pct: e.pct, before, after: s.stocks[e.sector].price, duration: 0 });
+  } else if (e.type === 'jail' || e.type === 'hospital') {
+    const ts = targets(c, { target: e.target }, roller).filter(p => p.status === 'active');
+    for (const p of ts) {
+      p.status = e.type; p.heldUntilStep = nextHoldStep(s, p.teamId!);
+      if (e.type === 'hospital') p.cash -= g.hospitalFee;
+    }
+    summary.push({ type: e.type, players: ts.map(p => p.id), fee: e.type === 'hospital' ? g.hospitalFee : 0, duration: 0 });
+  } else if (e.type === 'move') {
+    const team = curTeam(s); const N = c.cfg.board.length;
+    const raw = team.position + e.steps;
+    if (raw >= N) for (const p of active(s, team.id)) p.cash += g.salary;
+    team.position = ((raw % N) + N) % N;
+    summary.push({ type: 'move', steps: e.steps, to: team.position, duration: 0 });
+  } else if (e.type === 'boss') {
+    const b = bossPlayer(s); if (b) b.cash += e.amount;
+    summary.push({ type: 'boss', amount: e.amount, duration: 0 });
+  }
+}
+
+function startMini(c: Ctx) {
+  const { s } = c;
+  const roller = s.players[s.rollerId!];
+  const kind = MINI_KINDS[c.rng.int(MINI_KINDS.length)];
+  const team = active(s, roller.teamId!).map(p => p.id);
+  const boss = bossPlayer(s);
+  let parts = team;
+  if (kind === 'clicker') parts = [roller.id];
+  if (kind === 'rps') parts = boss ? [roller.id, boss.id] : [roller.id];
+  const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
+  m.elapsed = -3; // intro countdown
+  s.minigame = m; s.pending = { kind: 'game' };
+  setPhase(c, 'MINIGAME');
+  log(c, 'minigame', { kind, participants: parts });
+  c.fx.push({ type: 'fx:minigame', kind, participants: parts, duration: 0 });
+}
+
+function finishMini(c: Ctx) {
+  const { s } = c;
+  const m = s.minigame!;
+  const boss = bossPlayer(s);
+  const pay = miniPayouts(m, boss?.id ?? null);
+  for (const [id, v] of Object.entries(pay)) s.players[id].cash += v;
+  log(c, 'minigameResult', { kind: m.kind, payouts: pay });
+  waitEnd(c, { type: 'fx:miniResult', kind: m.kind, payouts: pay, duration: secs(5000) });
+}
+
+// ---------- settlement ----------
+function settle(c: Ctx) {
+  const { s } = c;
+  const individual = staff(s).map(p => {
+    const stockValue = SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0);
+    return { id: p.id, name: p.name, net: Math.round(p.cash + stockValue), cash: p.cash, stockValue: Math.round(stockValue) };
+  }).sort((a, b) => b.net - a.net);
+  const teams = s.teams.map(t => {
+    const propValue = s.properties.filter(p => p.teamId === t.id).reduce((a, p) => a + p.invested, 0);
+    const own = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
+    return { id: t.id, name: t.name, total: own + propValue, propValue };
+  }).sort((a, b) => b.total - a.total);
+  s.result = { individual, teams };
+  s.settleRequested = false; s.pending = { kind: 'none' }; s.minigame = null;
+  setPhase(c, 'SETTLEMENT');
+  log(c, 'settlement');
+  c.fx.push({ type: 'fx:settlement', duration: 0 });
+}
+
+// ---------- reducer ----------
+const TRADE_PHASES: Phase[] = ['TEAM_DRAW', 'WAIT_ROLL', 'MOVING', 'BUY_DECISION', 'CARD', 'MINIGAME', 'END_TURN'];
+
+export function reduce(prev: GameState, action: Action, cfg: Config): ReduceResult {
+  const s = structuredClone(prev);
+  const c: Ctx = { s, cfg, g: cfg.game, rng: new Rng(s.rngState), fx: [] };
+  try {
+    run(c, action);
+  } catch (e) {
+    if (e instanceof EngineError) return { state: prev, fx: [], error: e.message };
+    throw e;
+  }
+  s.rngState = c.rng.state;
+  return { state: s, fx: c.fx };
+}
+
+function run(c: Ctx, a: Action) {
+  const { s, g } = c;
+  switch (a.type) {
+    case 'conn': {
+      const p = s.players[a.playerId]; if (!p) fail('no such player');
+      p.connected = a.connected; return;
+    }
+    case 'host:start':
+      if (s.phase !== 'LOBBY') fail('not in lobby');
+      setPhase(c, 'TEAM_DRAW'); return;
+    case 'host:drawTeams': {
+      if (s.phase !== 'TEAM_DRAW') fail('not drawing');
+      if (staff(s).some(p => p.teamId)) fail('already drawn');
+      const order = c.rng.shuffle(staff(s).map(p => p.id));
+      order.forEach((id, i) => (s.players[id].teamId = s.teams[i % s.teams.length].id));
+      log(c, 'teamDraw', { teams: Object.fromEntries(s.teams.map(t => [t.id, members(s, t.id).map(p => p.id)])) });
+      c.fx.push({ type: 'fx:teamDraw', order, duration: secs(6000), phase: 'TEAM_DRAW' });
+      return;
+    }
+    case 'host:pause':
+      if (['LOBBY', 'PAUSED', 'SETTLEMENT'].includes(s.phase)) fail('cannot pause');
+      s.pausedFrom = s.phase; setPhase(c, 'PAUSED'); return;
+    case 'host:resume': {
+      if (s.phase !== 'PAUSED' || !s.pausedFrom) fail('not paused');
+      const from = s.pausedFrom; delete s.pausedFrom; setPhase(c, from);
+      if (from === 'BUY_DECISION') c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
+      else if (['MOVING', 'CARD', 'END_TURN', 'TEAM_DRAW'].includes(from))
+        c.fx.push({ type: 'fx:resume', duration: 600, phase: from });
+      return;
+    }
+    case 'host:settle':
+      if (s.phase === 'SETTLEMENT') fail('already settled');
+      if (['LOBBY', 'TEAM_DRAW', 'WAIT_ROLL', 'PAUSED'].includes(s.phase)) settle(c);
+      else s.settleRequested = true;
+      return;
+    case 'turn:roll': {
+      if (s.phase !== 'WAIT_ROLL') fail('not waiting for roll');
+      if (a.step !== s.step) fail('stale');
+      const p = s.players[a.playerId];
+      if (!p || p.role !== 'staff' || p.teamId !== curTeam(s).id || p.status !== 'active') fail('not allowed to roll');
+      doRoll(c, p.id); return;
+    }
+    case 'anim:done': {
+      if (a.step !== s.step || a.phase !== s.phase) return; // stale timer
+      if (s.phase === 'TEAM_DRAW') { setPhase(c, 'WAIT_ROLL'); c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 }); }
+      else if (s.phase === 'MOVING') resolveLanding(c);
+      else if (s.phase === 'CARD' || s.phase === 'END_TURN') endTurn(c);
+      return;
+    }
+    case 'land:buy': {
+      const pd = s.pending;
+      if (s.phase !== 'BUY_DECISION' || pd.kind !== 'buy' || a.step !== s.step) fail('nothing to buy');
+      const p = s.players[a.playerId];
+      if (!p || p.role !== 'staff' || p.teamId !== curTeam(s).id || p.status !== 'active') fail('not on this team');
+      if (p.id !== s.rollerId && !pd.allowProxy) fail('only roller can decide');
+      if (p.cash < 0 || p.cash < pd.price) fail('insufficient cash');
+      p.cash -= pd.price;
+      const prop = propOf(s, pd.tileId);
+      prop.teamId = p.teamId; prop.ownerId = p.id; prop.invested = pd.price;
+      log(c, 'buy', { tile: pd.tileId, by: p.id, price: pd.price });
+      waitEnd(c, { type: 'fx:buy', tile: pd.tileId, by: p.id, price: pd.price, duration: 1800 });
+      return;
+    }
+    case 'land:pass': {
+      const pd = s.pending;
+      if (s.phase !== 'BUY_DECISION' || a.step !== s.step) fail('nothing pending');
+      const who = pd.kind === 'upgrade' ? pd.deciderId : s.rollerId;
+      if (a.playerId !== who) fail('not your decision');
+      endTurn(c); return;
+    }
+    case 'land:timeout': {
+      if (s.phase !== 'BUY_DECISION' || a.step !== s.step) return;
+      endTurn(c); return;
+    }
+    case 'land:upgrade': {
+      const pd = s.pending;
+      if (s.phase !== 'BUY_DECISION' || pd.kind !== 'upgrade' || a.step !== s.step) fail('nothing to upgrade');
+      if (a.playerId !== pd.deciderId) fail('only the owner decides');
+      const p = s.players[a.playerId];
+      if (p.status !== 'active') fail('owner is held');
+      if (p.cash < 0 || p.cash < pd.cost) fail('insufficient cash');
+      p.cash -= pd.cost;
+      const prop = propOf(s, pd.tileId); prop.level = (prop.level + 1) as 1 | 2; prop.invested += pd.cost;
+      log(c, 'upgrade', { tile: pd.tileId, by: p.id, cost: pd.cost, level: prop.level });
+      waitEnd(c, { type: 'fx:upgrade', tile: pd.tileId, by: p.id, level: prop.level, duration: 1800 });
+      return;
+    }
+    case 'stock:trade': {
+      if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
+      const p = s.players[a.playerId];
+      if (!p || p.role !== 'staff') fail('not an employee');
+      if (p.status === 'jail') fail('assets frozen');
+      if (!Number.isInteger(a.qty) || a.qty === 0 || !SECTORS.includes(a.sector)) fail('bad order');
+      const price = s.stocks[a.sector].price;
+      const value = Math.round(price * Math.abs(a.qty));
+      if (a.qty > 0) {
+        if (p.cash < 0 || p.cash < value) fail('insufficient cash');
+        p.cash -= value; p.shares[a.sector] += a.qty;
+      } else {
+        if (p.shares[a.sector] < -a.qty) fail('not enough shares');
+        p.cash += value; p.shares[a.sector] += a.qty;
+      }
+      log(c, 'trade', { player: p.id, sector: a.sector, qty: a.qty, price });
+      return;
+    }
+    case 'boss:trade': {
+      if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
+      const b = s.players[a.playerId];
+      if (!b || b.role !== 'boss') fail('boss only');
+      if (s.boss.lastTradeRound >= s.round) fail('cooldown');
+      if (!(a.amount > 0) || !SECTORS.includes(a.sector)) fail('bad order');
+      const price = s.stocks[a.sector].price;
+      let shares = Math.floor(a.amount / price);
+      if (a.side === 'sell') shares = Math.min(shares, b.shares[a.sector]);
+      if (shares < 1) fail('amount too small');
+      const v = Math.round(shares * price);
+      if (a.side === 'buy' && b.cash < v) fail('not enough chips');
+      const impact = bossImpact(v, a.side, g);
+      const emp = staff(s);
+      const held = emp.reduce((x, p) => x + p.shares[a.sector], 0);
+      b.cash += a.side === 'buy' ? -v : v;
+      b.shares[a.sector] += a.side === 'buy' ? shares : -shares;
+      setPrice(s, g, a.sector, price * (1 + impact)); touchHistory(s, a.sector);
+      const after = s.stocks[a.sector].price;
+      s.boss.lastTradeRound = s.round;
+      const rec = { step: s.step, round: s.round, sector: a.sector, side: a.side, amount: v, priceBefore: price, pctImpact: impact, affected: emp.filter(p => p.shares[a.sector] > 0).length, empDelta: Math.round(held * (after - price)) };
+      s.boss.records.push(rec);
+      log(c, 'bossTrade', rec);
+      if (v >= g.boss.rumorThreshold) c.fx.push({ type: 'fx:rumor', duration: 0 });
+      return;
+    }
+    case 'boss:gift': {
+      const b = s.players[a.playerId];
+      if (!b || b.role !== 'boss') fail('boss only');
+      if (!TRADE_PHASES.includes(s.phase) && s.phase !== 'PAUSED') fail('not now');
+      const amt = Math.floor(a.amount);
+      if (!(amt > 0) || b.cash < amt) fail('bad amount');
+      const team = s.teams.find(t => t.id === a.to);
+      const recv = team ? members(s, team.id) : [s.players[a.to]].filter(p => p && p.role === 'staff');
+      if (!recv.length) fail('no recipient');
+      const each = Math.floor(amt / recv.length);
+      recv.forEach((p, i) => (p.cash += each + (i === 0 ? amt - each * recv.length : 0)));
+      b.cash -= amt;
+      s.boss.gifts.push({ step: s.step, to: a.to, amount: amt });
+      log(c, 'gift', { to: a.to, amount: amt, recipients: recv.map(p => p.id) });
+      c.fx.push({ type: 'fx:gift', to: a.to, amount: amt, recipients: recv.map(p => p.id), duration: 0 });
+      return;
+    }
+    case 'boss:bomb': {
+      if (s.phase !== 'MINIGAME' || !s.minigame) fail('no game');
+      if (s.players[a.playerId]?.role !== 'boss') fail('boss only');
+      if (!dropBomb(s.minigame, a.x)) fail('cannot bomb now');
+      return;
+    }
+    case 'mg:input': {
+      if (s.phase !== 'MINIGAME' || !s.minigame) return;
+      miniInput(s.minigame, a.playerId, a.data, bossPlayer(s)?.id ?? null);
+      if (s.minigame.finished) finishMini(c);
+      return;
+    }
+    case 'mg:tick': {
+      if (s.phase !== 'MINIGAME' || !s.minigame) return;
+      miniTick(s.minigame, a.dt);
+      if (s.minigame.finished) finishMini(c);
+      return;
+    }
+  }
+}
+
+// ---------- role-based snapshots ----------
+export function snapshotFor(state: GameState, viewer: string): any {
+  if (viewer === 'screen' || viewer === 'host') return { ...state, rngState: 0, deckGood: [], deckOther: [] };
+  const me = state.players[viewer];
+  const players: Record<string, Player> = {};
+  for (const [id, p] of Object.entries(state.players)) {
+    players[id] = id === viewer ? p : { ...p, cash: 0, shares: zeroShares() };
+  }
+  return {
+    ...state, players, rngState: 0, deckGood: [], deckOther: [], log: [],
+    boss: me?.role === 'boss' ? state.boss : { lastTradeRound: state.boss.lastTradeRound, records: [], gifts: [] },
+    result: state.result,
+  };
+}

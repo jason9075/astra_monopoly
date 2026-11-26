@@ -1,0 +1,7 @@
+node_modules
+dist
+data
+*.log
+data-test
+config/_placeholder_avatars
+.env

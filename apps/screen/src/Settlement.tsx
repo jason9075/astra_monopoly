@@ -1,0 +1,32 @@
+import { useEffect, useState } from 'react';
+import type { GameState } from '@astra/shared';
+import { SECTOR_COLOR, SECTOR_NAME } from './layout';
+
+const fmt = (n: number) => Math.round(n).toLocaleString();
+export function Settlement({ state }: { state: GameState }) {
+  const r = state.result!;
+  const n = r.individual.length;
+  const [shown, setShown] = useState(0); // reveal from last place upward, then the champion team
+  useEffect(() => { const i = setInterval(() => setShown(s => Math.min(s + 1, n + 2)), 2200); return () => clearInterval(i); }, [n]);
+  const revealed = r.individual.slice(n - Math.min(shown, n)).reverse().reverse();
+  const boss = Object.values(state.players).find(p => p.role === 'boss')!;
+  const recs = state.boss.records;
+  const worst = recs.reduce<any>((a, x) => (!a || x.empDelta < a.empDelta ? x : a), null);
+  const gifts = state.boss.gifts;
+  const bigGift = gifts.reduce<any>((a, x) => (!a || x.amount > a.amount ? x : a), null);
+  return (
+    <div className="overlay settle">
+      <h1>🏁 最終排名</h1>
+      <div className="rank">{revealed.map(i => { const place = r.individual.indexOf(i) + 1; return <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>第 {place} 名 · {i.name}</span><b>${fmt(i.net)}</b></div>; })}</div>
+      {shown > n && <div className="champ">🏆 冠軍組:<b style={{ color: state.teams.find(t => t.id === r.teams[0].id)?.color }}>{r.teams[0].name}</b> ${fmt(r.teams[0].total)}
+        <div className="mut">{r.teams.map(t => `${t.name} $${fmt(t.total)}`).join(' · ')}</div></div>}
+      {shown > n + 1 && (
+        <div className="review"><h2>👔 Gary 的主力紀錄</h2>
+          <div className="line"><span>剩餘籌碼</span><b>${fmt(boss.cash)} ({boss.cash - 100000 >= 0 ? '+' : ''}{fmt(boss.cash - 100000)})</b></div>
+          {worst && <div className="line"><span>最狠一刀:第 {worst.round + 1} 輪 {worst.side === 'buy' ? '▲買' : '▼賣'}{SECTOR_NAME[worst.sector]} ${fmt(worst.amount)}</span><b className="neg">{worst.affected} 人受影響 · {fmt(worst.empDelta)}</b></div>}
+          {bigGift && <div className="line"><span>最佛心一次:紅包 ${fmt(bigGift.amount)} → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}
+          <div className="trades">{recs.map((x, i) => <span key={i} className="chip" style={{ borderColor: SECTOR_COLOR[x.sector] }}>R{x.round + 1} {x.side === 'buy' ? '▲' : '▼'}{SECTOR_NAME[x.sector]} ${fmt(x.amount)}</span>)}</div>
+        </div>)}
+    </div>
+  );
+}

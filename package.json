@@ -1,0 +1,12 @@
+{
+  "name": "astra-monopoly",
+  "private": true,
+  "scripts": {
+    "test": "pnpm -r test",
+    "dev:server": "pnpm --filter @astra/server dev",
+    "dev:screen": "pnpm --filter @astra/screen dev",
+    "dev:mobile": "pnpm --filter @astra/mobile dev",
+    "build": "pnpm -r build"
+  },
+  "packageManager": "pnpm@10.33.0"
+}

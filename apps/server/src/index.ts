@@ -1,0 +1,54 @@
+import express from 'express';
+import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
+import { loadConfig } from './config.js';
+import { Store } from './store.js';
+import { Game } from './game.js';
+import { attachSockets } from './sockets.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '../../..');
+const configDir = process.env.CONFIG_DIR ?? join(root, 'config');
+const testMode = process.env.TEST_MODE === '1';
+// test mode keeps its own save so it never clobbers a real event's save
+const dataDir = process.env.DATA_DIR ?? join(root, testMode ? 'data-test' : 'data');
+const port = Number(process.env.PORT ?? 3000);
+
+const cfg = loadConfig(configDir);
+const store = new Store(dataDir);
+
+if (process.argv.includes('--restore-s3')) {
+  const ok = await store.restoreFromS3();
+  console.log(ok ? '[s3] restored latest save' : '[s3] S3_BUCKET not set');
+}
+
+const app = express();
+const http = createServer(app);
+const io = new Server(http, { cors: { origin: '*' }, pingInterval: 5000, pingTimeout: 8000 });
+
+const game = new Game(cfg, store, {
+  broadcastState: snap => {
+    for (const [, sock] of io.sockets.sockets) sock.emit('state:sync', snap(sock.data.viewer ?? 'screen'));
+  },
+  broadcastFx: fx => io.emit('fx', fx),
+});
+attachSockets(io, game, cfg, testMode);
+if (testMode) console.log('[astra] TEST MODE: no host PIN, /test.html enabled');
+
+app.get('/healthz', (_q, r) => void r.send('ok'));
+app.use('/avatars', express.static(join(configDir, 'avatars')));
+app.use('/textures', express.static(join(configDir, 'textures')));
+app.use('/brand', express.static(join(configDir, 'brand')));
+app.use('/models', express.static(join(configDir, 'models')));
+app.get('/api/config', (_q, r) => void r.json({ testMode, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, game: { ...cfg.game, hostPin: undefined } }));
+const mobileDist = join(root, 'apps/mobile/dist');
+const screenDist = join(root, 'apps/screen/dist');
+if (existsSync(mobileDist)) app.use('/m', express.static(mobileDist));
+if (existsSync(screenDist)) app.use('/', express.static(screenDist));
+
+game.start();
+http.listen(port, () => console.log(`[astra] listening on :${port}`));
+process.on('SIGTERM', () => { game.stop(); process.exit(0); });

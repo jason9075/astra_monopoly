@@ -1,0 +1,107 @@
+export type Sector = 'TECH' | 'FIN' | 'SHIP' | 'BIO' | 'TOUR';
+export const SECTORS: Sector[] = ['TECH', 'FIN', 'SHIP', 'BIO', 'TOUR'];
+
+export type Phase =
+  | 'LOBBY' | 'TEAM_DRAW' | 'WAIT_ROLL' | 'MOVING' | 'BUY_DECISION'
+  | 'CARD' | 'MINIGAME' | 'END_TURN' | 'PAUSED' | 'SETTLEMENT';
+
+export interface Player {
+  id: string; name: string; role: 'staff' | 'boss'; teamId: string | null; avatarUrl: string;
+  cash: number; shares: Record<Sector, number>;
+  status: 'active' | 'jail' | 'hospital';
+  heldUntilStep?: number;
+  connected: boolean;
+}
+export interface Team { id: string; name: string; position: number; color: string }
+export interface Property { tileId: number; teamId: string | null; ownerId: string | null; level: 0 | 1 | 2; invested: number }
+
+export type TileType = 'start' | 'land' | 'event' | 'game';
+export interface Tile { id: number; type: TileType; name: string; sector?: Sector; price?: number }
+
+export type CardEffect =
+  | { type: 'cash'; target: 'roller' | 'team' | 'all'; amount: number; includeHeld?: boolean }
+  | { type: 'stock'; sector: Sector; pct: number }
+  | { type: 'jail' | 'hospital'; target: 'roller' | 'team' | 'all' }
+  | { type: 'move'; target: 'team'; steps: number }
+  | { type: 'boss'; amount: number };
+export interface Card { id: string; title: string; text: string; tone: 'good' | 'bad' | 'neutral'; effects: CardEffect[] }
+
+export interface PlayerConfig { id: string; name: string; role: 'staff' | 'boss'; avatar: string }
+
+export interface GameConfig {
+  startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
+  stockEventChance: number; rentRate: number; rentMultiplier: number; maxLevel: number;
+  upgradeCostRate: number; diceCount: number;
+  weak: { p0: number; delta: number; pMax: number };
+  stock: {
+    mu: number; epsClip: number; minRatio: number;
+    sectors: Record<Sector, { name: string; open: number; sigma: number }>;
+  };
+  boss: { startChips: number; perUnit: number; depth: number; maxImpact: number; rumorThreshold: number };
+  hostPin: string;
+}
+export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[] }
+
+export type MiniKind = 'catch' | 'whack' | 'rps' | 'clicker';
+export interface MiniState {
+  kind: MiniKind;
+  participants: string[];
+  rollerId: string;
+  teamId: string;
+  elapsed: number; duration: number;
+  seed: number;
+  data: Record<string, any>;
+  finished: boolean;
+}
+
+export type Pending =
+  | { kind: 'none' }
+  | { kind: 'land'; tileId: number }
+  | { kind: 'buy'; tileId: number; price: number; allowProxy: boolean }
+  | { kind: 'upgrade'; tileId: number; cost: number; deciderId: string }
+  | { kind: 'card'; cardId: string }
+  | { kind: 'game' };
+
+export interface GameEvent { seq: number; step: number; kind: string; [k: string]: any }
+
+export interface BossRecord { step: number; round: number; sector: Sector; side: 'buy' | 'sell'; amount: number; priceBefore: number; pctImpact: number; affected: number; empDelta: number }
+
+export interface GameState {
+  phase: Phase; pausedFrom?: Phase;
+  step: number; round: number; currentTeam: number; rollerId: string | null;
+  players: Record<string, Player>;
+  teams: Team[];
+  properties: Property[];
+  stocks: Record<Sector, { price: number; history: number[] }>;
+  deckGood: string[]; deckOther: string[];
+  rngState: number;
+  pending: Pending;
+  minigame: MiniState | null;
+  lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[] } | null;
+  boss: { lastTradeRound: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
+  settleRequested: boolean;
+  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
+  log: GameEvent[];
+  seq: number;
+}
+
+export interface Fx { type: string; duration: number; [k: string]: any }
+
+export type Action =
+  | { type: 'conn'; playerId: string; connected: boolean }
+  | { type: 'host:start' } | { type: 'host:drawTeams' }
+  | { type: 'host:pause' } | { type: 'host:resume' } | { type: 'host:settle' }
+  | { type: 'turn:roll'; playerId: string; step: number }
+  | { type: 'anim:done'; step: number; phase: Phase }
+  | { type: 'land:buy'; playerId: string; step: number }
+  | { type: 'land:pass'; playerId: string; step: number }
+  | { type: 'land:upgrade'; playerId: string; step: number }
+  | { type: 'land:timeout'; step: number }
+  | { type: 'stock:trade'; playerId: string; sector: Sector; qty: number }
+  | { type: 'boss:trade'; playerId: string; sector: Sector; amount: number; side: 'buy' | 'sell' }
+  | { type: 'boss:gift'; playerId: string; to: string; amount: number }
+  | { type: 'boss:bomb'; playerId: string; x: number }
+  | { type: 'mg:input'; playerId: string; data: any }
+  | { type: 'mg:tick'; dt: number };
+
+export interface ReduceResult { state: GameState; fx: Fx[]; error?: string }
