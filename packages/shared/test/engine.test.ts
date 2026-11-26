@@ -111,6 +111,12 @@ describe('roll', () => {
   });
 });
 
+/** Host presses start if the rules card is up, then time passes. */
+function tickMini(s: GameState, dt: number) {
+  if (s.minigame && s.minigame.started === false) s = reduce(s, { type: 'host:miniStart' }, cfg).state;
+  return reduce(s, { type: 'mg:tick', dt }, cfg).state;
+}
+
 /** Drive a full game with random bot inputs. */
 function playGame(seed: number, turns: number) {
   let s = start(seed);
@@ -129,6 +135,7 @@ function playGame(seed: number, turns: number) {
       const r0 = reduce(s, a, cfg);
       if (r0.error) a = { type: 'land:timeout', step: s.step };
     } else if (s.phase === 'MINIGAME') {
+      if (s.minigame!.started === false) { s = reduce(s, { type: 'host:miniStart' }, cfg).state; continue; }
       const m = s.minigame!;
       for (const pid of m.participants) {
         const r = reduce(s, { type: 'mg:input', playerId: pid, data: { x: brng.next(), cell: brng.int(9), choice: ['rock', 'paper', 'scissors'][brng.int(3)] } }, cfg);
@@ -168,7 +175,7 @@ describe('full game simulation', () => {
       while (s.phase !== 'SETTLEMENT' && g++ < 50) {
         if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
         else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
-        else if (s.phase === 'MINIGAME') s = reduce(s, { type: 'mg:tick', dt: 100 }, cfg).state;
+        else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
       expect(s.phase).toBe('SETTLEMENT');
       expect(s.result!.individual).toHaveLength(15);
@@ -196,7 +203,7 @@ describe('full game simulation', () => {
       while (s.phase !== 'WAIT_ROLL' && g++ < 20) {
         if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
         else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
-        else if (s.phase === 'MINIGAME') s = reduce(s, { type: 'mg:tick', dt: 100 }, cfg).state;
+        else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
       if (i === 0) expect(s.players[p.id].status).toBe('jail');
     }
@@ -234,5 +241,86 @@ describe('board representative (one model per team)', () => {
       const anyActive = Object.values(s.players).some(p => p.teamId === t.id && p.status === 'active');
       if (anyActive) expect(rep?.status).toBe('active'); else expect(t.repId).toBeNull();
     }
+  });
+});
+
+describe('minigame waits for the host', () => {
+  function toMinigame() {
+    let s = start(5);
+    const team = s.teams[s.currentTeam];
+    const roller = Object.values(s.players).find(p => p.teamId === team.id)!;
+    const gameTile = cfg.board.find(t => t.type === 'game')!;
+    s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: gameTile.id };
+    return reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, cfg).state;
+  }
+  it('shows rules (not started) until host:miniStart, then counts down', () => {
+    let s = toMinigame();
+    expect(s.phase).toBe('MINIGAME');
+    expect(s.minigame!.started).toBe(false);
+    const before = s.minigame!.elapsed;
+    s = reduce(s, { type: 'mg:tick', dt: 50 }, cfg).state;           // time does not pass on the rules card
+    expect(s.minigame!.elapsed).toBe(before);
+    expect(s.phase).toBe('MINIGAME');
+    const r = reduce(s, { type: 'host:miniStart' }, cfg);
+    expect(r.error).toBeUndefined();
+    expect(r.state.minigame!.started).toBe(true);
+    expect(r.state.minigame!.elapsed).toBe(-3);
+    expect(reduce(r.state, { type: 'host:miniStart' }, cfg).error).toBe('already started');
+  });
+  it('ignores player input while the rules are up', () => {
+    let s = toMinigame();
+    const m = s.minigame!;
+    const p = m.participants[0];
+    s = reduce(s, { type: 'mg:input', playerId: p, data: { x: 0.1, cell: 0, choice: 'rock' } }, cfg).state;
+    expect(JSON.stringify(s.minigame!.data)).toBe(JSON.stringify(m.data));
+  });
+  it('movement waits for dice + every step + arrival before resolving the tile', () => {
+    const s = start(6);
+    const team = s.teams[s.currentTeam];
+    const roller = Object.values(s.players).find(p => p.teamId === team.id)!;
+    const r = reduce(s, { type: 'turn:roll', playerId: roller.id, step: s.step }, cfg);
+    const move = r.fx.find(f => f.type === 'fx:move')!;
+    const wait = Math.max(...r.fx.filter(f => f.phase).map(f => f.duration));
+    expect(wait).toBe(2200 + move.steps * 350 + 700);
+  });
+});
+
+describe('stock candles (K-line)', () => {
+  it('has 20 plausible pre-game days ending at the open, then daily OHLC during play', () => {
+    const s0 = initState(cfg, 77);
+    for (const sec of SECTORS) {
+      const cs = s0.stocks[sec].candles!;
+      expect(cs).toHaveLength(21);
+      expect(cs[0].d).toBe(-20); expect(cs[19].d).toBe(-1); expect(cs[20].d).toBe(0);
+      expect(cs[19].c).toBeCloseTo(cfg.game.stock.sectors[sec].open, 2);   // backstory flows into day 1
+      for (let i = 1; i < 20; i++) expect(cs[i].o).toBeCloseTo(cs[i - 1].c, 2); // continuous
+    }
+    const s = playGame(13, 90);
+    for (const sec of SECTORS) {
+      const cs = s.stocks[sec].candles!;
+      const days = cs.map(c => c.d);
+      expect([...days].sort((a, b) => a - b)).toEqual(days);
+      expect(new Set(days).size).toBe(days.length);
+      expect(days.at(-1)).toBe(s.round);
+      for (const c of cs) {
+        expect(c.l).toBeLessThanOrEqual(Math.min(c.o, c.c) + 1e-9);
+        expect(c.h).toBeGreaterThanOrEqual(Math.max(c.o, c.c) - 1e-9);
+        expect(c.l).toBeGreaterThanOrEqual(cfg.game.stock.sectors[sec].open * cfg.game.stock.minRatio - 0.01);
+      }
+      expect(cs.at(-1)!.c).toBeCloseTo(s.stocks[sec].price, 2);
+    }
+  });
+  it('a card shock shows up in today\'s wick', () => {
+    let s = start(2);
+    const before = s.stocks.BIO.candles!.at(-1)!;
+    const card = { id: 'x', title: 'x', text: 'x', tone: 'good', effects: [{ type: 'stock', sector: 'BIO', pct: 25 }] } as any;
+    const c2: Config = { ...cfg, cards: [card] };
+    const team = s.teams[s.currentTeam]; const roller = Object.values(s.players).find(p => p.teamId === team.id)!;
+    s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: cfg.board.find(t => t.type === 'event')!.id };
+    s.deckGood = ['x']; s.deckOther = ['x'];
+    s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, c2).state;
+    const after = s.stocks.BIO.candles!.at(-1)!;
+    expect(after.d).toBe(before.d);
+    expect(after.h).toBeGreaterThan(before.h * 1.2);
   });
 });

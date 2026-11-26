@@ -79,6 +79,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       });
     hostAction('host:start', () => ({ type: 'host:start' }));
     hostAction('host:drawTeams', () => ({ type: 'host:drawTeams' }));
+    hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
     hostAction('host:pause', () => ({ type: 'host:pause' }));
     hostAction('host:resume', () => ({ type: 'host:resume' }));
     hostAction('host:settle', () => ({ type: 'host:settle' }));

@@ -1,10 +1,28 @@
-import type { GameState } from '@astra/shared';
+import { MINI_INFO, type GameState } from '@astra/shared';
+import { send } from './net';
 import type { TimedFx } from './net';
 
 const NAMES: Record<string, string> = { catch: '接錢大作戰', whack: '打老闆地鼠', rps: '老闆猜拳', clicker: '狂點加班' };
-export function MiniView({ state, result }: { state: GameState; result?: TimedFx }) {
+export function MiniView({ state, result, hostOk }: { state: GameState; result?: TimedFx; hostOk: boolean }) {
   const m = state.minigame!; const d = m.data;
   const nm = (id: string) => state.players[id]?.name ?? id;
+  if (m.started === false) {
+    // rules card: nothing runs until the host presses start
+    const info = MINI_INFO[m.kind];
+    return (
+      <div className="overlay mini">
+        <div className="rules">
+          <div className="mut">🎮 小遊戲</div>
+          <h1>{info.name}</h1>
+          <div className="who">參賽:{m.participants.map(nm).join('、')}<span className="mut">({info.who})</span></div>
+          <p>{info.how}</p>
+          <div className="reward">🏆 {info.reward}</div>
+          {hostOk ? <button className="startbtn" onClick={() => send('host:miniStart')}>開始小遊戲 ▶</button>
+            : <div className="mut">等待主持人按下開始…</div>}
+        </div>
+      </div>
+    );
+  }
   if (result) {
     return <div className="overlay mini"><h1>{NAMES[m.kind]} 結算</h1>{Object.entries(result.payouts as Record<string, number>).map(([id, v]) => <div key={id} className="line big">{nm(id)} <b className={v < 0 ? 'neg' : 'pos'}>{v >= 0 ? '+' : ''}{v}</b></div>)}
       {Object.keys(result.payouts).length === 0 && <div className="mut">沒有人得到獎金</div>}</div>;

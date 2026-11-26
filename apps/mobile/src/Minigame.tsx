@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GameState, Player } from '@astra/shared';
+import { MINI_INFO, type GameState, type Player } from '@astra/shared';
 import { send } from './socket';
 
 export function Minigame({ state, player }: { state: GameState; player: Player }) {
@@ -7,6 +7,16 @@ export function Minigame({ state, player }: { state: GameState; player: Player }
   const joined = m.participants.includes(player.id);
   if (!joined) return <div className="card"><h2>小遊戲進行中</h2><div className="mut">這回合你不用參加,看主畫面</div></div>;
   const remaining = Math.max(0, Math.ceil(m.duration - Math.max(m.elapsed, 0)));
+  if (m.started === false) {
+    const info = MINI_INFO[m.kind];
+    return (
+      <div className="card"><div className="mut">🎮 小遊戲</div><h2>{info.name}</h2>
+        <p style={{ lineHeight: 1.6 }}>{info.how}</p>
+        <div style={{ fontWeight: 700, color: '#b08a00' }}>🏆 {info.reward}</div>
+        <div className="mut" style={{ marginTop: 10 }}>等主持人按開始…</div>
+      </div>
+    );
+  }
   if (m.elapsed < 0) return <div className="card"><h2>準備!</h2><div className="timer">{Math.ceil(-m.elapsed)}</div></div>;
   if (m.finished) return <div className="card"><h2>時間到!</h2></div>;
   return (

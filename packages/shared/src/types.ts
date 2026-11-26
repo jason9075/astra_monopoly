@@ -56,6 +56,8 @@ export interface MiniState {
   seed: number;
   data: Record<string, any>;
   finished: boolean;
+  /** false while the rules are on screen; the host starts it. (undefined in old saves = started) */
+  started?: boolean;
 }
 
 export type Pending =
@@ -65,6 +67,8 @@ export type Pending =
   | { kind: 'upgrade'; tileId: number; cost: number; deciderId: string }
   | { kind: 'card'; cardId: string }
   | { kind: 'game' };
+
+export interface Candle { d: number; o: number; h: number; l: number; c: number }
 
 export interface GameEvent { seq: number; step: number; kind: string; [k: string]: any }
 
@@ -76,7 +80,8 @@ export interface GameState {
   players: Record<string, Player>;
   teams: Team[];
   properties: Property[];
-  stocks: Record<Sector, { price: number; history: number[] }>;
+  /** history: one point per step; candles: daily OHLC (d < 0 = pre-game backstory, d = round) */
+  stocks: Record<Sector, { price: number; history: number[]; candles?: Candle[] }>;
   deckGood: string[]; deckOther: string[];
   rngState: number;
   pending: Pending;
@@ -106,6 +111,7 @@ export type Action =
   | { type: 'boss:gift'; playerId: string; to: string; amount: number }
   | { type: 'boss:bomb'; playerId: string; x: number }
   | { type: 'mg:input'; playerId: string; data: any }
-  | { type: 'mg:tick'; dt: number };
+  | { type: 'mg:tick'; dt: number }
+  | { type: 'host:miniStart' };
 
 export interface ReduceResult { state: GameState; fx: Fx[]; error?: string }

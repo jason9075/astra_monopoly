@@ -3,6 +3,7 @@ import { SECTORS } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
+import { KLine, candlesFromHistory } from './KLine';
 import { BossPanel } from './BossPanel';
 
 const SECTOR_NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
@@ -26,10 +27,10 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
   };
   return (
     <main>
-      <div style={{ textAlign: "center", margin: "18px 0 22px" }}><img src="/brand/astra_logo_white.svg" alt="astra" style={{ height: 44 }} /><div style={{ fontWeight: 800, fontSize: 20, marginTop: 6 }}>盛星大富翁</div></div>
+      <div style={{ textAlign: "center", margin: "18px 0 22px" }}><img src="/brand/astra_logo.svg" alt="astra" style={{ height: 44 }} /><div style={{ fontWeight: 800, fontSize: 20, marginTop: 6 }}>盛星大富翁</div></div>
       <h2>你是誰?</h2>
       <div className="mut" style={{ marginBottom: 10 }}>點選自己的名字登入(會要求動作感測權限,搖晃遊戲用)</div>
-      {err && <div className="card" style={{ background: 'var(--bad)' }}>{err}</div>}
+      {err && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>{err}</div>}
       <div className="grid names">
         {players.map(p => <button key={p.id} className="b" style={{ padding: 16, fontSize: 17 }} onClick={() => join(p.id)}>{p.name}{p.id === 'gary' ? ' 👔' : ''}</button>)}
       </div>
@@ -131,17 +132,21 @@ function StockTab({ state, player }: { state: GameState; player: Player }) {
   const trade = async (sector: Sector, qty: number) => { const r = await send('stock:trade', { sector, qty }); setMsg(r.ok ? '' : ({ 'insufficient cash': '現金不足', 'not enough shares': '持股不足', 'assets frozen': '資產凍結', 'market closed': '休市中' } as any)[r.error!] ?? r.error!); };
   return (
     <>
-      {closed && <div className="card" style={{ background: 'var(--bad)' }}>目前無法交易{player.status === 'jail' ? '(資產凍結)' : ''}</div>}
-      {player.cash < 0 && <div className="card" style={{ background: '#5a2a30' }}>負債中:不能買股票,但可以賣出還債</div>}
+      {closed && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>目前無法交易{player.status === 'jail' ? '(資產凍結)' : ''}</div>}
+      {player.cash < 0 && <div className="card" style={{ background: '#fff6e8', color: '#a35a00', borderColor: '#ffe0b0' }}>負債中:不能買股票,但可以賣出還債</div>}
       {msg && <div className="mut" style={{ color: 'var(--bad)' }}>{msg}</div>}
       {SECTORS.map(sec => {
-        const h = state.stocks[sec].history; const p = state.stocks[sec].price; const prev = h.length > 1 ? h[h.length - 2] : p;
+        const st = state.stocks[sec]; const p = st.price;
+        const candles = st.candles ?? candlesFromHistory(st.history);
+        // change vs yesterday's close (the daily K-line's previous candle)
+        const prev = candles.length > 1 ? candles[candles.length - 2].c : st.history[0];
         const chg = ((p - prev) / prev) * 100;
         return (
           <div className="card" key={sec}>
             <div className="row"><div><b>{SECTOR_NAME[sec]}</b> <span className="mut">{sec}</span></div>
               <div style={{ textAlign: 'right' }}><b>{p.toFixed(2)}</b> <span className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{Math.abs(chg).toFixed(1)}%</span></div></div>
-            <div className="mut" style={{ margin: '4px 0 8px' }}>持有 {player.shares[sec]} 股</div>
+            <KLine candles={candles} />
+            <div className="mut" style={{ margin: '0 0 8px' }}>持有 {player.shares[sec]} 股 · 今日 {chg >= 0 ? '+' : ''}{chg.toFixed(1)}%</div>
             <div className="row">
               {[1, 5, 10].map(q => <button key={'b' + q} className="b g" disabled={closed} onClick={() => trade(sec, q)}>買 {q}</button>)}
               {[1, 5, 10].map(q => <button key={'s' + q} className="b r" disabled={closed} onClick={() => trade(sec, -q)}>賣 {q}</button>)}

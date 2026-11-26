@@ -3,7 +3,7 @@ import type {
 } from './types';
 import { SECTORS } from './types';
 import { Rng } from './rng';
-import { applyShock, bossImpact, fluctuate, pGood, setPrice } from './stock';
+import { applyShock, backstory, bossImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
 import { MINI_KINDS, dropBomb, initMini, miniInput, miniPayouts, miniTick } from './minigame';
 
 class EngineError extends Error {}
@@ -29,7 +29,11 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
     };
   }
   const stocks = {} as GameState['stocks'];
-  for (const sec of SECTORS) stocks[sec] = { price: g.stock.sectors[sec].open, history: [g.stock.sectors[sec].open] };
+  const past = new Rng((seed ^ 0x5eed5) >>> 0); // separate stream: the backstory never shifts game randomness
+  for (const sec of SECTORS) {
+    const open = g.stock.sectors[sec].open;
+    stocks[sec] = { price: open, history: [open], candles: [...backstory(g, sec, past), { d: 0, o: open, h: open, l: open, c: open }] };
+  }
   const good = cfg.cards.filter(c => c.tone === 'good').map(c => c.id);
   const other = cfg.cards.filter(c => c.tone !== 'good').map(c => c.id);
   return {
@@ -83,6 +87,8 @@ export function ensureRep(s: GameState, teamId: string) {
   team.repId = null;
 }
 const secs = (ms: number) => ms;
+/** Animation timing shared with the main screen (dice settle, then one tile per STEP_MS). */
+export const DICE_MS = 2200, STEP_MS = 350, ARRIVE_MS = 700;
 
 // ---------- turn flow ----------
 function doRoll(c: Ctx, rollerId: string | null) {
@@ -104,8 +110,9 @@ function doRoll(c: Ctx, rollerId: string | null) {
   s.pending = rollerId ? { kind: 'land', tileId: to } : { kind: 'none' };
   setPhase(c, 'MOVING');
   log(c, 'roll', { team: team.id, roller: rollerId, dice, from, to });
-  c.fx.push({ type: 'fx:dice', team: team.id, roller: rollerId, dice, duration: secs(2200) });
-  c.fx.push({ type: 'fx:move', team: team.id, from, to, steps: sum, duration: secs(sum * 350) });
+  c.fx.push({ type: 'fx:dice', team: team.id, roller: rollerId, dice, duration: secs(DICE_MS) });
+  // the walk starts after the dice settle; wait for dice + every step + a beat on arrival before resolving the tile
+  c.fx.push({ type: 'fx:move', team: team.id, from, to, steps: sum, duration: secs(DICE_MS + sum * STEP_MS + ARRIVE_MS) });
   c.fx.forEach(f => (f.phase = 'MOVING'));
 }
 
@@ -130,7 +137,7 @@ function endTurn(c: Ctx) {
   fluctuate(s, g, c.rng);
   s.step++;
   s.currentTeam = (s.currentTeam + 1) % s.teams.length;
-  if (s.currentTeam === 0) s.round++;
+  if (s.currentTeam === 0) { s.round++; for (const sec of SECTORS) updateCandle(s, sec); } // a new day opens a fresh candle
   s.rollerId = null; s.pending = { kind: 'none' }; s.minigame = null; s.lastCard = null;
   c.fx.push({ type: 'fx:stocks', duration: 0 });
   if (s.settleRequested) return settle(c);
@@ -489,8 +496,15 @@ function run(c: Ctx, a: Action) {
       if (s.minigame.finished) finishMini(c);
       return;
     }
+    case 'host:miniStart': {
+      if (s.phase !== 'MINIGAME' || !s.minigame) fail('no minigame');
+      if (s.minigame.started !== false) fail('already started');
+      s.minigame.started = true; s.minigame.elapsed = -3; // 3-2-1 countdown
+      c.fx.push({ type: 'fx:miniStart', kind: s.minigame.kind, duration: 0 });
+      return;
+    }
     case 'mg:tick': {
-      if (s.phase !== 'MINIGAME' || !s.minigame) return;
+      if (s.phase !== 'MINIGAME' || !s.minigame || s.minigame.started === false) return;
       miniTick(s.minigame, a.dt);
       if (s.minigame.finished) finishMini(c);
       return;

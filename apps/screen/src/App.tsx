@@ -49,7 +49,7 @@ export function App() {
       {card && <CardView fx={card} state={state} nameOf={nameOf} />}
       {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 ${fmt(rent.amount)}(每人 ${fmt(rent.share)})→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
-      {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} />}
+      {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🧧 Gary 發了紅包 ${fmt(gift.amount)}!</div>}
       <PauseCover state={state} />
@@ -188,6 +188,7 @@ function HostPanel({ state, hostOk, auth }: { state: GameState; hostOk: boolean;
             {p === 'LOBBY' && <button onClick={() => act('host:start')}>開始遊戲</button>}
             {p === 'TEAM_DRAW' && <button onClick={() => act('host:drawTeams')}>🎲 分組抽籤</button>}
             {p === 'WAIT_ROLL' && <button onClick={() => act('host:roll')} title="這組沒人在線時用">🎲 代擲骰</button>}
+            {p === 'MINIGAME' && state.minigame?.started === false && <button onClick={() => act('host:miniStart')}>🎮 開始小遊戲</button>}
             {p === 'PAUSED' ? <button onClick={() => act('host:resume')}>▶ 恢復</button> : !['LOBBY', 'SETTLEMENT'].includes(p) && <button onClick={() => act('host:pause')}>⏸ 暫停</button>}
             {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm(true)}>🏁 結算</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
