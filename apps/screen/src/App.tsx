@@ -15,8 +15,9 @@ function useNow(ms = 100) { const [n, set] = useState(Date.now()); useEffect(() 
 const live = (fx: TimedFx[], type: string, now: number, extra = 0) => [...fx].reverse().find(f => f.type === type && now - f.t0 < f.duration + extra);
 
 export function App() {
-  const { state, fx, connected, cfg, hostOk, auth } = useScreen();
+  const { state, fx, connected, cfg, hostOk, checked, auth } = useScreen();
   const now = useNow();
+  if (checked && !hostOk) return <PinGate auth={auth} />;
   if (!state || !cfg) return <div className="boot">連線中…</div>;
   const nameOf = (id: string) => state.players[id]?.name ?? id;
   const card = live(fx, 'fx:card', now);
@@ -37,7 +38,7 @@ export function App() {
       {cfg.testMode && <div className="testbadge">TEST MODE</div>}
       {!settled && <Scoreboard state={state} />}
       {!settled && <StockBoard state={state} />}
-      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} hostOk={hostOk} auth={auth} />}
+      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
       {state.phase === 'WAIT_ROLL' && (
         <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 手機搶按擲骰!
@@ -45,7 +46,7 @@ export function App() {
           {hostOk && <button className="hostroll" onClick={() => send('host:roll')}>🎲 主持人代擲</button>}
         </div>
       )}
-      {state.phase === 'BUY_DECISION' && <BuyInfo state={state} />}
+      {state.phase === 'BUY_DECISION' && <BuyInfo key={state.step} state={state} hostOk={hostOk} />}
       {card && <CardView fx={card} state={state} nameOf={nameOf} />}
       {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 ${fmt(rent.amount)}(每人 ${fmt(rent.share)})→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
@@ -54,7 +55,7 @@ export function App() {
       {gift && <div className="toast">🧧 Gary 發了紅包 ${fmt(gift.amount)}!</div>}
       <PauseCover state={state} />
       {settled && <Settlement state={state} />}
-      <HostPanel state={state} hostOk={hostOk} auth={auth} />
+      <HostPanel state={state} />
     </div>
   );
 }
@@ -99,15 +100,27 @@ function StockBoard({ state }: { state: GameState }) {
   );
 }
 
-function LobbyStart({ online, total, hostOk, auth }: { online: number; total: number; hostOk: boolean; auth: (p: string) => Promise<boolean> }) {
+/** Entering the main screen takes the host PIN once; it's remembered in this browser. */
+function PinGate({ auth }: { auth: (p: string) => Promise<boolean> }) {
   const [pin, setPin] = useState(''); const [msg, setMsg] = useState('');
-  const start = async () => {
-    if (!hostOk && !(await auth(pin))) return setMsg('PIN 錯誤');
-    const r = await send('host:start'); setMsg(r.ok ? '' : r.error ?? '失敗');
-  };
+  const go = async () => setMsg((await auth(pin)) ? '' : '密碼錯誤');
+  return (
+    <div className="pingate">
+      <img src="/brand/astra_logo_white.svg" alt="astra" />
+      <h1>盛星大富翁 · 主畫面</h1>
+      <input autoFocus type="password" placeholder="主持人密碼" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
+      <button className="startbtn" onClick={go}>進入</button>
+      {msg && <div className="err">{msg}</div>}
+      <div className="mut">玩家請用手機掃 QR code 進入,不需要這個頁面</div>
+    </div>
+  );
+}
+
+function LobbyStart({ online, total }: { online: number; total: number }) {
+  const [msg, setMsg] = useState('');
+  const start = async () => { const r = await send('host:start'); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   return (
     <div className="lobbystart">
-      {!hostOk && <input type="password" placeholder="主持人 PIN" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && start()} />}
       <button className="startbtn" onClick={start}>開始遊戲 ▶</button>
       <div className="mut">目前 {online}/{total} 人上線 · 不用等到齊,晚到的人隨時掃 QR 加入,會直接回到自己那組</div>
       {msg && <div className="err">{msg}</div>}
@@ -115,7 +128,7 @@ function LobbyStart({ online, total, hostOk, auth }: { online: number; total: nu
   );
 }
 
-function Lobby({ state, compact, hostOk, auth }: { state: GameState; compact?: boolean; hostOk: boolean; auth: (p: string) => Promise<boolean> }) {
+function Lobby({ state, compact }: { state: GameState; compact?: boolean }) {
   const [qr, setQr] = useState('');
   const url = `${location.origin}/m/`;
   useEffect(() => { QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr); }, [url]);
@@ -131,7 +144,7 @@ function Lobby({ state, compact, hostOk, auth }: { state: GameState; compact?: b
         <div className="joined">{ps.map(p => <span key={p.id} className={'chip' + (p.connected ? ' on' : '')}>{p.name}</span>)}
           <div className="mut">{ps.filter(p => p.connected).length} / {ps.length} 已上線</div></div></div>
       <div className="mut">{url}</div>
-      <LobbyStart online={ps.filter(p => p.connected).length} total={ps.length} hostOk={hostOk} auth={auth} />
+      <LobbyStart online={ps.filter(p => p.connected).length} total={ps.length} />
     </div>
   );
 }
@@ -147,9 +160,22 @@ function TeamDraw({ fx, state, now }: { fx: TimedFx; state: GameState; now: numb
   );
 }
 
-function BuyInfo({ state }: { state: GameState }) {
+const HOST_ERR: Record<string, string> = { 'nobody on the team can afford it': '全組都買不起', 'insufficient cash': '現金不足' };
+function BuyInfo({ state, hostOk }: { state: GameState; hostOk: boolean }) {
   const pd = state.pending as any; const roller = state.players[state.rollerId!]; const tile = pd.tileId;
-  return <div className="banner">{pd.kind === 'upgrade' ? `${state.players[pd.deciderId].name} 決定是否升級 ($${fmt(pd.cost)})` : `${roller.name} 決定是否買下 #${tile}($${fmt(pd.price)})${pd.allowProxy ? ' · 錢不夠,組員可代買' : ''}`}</div>;
+  const [msg, setMsg] = useState('');
+  const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : HOST_ERR[r.error!] ?? r.error ?? '失敗'); };
+  const upgrade = pd.kind === 'upgrade';
+  return (
+    <div className="banner">
+      {upgrade ? `${state.players[pd.deciderId].name} 決定是否升級 ($${fmt(pd.cost)})` : `${roller.name} 決定是否買下 #${tile}($${fmt(pd.price)})${pd.allowProxy ? ' · 錢不夠,組員可代買' : ''}`}
+      {/* host can decide for the team (phone lost, player away) */}
+      {hostOk && (upgrade
+        ? <><button className="hostroll" onClick={() => act('host:upgrade')}>⬆ 升級</button><button className="hostroll alt" onClick={() => act('host:pass')}>不升級</button></>
+        : <><button className="hostroll" onClick={() => act('host:buy')}>🏠 幫他買</button><button className="hostroll alt" onClick={() => act('host:pass')}>放棄</button></>)}
+      {msg && <div className="err" style={{ fontSize: 18 }}>{msg}</div>}
+    </div>
+  );
 }
 
 function CardView({ fx, state, nameOf }: { fx: TimedFx; state: GameState; nameOf: (id: string) => string }) {
@@ -174,8 +200,8 @@ function PauseCover({ state }: { state: GameState }) {
   return <div className="overlay pause"><h1>⏸ 暫停中</h1></div>;
 }
 
-function HostPanel({ state, hostOk, auth }: { state: GameState; hostOk: boolean; auth: (p: string) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false); const [pin, setPin] = useState(''); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState(false);
+function HostPanel({ state }: { state: GameState }) {
+  const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState(false);
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   const p = state.phase;
   return (
@@ -183,17 +209,19 @@ function HostPanel({ state, hostOk, auth }: { state: GameState; hostOk: boolean;
       <button className="hbtn" onClick={() => setOpen(!open)}>⚙ 主持人</button>
       {open && (
         <div className="hpanel">
-          {!hostOk ? <><input placeholder="PIN" type="password" value={pin} onChange={e => setPin(e.target.value)} />
-            <button onClick={async () => setMsg((await auth(pin)) ? '' : 'PIN 錯誤')}>登入</button></> : <>
+          <>
             {p === 'LOBBY' && <button onClick={() => act('host:start')}>開始遊戲</button>}
             {p === 'TEAM_DRAW' && <button onClick={() => act('host:drawTeams')}>🎲 分組抽籤</button>}
             {p === 'WAIT_ROLL' && <button onClick={() => act('host:roll')} title="這組沒人在線時用">🎲 代擲骰</button>}
+            {p === 'BUY_DECISION' && (state.pending.kind === 'upgrade'
+              ? <><button onClick={() => act('host:upgrade')}>⬆ 代為升級</button><button onClick={() => act('host:pass')}>不升級</button></>
+              : <><button onClick={() => act('host:buy')}>🏠 代為買地</button><button onClick={() => act('host:pass')}>放棄</button></>)}
             {p === 'MINIGAME' && state.minigame?.started === false && <button onClick={() => act('host:miniStart')}>🎮 開始小遊戲</button>}
             {p === 'PAUSED' ? <button onClick={() => act('host:resume')}>▶ 恢復</button> : !['LOBBY', 'SETTLEMENT'].includes(p) && <button onClick={() => act('host:pause')}>⏸ 暫停</button>}
             {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm(true)}>🏁 結算</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
             {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
-          </>}
+          </>
           {msg && <div className="err">{msg}</div>}
         </div>
       )}

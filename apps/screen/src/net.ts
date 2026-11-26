@@ -7,19 +7,23 @@ export const send = (ev: string, msg: any = {}) =>
   new Promise<{ ok: boolean; error?: string }>(res => socket.timeout(5000).emit(ev, msg, (e: any, r: any) => res(e ? { ok: false, error: 'timeout' } : r)));
 
 export interface TimedFx extends Fx { t0: number }
+const PIN_KEY = 'astra.hostPin';
+const loadPin = () => { try { return localStorage.getItem(PIN_KEY) ?? ''; } catch { return ''; } };
+const savePin = (p: string) => { try { localStorage.setItem(PIN_KEY, p); } catch { /* private mode: ask again next time */ } };
 export function useScreen() {
   const [state, setState] = useState<GameState | null>(null);
   const [fx, setFx] = useState<TimedFx[]>([]);
   const [connected, setConnected] = useState(false);
   const [cfg, setCfg] = useState<{ board: Config['board']; players: Config['players']; testMode?: boolean } | null>(null);
   const [hostOk, setHostOk] = useState(false);
-  const pin = useRef<string | null>(null);
+  const [checked, setChecked] = useState(false); // first join answered (so we know whether to ask for the PIN)
+  const pin = useRef<string>(loadPin());
   useEffect(() => {
-    fetch('/api/config').then(r => r.json()).then(c => { setCfg(c); if (c.testMode) { pin.current = ''; socket.emit('host:auth', { pin: '' }, (r: any) => setHostOk(!!r?.ok)); } });
+    fetch('/api/config').then(r => r.json()).then(setCfg);
+    // the main screen is the host console: it joins with the host PIN (remembered in this browser)
     const join = () => {
       setConnected(true);
-      socket.emit('screen:join', {}, () => {});
-      if (pin.current) socket.emit('host:auth', { pin: pin.current }, (r: any) => setHostOk(!!r?.ok));
+      socket.emit('screen:join', { pin: pin.current }, (r: any) => { setHostOk(!!r?.ok); setChecked(true); });
     };
     socket.on('connect', join); socket.on('disconnect', () => setConnected(false));
     socket.on('state:sync', setState);
@@ -30,6 +34,9 @@ export function useScreen() {
     if (socket.connected) join();
     return () => { socket.off('connect', join); socket.off('state:sync', setState); socket.off('fx'); };
   }, []);
-  const auth = (p: string) => new Promise<boolean>(res => socket.emit('host:auth', { pin: p }, (r: any) => { if (r?.ok) { pin.current = p; setHostOk(true); } res(!!r?.ok); }));
-  return { state, fx, connected, cfg, hostOk, auth };
+  const auth = (p: string) => new Promise<boolean>(res => socket.emit('screen:join', { pin: p }, (r: any) => {
+    if (r?.ok) { pin.current = p; savePin(p); setHostOk(true); }
+    res(!!r?.ok);
+  }));
+  return { state, fx, connected, cfg, hostOk, checked, auth };
 }

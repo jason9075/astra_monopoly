@@ -406,6 +406,31 @@ function run(c: Ctx, a: Action) {
       if (a.playerId !== who) fail('not your decision');
       endTurn(c); return;
     }
+    // ---- host decides on a team's behalf (phones lost, people away from their phone)
+    case 'host:buy': {
+      const pd = s.pending;
+      if (s.phase !== 'BUY_DECISION' || pd.kind !== 'buy') fail('nothing to buy');
+      const team = curTeam(s).id;
+      const can = (p: Player) => p.role === 'staff' && p.teamId === team && p.status === 'active' && p.cash >= 0 && p.cash >= pd.price;
+      const roller = s.rollerId ? s.players[s.rollerId] : null;
+      // the roller pays if they can; otherwise the richest teammate who can afford it (same rule as phone proxy-buy)
+      const buyer = roller && can(roller) ? roller
+        : pd.allowProxy ? active(s, team).filter(can).sort((a, b) => b.cash - a.cash)[0] : undefined;
+      if (!buyer) fail('nobody on the team can afford it');
+      return run(c, { type: 'land:buy', playerId: buyer.id, step: s.step });
+    }
+    case 'host:pass': {
+      const pd = s.pending;
+      if (s.phase !== 'BUY_DECISION') fail('nothing pending');
+      const who = pd.kind === 'upgrade' ? pd.deciderId : s.rollerId;
+      if (!who) fail('nothing pending');
+      return run(c, { type: 'land:pass', playerId: who, step: s.step });
+    }
+    case 'host:upgrade': {
+      const pd = s.pending;
+      if (s.phase !== 'BUY_DECISION' || pd.kind !== 'upgrade') fail('nothing to upgrade');
+      return run(c, { type: 'land:upgrade', playerId: pd.deciderId, step: s.step });
+    }
     case 'land:timeout': {
       if (s.phase !== 'BUY_DECISION' || a.step !== s.step) return;
       endTurn(c); return;

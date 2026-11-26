@@ -10,8 +10,11 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
 
   io.on('connection', (sock: Socket) => {
     // --- identity ---
-    sock.on('screen:join', (_: unknown, ack?: Ack) => {
+    // The main screen *is* the host console: entering it takes the host PIN once (test mode: none).
+    sock.on('screen:join', (msg: { pin?: string } | undefined, ack?: Ack) => {
+      if (!testMode && msg?.pin !== cfg.game.hostPin) return ack?.({ ok: false, error: 'bad pin' });
       sock.data.viewer = 'screen';
+      sock.data.host = true;
       sock.emit('state:sync', game.snapshot('screen'));
       ack?.({ ok: true });
     });
@@ -80,6 +83,9 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
     hostAction('host:start', () => ({ type: 'host:start' }));
     hostAction('host:drawTeams', () => ({ type: 'host:drawTeams' }));
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
+    hostAction('host:buy', () => ({ type: 'host:buy' }));
+    hostAction('host:pass', () => ({ type: 'host:pass' }));
+    hostAction('host:upgrade', () => ({ type: 'host:upgrade' }));
     hostAction('host:pause', () => ({ type: 'host:pause' }));
     hostAction('host:resume', () => ({ type: 'host:resume' }));
     hostAction('host:settle', () => ({ type: 'host:settle' }));

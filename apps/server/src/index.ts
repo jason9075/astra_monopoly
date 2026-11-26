@@ -31,7 +31,7 @@ const io = new Server(http, { cors: { origin: '*' }, pingInterval: 5000, pingTim
 
 const game = new Game(cfg, store, {
   broadcastState: snap => {
-    for (const [, sock] of io.sockets.sockets) sock.emit('state:sync', snap(sock.data.viewer ?? 'screen'));
+    for (const [, sock] of io.sockets.sockets) if (sock.data.viewer) sock.emit('state:sync', snap(sock.data.viewer));
   },
   broadcastFx: fx => io.emit('fx', fx),
 });

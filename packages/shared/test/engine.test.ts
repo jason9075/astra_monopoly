@@ -324,3 +324,41 @@ describe('stock candles (K-line)', () => {
     expect(after.h).toBeGreaterThan(before.h * 1.2);
   });
 });
+
+describe('host decides on behalf of a team', () => {
+  function atBuy(rollerCash: number, seed = 8) {
+    let s = start(seed);
+    const team = s.teams[s.currentTeam];
+    const ms = Object.values(s.players).filter(p => p.teamId === team.id);
+    const roller = ms[0];
+    roller.cash = rollerCash;
+    const land = cfg.board.find(t => t.type === 'land')!;
+    s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: land.id };
+    s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, cfg).state;
+    // reduce() returns a fresh copy: hand back that state's player objects, in the same order
+    return { s, roller, ms: ms.map(p => s.players[p.id]), land };
+  }
+  it('host:buy buys for the roller when they can afford it', () => {
+    const { s, roller, land } = atBuy(10000);
+    expect(s.phase).toBe('BUY_DECISION');
+    const r = reduce(s, { type: 'host:buy' }, cfg);
+    expect(r.error).toBeUndefined();
+    const prop = r.state.properties.find(p => p.tileId === land.id)!;
+    expect(prop.ownerId).toBe(roller.id);
+    expect(r.state.players[roller.id].cash).toBe(10000 - land.price!);
+  });
+  it('host:buy falls back to the richest teammate when the roller is short', () => {
+    const { s, ms, land } = atBuy(10);
+    ms[2].cash = 20000;
+    const r = reduce(s, { type: 'host:buy' }, cfg);
+    expect(r.state.properties.find(p => p.tileId === land.id)!.ownerId).toBe(ms[2].id);
+  });
+  it('host:buy refuses when nobody can afford it; host:pass ends the turn', () => {
+    const { s, ms } = atBuy(10);
+    ms.forEach(p => (p.cash = 5));
+    expect(reduce(s, { type: 'host:buy' }, cfg).error).toBe('nobody on the team can afford it');
+    const r = reduce(s, { type: 'host:pass' }, cfg);
+    expect(r.error).toBeUndefined();
+    expect(r.state.phase).toBe('WAIT_ROLL');
+  });
+});

@@ -112,6 +112,7 @@ export type Action =
   | { type: 'boss:bomb'; playerId: string; x: number }
   | { type: 'mg:input'; playerId: string; data: any }
   | { type: 'mg:tick'; dt: number }
-  | { type: 'host:miniStart' };
+  | { type: 'host:miniStart' }
+  | { type: 'host:buy' } | { type: 'host:pass' } | { type: 'host:upgrade' };
 
 export interface ReduceResult { state: GameState; fx: Fx[]; error?: string }
