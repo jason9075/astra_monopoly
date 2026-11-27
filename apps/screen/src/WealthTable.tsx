@@ -19,7 +19,7 @@ function ledger(log: GameEvent[], id: string, tileName: (t: number) => string, i
         if (e.gains?.[id]) add(e.gains[id], `收過路費 ${tileName(e.tile)}`);
         break;
       case 'card': if (e.cash?.[id]) add(e.cash[id], `事件卡「${e.title ?? e.card}」`); break;
-      case 'minigameResult': if (e.payouts?.[id]) add(e.payouts[id], '小遊戲'); break;
+      case 'minigameResult': if (e.payouts?.[id]) add(e.payouts[id], `小遊戲${e.grades?.[id] ? ` ${e.grades[id]} 級(${e.scores[id]} 分)` : ''}`); break;
       case 'trade': if (e.player === id) add(-Math.round(e.qty * e.price), `${e.qty > 0 ? '買' : '賣'} ${e.sector} ${Math.abs(e.qty)} 股 @${e.price.toFixed(1)}`); break;
       case 'gift':
         if (e.got?.[id]) add(e.got[id], '🧧 Gary 紅包');

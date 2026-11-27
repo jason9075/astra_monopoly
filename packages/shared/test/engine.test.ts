@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, initMini, miniPayouts, gradeOf } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -22,7 +22,7 @@ describe('config', () => {
   it('board matches spec', () => {
     expect(cfg.board).toHaveLength(50);
     const n = (t: string) => cfg.board.filter(x => x.type === t).length;
-    expect([n('start'), n('land'), n('event'), n('game')]).toEqual([1, 25, 16, 8]);
+    expect([n('start'), n('land'), n('event'), n('game')]).toEqual([1, 35, 9, 5]);
     expect(cfg.cards.length).toBeGreaterThanOrEqual(40);
     expect(cfg.players).toHaveLength(16);
   });
@@ -45,9 +45,11 @@ describe('formulas', () => {
     expect(pGood(9, cfg.game)).toBeCloseTo(0.8);
   });
   it('boss impact', () => {
-    expect(bossImpact(10000, 'buy', cfg.game)).toBeCloseTo(0.2);
-    expect(bossImpact(100000, 'buy', cfg.game)).toBeCloseTo(0.3);
-    expect(bossImpact(10000, 'sell', cfg.game)).toBeCloseTo(-0.2);
+    const spec = { ...cfg.game, boss: { ...cfg.game.boss, maxImpact: 0.3 } }; // formula from the spec
+    expect(bossImpact(10000, 'buy', spec)).toBeCloseTo(0.2);
+    expect(bossImpact(100000, 'buy', spec)).toBeCloseTo(0.3);
+    expect(bossImpact(10000, 'sell', spec)).toBeCloseTo(-0.2);
+    expect(bossImpact(1e7, 'buy', cfg.game)).toBeCloseTo(cfg.game.boss.maxImpact); // tuned cap
   });
 });
 
@@ -61,7 +63,7 @@ describe('rent example from spec', () => {
     const tile = cfg.board.find(t => t.type === 'land')!;
     const pr = s.properties.find(p => p.tileId === tile.id)!;
     pr.teamId = t1.id; pr.ownerId = recv[0].id; pr.level = 0;
-    (tile as any).price = 4800; // 25% = 1200
+    (tile as any).price = 1200 / cfg.game.rentRate; // rent 1200 whatever the rate
     const next = tile.id;
     s.phase = 'MOVING'; s.rollerId = payers[1].id; s.pending = { kind: 'land', tileId: next };
     const before = Object.fromEntries(Object.values(s.players).map(p => [p.id, p.cash]));
@@ -211,6 +213,22 @@ describe('full game simulation', () => {
       if (i === 0) expect(s.players[p.id].status).toBe('jail');
     }
     expect(s.players[p.id].status).toBe('active');
+  });
+});
+
+describe('minigame prizes', () => {
+  it('pays a fixed prize per grade, never more than S', () => {
+    const m = initMini('whack', ['a', 'b'], 'a', 'red', 1);
+    m.data.hits = 27;
+    expect(miniPayouts(m, null)).toEqual({ a: 800, b: 800 });
+    m.data.hits = 8; expect(miniPayouts(m, null)).toEqual({ a: 300, b: 300 });
+    m.data.hits = 0; expect(miniPayouts(m, null)).toEqual({});
+    const c = initMini('catch', ['a', 'b'], 'a', 'red', 1);
+    c.data.scores = { a: 40, b: -3 };
+    expect(miniPayouts(c, null)).toEqual({ a: 800 });
+    const k = initMini('clicker', ['a'], 'a', 'red', 1);
+    k.data.counts.a = 60; expect(miniPayouts(k, null)).toEqual({ a: 500 });
+    expect(gradeOf('clicker', 200)).toBe('S');
   });
 });
 

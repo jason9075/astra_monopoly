@@ -4,7 +4,7 @@ import type {
 import { SECTORS } from './types';
 import { Rng } from './rng';
 import { applyShock, backstory, bossImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
-import { MINI_KINDS, dropBomb, initMini, miniInput, miniPayouts, miniTick } from './minigame';
+import { MINI_KINDS, dropBomb, gradeOf, initMini, miniInput, miniPayouts, miniScores, miniTick } from './minigame';
 
 class EngineError extends Error {}
 function fail(m: string): never { throw new EngineError(m); }
@@ -319,10 +319,12 @@ function finishMini(c: Ctx) {
   const { s } = c;
   const m = s.minigame!;
   const boss = bossPlayer(s);
-  const pay = miniPayouts(m, boss?.id ?? null);
+  const pay = miniPayouts(m, boss?.id ?? null, c.g.minigamePrize);
   for (const [id, v] of Object.entries(pay)) s.players[id].cash += v;
-  log(c, 'minigameResult', { game: m.kind, payouts: pay });
-  waitEnd(c, { type: 'fx:miniResult', kind: m.kind, payouts: pay, duration: secs(5000) });
+  const scores = miniScores(m);
+  const grades = Object.fromEntries(Object.entries(scores).map(([id, sc]) => [id, gradeOf(m.kind, sc)]));
+  log(c, 'minigameResult', { game: m.kind, payouts: pay, scores, grades });
+  waitEnd(c, { type: 'fx:miniResult', kind: m.kind, payouts: pay, scores, grades, duration: secs(5000) });
 }
 
 // ---------- settlement ----------

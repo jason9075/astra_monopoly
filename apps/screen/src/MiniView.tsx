@@ -25,8 +25,22 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
     );
   }
   if (result) {
-    return <div className="overlay mini"><h1>{NAMES[m.kind]} 結算</h1>{Object.entries(result.payouts as Record<string, number>).map(([id, v]) => <div key={id} className="line big">{nm(id)} <b className={v < 0 ? 'neg' : 'pos'}>{v >= 0 ? '+' : ''}{v}</b></div>)}
-      {Object.keys(result.payouts).length === 0 && <div className="mut">沒有人得到獎金</div>}</div>;
+    const pay = result.payouts as Record<string, number>;
+    const scores = (result.scores ?? {}) as Record<string, number>;
+    const grades = (result.grades ?? {}) as Record<string, string | null>;
+    const ids = m.kind === 'rps' ? Object.keys(pay) : m.participants;
+    return (
+      <div className="overlay mini"><h1>{NAMES[m.kind]} 結算</h1>
+        {ids.map(id => (
+          <div key={id} className="line big">
+            <span>{nm(id)}</span>
+            {m.kind !== 'rps' && <span className="mut">{scores[id] ?? 0} 分</span>}
+            {grades[id] && <span className={'grade g' + grades[id]}>{grades[id]}</span>}
+            <b className={(pay[id] ?? 0) < 0 ? 'neg' : 'pos'}>{pay[id] ? <Gf v={pay[id]} sign /> : '—'}</b>
+          </div>))}
+        {ids.length === 0 && <div className="mut">沒有人得到獎金</div>}
+      </div>
+    );
   }
   if (m.elapsed < 0) return <div className="overlay mini"><h1>{NAMES[m.kind]}</h1><div className="count">{Math.ceil(-m.elapsed)}</div><div className="mut">參賽:{m.participants.map(nm).join('、')}</div></div>;
   const left = Math.max(0, Math.ceil(m.duration - m.elapsed));

@@ -38,6 +38,8 @@ export interface GameConfig {
   startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
   stockEventChance: number; rentRate: number; rentMultiplier: number; maxLevel: number;
   upgradeCostRate: number; diceCount: number;
+  /** minigame prize per person by grade; defaults to DEFAULT_MINI_PRIZE */
+  minigamePrize?: Record<'S' | 'A' | 'B' | 'C', number>;
   weak: { p0: number; delta: number; pMax: number };
   stock: {
     mu: number; epsClip: number; minRatio: number;

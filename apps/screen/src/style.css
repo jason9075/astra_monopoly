@@ -100,3 +100,6 @@ button{font-size:18px;padding:10px 18px;border-radius:10px;border:0;background:#
 .tbar .autolast{color:#ffcc33;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gf{display:inline-flex;align-items:center;gap:.2em;white-space:nowrap}.gf img{width:1.05em;height:1.05em;flex:none;filter:drop-shadow(0 1px 1px #0004)}
 .gf.unit{font-size:0;gap:0}.gf.unit img{width:16px;height:16px;vertical-align:-3px}
+.grade{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:10px;font-weight:900;font-size:24px;color:#1b1b1b;margin:0 10px}
+.grade.gS{background:linear-gradient(135deg,#fff3a0,#ffc400);box-shadow:0 0 14px #ffd84a}.grade.gA{background:#7fd4ff}.grade.gB{background:#9be59b}.grade.gC{background:#ddd}
+.mini .line.big{display:grid;grid-template-columns:minmax(160px,auto) 110px 70px 190px;align-items:center;min-width:560px}.mini .line.big b{text-align:right}

@@ -4,11 +4,12 @@
   "hospitalFee": 500,
   "buyDecisionSeconds": 15,
   "stockEventChance": 0.4,
-  "rentRate": 0.25,
+  "rentRate": 0.4,
   "rentMultiplier": 2,
   "maxLevel": 2,
   "upgradeCostRate": 0.5,
   "diceCount": 2,
+  "minigamePrize": { "S": 800, "A": 500, "B": 300, "C": 100 },
   "weak": { "p0": 0.45, "delta": 0.15, "pMax": 0.8 },
   "stock": {
     "mu": 0.001, "epsClip": 2.5, "minRatio": 0.1,
@@ -21,7 +22,7 @@
     }
   },
   "boss": {
-    "startChips": 100000, "perUnit": 500, "depth": 50000, "maxImpact": 0.3,
+    "startChips": 100000, "perUnit": 500, "depth": 50000, "maxImpact": 0.18,
     "rumorThreshold": 5000
   },
   "hostPin": "8888"
