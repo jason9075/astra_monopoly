@@ -1,322 +1,287 @@
 [
- {
-  "id": 0,
-  "type": "start",
-  "name": "GoFace 打卡"
- },
- {
-  "id": 1,
-  "type": "land",
-  "name": "內湖科技園區",
-  "sector": "TECH",
-  "price": 1000
- },
- {
-  "id": 2,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 3,
-  "type": "land",
-  "name": "南港軟體園區",
-  "sector": "TECH",
-  "price": 1050
- },
- {
-  "id": 4,
-  "type": "land",
-  "name": "瑞光路科技走廊",
-  "sector": "TECH",
-  "price": 1150
- },
- {
-  "id": 5,
-  "type": "game",
-  "name": "小遊戲"
- },
- {
-  "id": 6,
-  "type": "land",
-  "name": "光華商場",
-  "sector": "TECH",
-  "price": 1200
- },
- {
-  "id": 7,
-  "type": "land",
-  "name": "三創生活園區",
-  "sector": "TECH",
-  "price": 1300
- },
- {
-  "id": 8,
-  "type": "land",
-  "name": "digiBlock 數位產業園區",
-  "sector": "TECH",
-  "price": 1350
- },
- {
-  "id": 9,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 10,
-  "type": "land",
-  "name": "南港展覽館",
-  "sector": "TECH",
-  "price": 1400
- },
- {
-  "id": 11,
-  "type": "land",
-  "name": "南京東路",
-  "sector": "FIN",
-  "price": 1500
- },
- {
-  "id": 12,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 13,
-  "type": "land",
-  "name": "民生東路金融街",
-  "sector": "FIN",
-  "price": 1550
- },
- {
-  "id": 14,
-  "type": "land",
-  "name": "敦化南路",
-  "sector": "FIN",
-  "price": 1650
- },
- {
-  "id": 15,
-  "type": "land",
-  "name": "央行",
-  "sector": "FIN",
-  "price": 1700
- },
- {
-  "id": 16,
-  "type": "game",
-  "name": "小遊戲"
- },
- {
-  "id": 17,
-  "type": "land",
-  "name": "證交所",
-  "sector": "FIN",
-  "price": 1750
- },
- {
-  "id": 18,
-  "type": "land",
-  "name": "信義計畫區",
-  "sector": "FIN",
-  "price": 1850
- },
- {
-  "id": 19,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 20,
-  "type": "land",
-  "name": "台北 101",
-  "sector": "FIN",
-  "price": 1900
- },
- {
-  "id": 21,
-  "type": "land",
-  "name": "捷運北投機廠",
-  "sector": "SHIP",
-  "price": 2000
- },
- {
-  "id": 22,
-  "type": "land",
-  "name": "台北港",
-  "sector": "SHIP",
-  "price": 2050
- },
- {
-  "id": 23,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 24,
-  "type": "land",
-  "name": "台北轉運站",
-  "sector": "SHIP",
-  "price": 2100
- },
- {
-  "id": 25,
-  "type": "land",
-  "name": "南港車站",
-  "sector": "SHIP",
-  "price": 2200
- },
- {
-  "id": 26,
-  "type": "game",
-  "name": "小遊戲"
- },
- {
-  "id": 27,
-  "type": "land",
-  "name": "台北車站",
-  "sector": "SHIP",
-  "price": 2250
- },
- {
-  "id": 28,
-  "type": "land",
-  "name": "大稻埕碼頭",
-  "sector": "SHIP",
-  "price": 2350
- },
- {
-  "id": 29,
-  "type": "land",
-  "name": "松山機場",
-  "sector": "SHIP",
-  "price": 2400
- },
- {
-  "id": 30,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 31,
-  "type": "land",
-  "name": "北投焚化廠",
-  "sector": "ENERGY",
-  "price": 2450
- },
- {
-  "id": 32,
-  "type": "land",
-  "name": "自來水園區",
-  "sector": "ENERGY",
-  "price": 2550
- },
- {
-  "id": 33,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 34,
-  "type": "land",
-  "name": "大台北瓦斯",
-  "sector": "ENERGY",
-  "price": 2600
- },
- {
-  "id": 35,
-  "type": "land",
-  "name": "台塑大樓",
-  "sector": "ENERGY",
-  "price": 2700
- },
- {
-  "id": 36,
-  "type": "land",
-  "name": "台泥大樓",
-  "sector": "ENERGY",
-  "price": 2750
- },
- {
-  "id": 37,
-  "type": "game",
-  "name": "小遊戲"
- },
- {
-  "id": 38,
-  "type": "land",
-  "name": "台灣中油大樓",
-  "sector": "ENERGY",
-  "price": 2800
- },
- {
-  "id": 39,
-  "type": "land",
-  "name": "台電大樓",
-  "sector": "ENERGY",
-  "price": 2900
- },
- {
-  "id": 40,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 41,
-  "type": "land",
-  "name": "華山文創園區",
-  "sector": "TOUR",
-  "price": 2950
- },
- {
-  "id": 42,
-  "type": "land",
-  "name": "饒河夜市",
-  "sector": "TOUR",
-  "price": 3050
- },
- {
-  "id": 43,
-  "type": "land",
-  "name": "西門町",
-  "sector": "TOUR",
-  "price": 3100
- },
- {
-  "id": 44,
-  "type": "event",
-  "name": "事件"
- },
- {
-  "id": 45,
-  "type": "land",
-  "name": "貓空纜車",
-  "sector": "TOUR",
-  "price": 3150
- },
- {
-  "id": 46,
-  "type": "land",
-  "name": "北投溫泉",
-  "sector": "TOUR",
-  "price": 3250
- },
- {
-  "id": 47,
-  "type": "game",
-  "name": "小遊戲"
- },
- {
-  "id": 48,
-  "type": "land",
-  "name": "士林夜市",
-  "sector": "TOUR",
-  "price": 3300
- },
- {
-  "id": 49,
-  "type": "land",
-  "name": "故宮博物院",
-  "sector": "TOUR",
-  "price": 3400
- }
+  {
+    "id": 0,
+    "type": "start",
+    "name": "GoFace 打卡"
+  },
+  {
+    "id": 1,
+    "type": "land",
+    "name": "貓空纜車",
+    "price": 1000
+  },
+  {
+    "id": 2,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 3,
+    "type": "land",
+    "name": "央行",
+    "price": 1050
+  },
+  {
+    "id": 4,
+    "type": "land",
+    "name": "信義計畫區",
+    "price": 1150
+  },
+  {
+    "id": 5,
+    "type": "game",
+    "name": "小遊戲"
+  },
+  {
+    "id": 6,
+    "type": "land",
+    "name": "台灣中油大樓",
+    "price": 1200
+  },
+  {
+    "id": 7,
+    "type": "land",
+    "name": "民生東路金融街",
+    "price": 1300
+  },
+  {
+    "id": 8,
+    "type": "land",
+    "name": "台北轉運站",
+    "price": 1350
+  },
+  {
+    "id": 9,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 10,
+    "type": "land",
+    "name": "敦化南路",
+    "price": 1400
+  },
+  {
+    "id": 11,
+    "type": "land",
+    "name": "北投焚化廠",
+    "price": 1500
+  },
+  {
+    "id": 12,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 13,
+    "type": "land",
+    "name": "digiBlock 數位產業園區",
+    "price": 1550
+  },
+  {
+    "id": 14,
+    "type": "land",
+    "name": "證交所",
+    "price": 1650
+  },
+  {
+    "id": 15,
+    "type": "land",
+    "name": "自來水園區",
+    "price": 1700
+  },
+  {
+    "id": 16,
+    "type": "game",
+    "name": "小遊戲"
+  },
+  {
+    "id": 17,
+    "type": "land",
+    "name": "士林夜市",
+    "price": 1750
+  },
+  {
+    "id": 18,
+    "type": "land",
+    "name": "南港軟體園區",
+    "price": 1850
+  },
+  {
+    "id": 19,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 20,
+    "type": "land",
+    "name": "台塑大樓",
+    "price": 1900
+  },
+  {
+    "id": 21,
+    "type": "land",
+    "name": "三創生活園區",
+    "price": 2000
+  },
+  {
+    "id": 22,
+    "type": "land",
+    "name": "光華商場",
+    "price": 2050
+  },
+  {
+    "id": 23,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 24,
+    "type": "land",
+    "name": "瑞光路科技走廊",
+    "price": 2100
+  },
+  {
+    "id": 25,
+    "type": "land",
+    "name": "內湖科技園區",
+    "price": 2200
+  },
+  {
+    "id": 26,
+    "type": "game",
+    "name": "小遊戲"
+  },
+  {
+    "id": 27,
+    "type": "land",
+    "name": "饒河夜市",
+    "price": 2250
+  },
+  {
+    "id": 28,
+    "type": "land",
+    "name": "捷運北投機廠",
+    "price": 2350
+  },
+  {
+    "id": 29,
+    "type": "land",
+    "name": "大台北瓦斯",
+    "price": 2400
+  },
+  {
+    "id": 30,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 31,
+    "type": "land",
+    "name": "台北港",
+    "price": 2450
+  },
+  {
+    "id": 32,
+    "type": "land",
+    "name": "台泥大樓",
+    "price": 2550
+  },
+  {
+    "id": 33,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 34,
+    "type": "land",
+    "name": "台北車站",
+    "price": 2600
+  },
+  {
+    "id": 35,
+    "type": "land",
+    "name": "台北 101",
+    "price": 2700
+  },
+  {
+    "id": 36,
+    "type": "land",
+    "name": "南港車站",
+    "price": 2750
+  },
+  {
+    "id": 37,
+    "type": "game",
+    "name": "小遊戲"
+  },
+  {
+    "id": 38,
+    "type": "land",
+    "name": "台電大樓",
+    "price": 2800
+  },
+  {
+    "id": 39,
+    "type": "land",
+    "name": "大稻埕碼頭",
+    "price": 2900
+  },
+  {
+    "id": 40,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 41,
+    "type": "land",
+    "name": "西門町",
+    "price": 2950
+  },
+  {
+    "id": 42,
+    "type": "land",
+    "name": "故宮博物院",
+    "price": 3050
+  },
+  {
+    "id": 43,
+    "type": "land",
+    "name": "華山文創園區",
+    "price": 3100
+  },
+  {
+    "id": 44,
+    "type": "event",
+    "name": "事件"
+  },
+  {
+    "id": 45,
+    "type": "land",
+    "name": "南港展覽館",
+    "price": 3150
+  },
+  {
+    "id": 46,
+    "type": "land",
+    "name": "北投溫泉",
+    "price": 3250
+  },
+  {
+    "id": 47,
+    "type": "game",
+    "name": "小遊戲"
+  },
+  {
+    "id": 48,
+    "type": "land",
+    "name": "松山機場",
+    "price": 3300
+  },
+  {
+    "id": 49,
+    "type": "land",
+    "name": "南京東路",
+    "price": 3400
+  }
 ]

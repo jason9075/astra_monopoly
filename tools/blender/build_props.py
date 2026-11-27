@@ -350,28 +350,109 @@ def villager():
     sphere(0.05, (0.04, 0.02, 1.38), "LeafLight", scale=(1.4, 0.5, 0.6), seg=8, rings=4)
 
 
-def _house(levels):
-    w, d = 0.8, 0.7
-    h = 0.45 * levels
-    box((w, d, h), (0, 0, h / 2), "Wall", bevel=0.05)
-    roof = prism([(-w / 2 - 0.1, 0), (w / 2 + 0.1, 0), (0, 0.38)], d + 0.16, (0, 0, h), "Roof")
-    roof.name = "Roof"
+PAL.update({
+    "HouseWall": _lin("#f7ecd8"), "HouseTrim": _lin("#fffaf0"), "HouseRoof": _lin("#d9674f"), "RoofRidge": _lin("#b4503d"),
+    "Shutter": _lin("#8fb59b"), "Stone": _lin("#cfc6b8"), "HouseDoor": _lin("#8a5a3b"), "Glass2": _lin("#a9dcf2"),
+})
+
+
+def _place(build, loc, rotz=0.0):
+    """Build a detail at the origin (wall plane y=0, sticking out toward -Y), then rotate about Z and move it."""
+    import mathutils
+    n = len(_built)
+    build()
+    bpy.context.view_layer.update()
+    M = mathutils.Matrix.Translation(loc) @ mathutils.Matrix.Rotation(rotz, 4, "Z")
+    for o in _built[n:]:
+        o.matrix_world = M @ o.matrix_world
+
+
+def _window(flowers=False):
+    w, h = 0.15, 0.16
+    box((w, 0.02, h), (0, -0.006, 0), "Glass2")                                   # pane, just proud of the wall
+    for x in (-w / 2, w / 2):
+        box((0.025, 0.03, h + 0.025), (x, -0.012, 0), "HouseTrim")                 # frame sides
+    for z in (-h / 2, h / 2):
+        box((w + 0.025, 0.03, 0.025), (0, -0.012, z), "HouseTrim")                 # frame top / bottom
+    box((0.012, 0.026, h), (0, -0.014, 0), "HouseTrim")                            # mullions
+    box((w, 0.026, 0.012), (0, -0.014, 0), "HouseTrim")
+    for x in (-w / 2 - 0.045, w / 2 + 0.045):
+        box((0.05, 0.018, h + 0.01), (x, -0.009, 0), "Shutter", bevel=0.006)       # shutters
+    box((w + 0.06, 0.05, 0.022), (0, -0.025, -h / 2 - 0.02), "HouseTrim")         # sill
+    if flowers:
+        box((w + 0.04, 0.06, 0.05), (0, -0.05, -h / 2 - 0.055), "Wood", bevel=0.008)
+        for i, x in enumerate((-0.06, -0.02, 0.02, 0.06)):
+            sphere(0.024, (x, -0.055, -h / 2 - 0.02), ("PetalPink", "PetalYellow", "PetalWhite", "PetalPink")[i], seg=8, rings=5)
+            sphere(0.02, (x + 0.02, -0.06, -h / 2 - 0.03), "Leaf", seg=6, rings=4)
+
+
+def _door():
+    box((0.2, 0.02, 0.3), (0, -0.006, 0.15), "HouseDoor", bevel=0.01)
+    for x in (-0.11, 0.11):
+        box((0.025, 0.035, 0.33), (x, -0.014, 0.165), "HouseTrim")
+    box((0.245, 0.035, 0.03), (0, -0.014, 0.33), "HouseTrim")
+    for z in (0.08, 0.2):                                                          # door panels
+        box((0.13, 0.012, 0.08), (0, -0.018, z), "RoofRidge", bevel=0.004)
+    sphere(0.016, (0.06, -0.03, 0.15), "Gold", seg=8, rings=5)                     # knob
+    box((0.3, 0.12, 0.025), (0, -0.07, 0.41), "HouseRoof", bevel=0.01, rot=(math.radians(-12), 0, 0))  # canopy
+    cyl(0.02, 0.05, (0.15, -0.03, 0.31), "Lamp", verts=8)                         # porch light
+    sphere(0.022, (0.15, -0.03, 0.28), "Bulb", seg=8, rings=5)
+    box((0.3, 0.12, 0.04), (0, -0.07, -0.02), "Stone", bevel=0.01)                # step
+
+
+def _house(levels, tower=False):
+    """Generic cottage (all teams share it; the tile floor shows the owner). Front faces -Y."""
+    w, d, fh = 0.78, 0.62, 0.42
+    h = fh * levels
+    base = 0.06
+    box((w + 0.08, d + 0.08, base), (0, 0, base / 2), "Stone", bevel=0.015)        # foundation
+    box((w, d, h), (0, 0, base + h / 2), "HouseWall", bevel=0.02)
+    for x in (-w / 2, w / 2):                                                      # corner boards
+        for y in (-d / 2, d / 2):
+            box((0.045, 0.045, h), (x, y, base + h / 2), "HouseTrim")
+    for lv in range(1, levels):                                                    # floor band
+        box((w + 0.03, d + 0.03, 0.035), (0, 0, base + lv * fh), "HouseTrim")
+    box((w + 0.04, d + 0.04, 0.04), (0, 0, base + h), "HouseTrim")               # eave band
+    # gable roof with overhang, a ridge cap along the top
+    roof = prism([(-w / 2 - 0.12, 0), (w / 2 + 0.12, 0), (0, 0.4)], d + 0.2, (0, 0, base + h + 0.02), "HouseRoof")
     m = roof.modifiers.new("Bevel", "BEVEL")
-    m.width = 0.03
+    m.width = 0.02
     m.segments = 2
-    box((0.18, 0.04, 0.28), (0, -d / 2 - 0.01, 0.14), "Door", bevel=0.02)
-    sphere(0.02, (0.05, -d / 2 - 0.04, 0.14), "Gold", seg=8, rings=4)
-    for lv in range(levels):
-        for x in (-0.24, 0.24):
-            if lv == 0 and abs(x) < 0.1:
-                continue
-            box((0.14, 0.04, 0.14), (x, -d / 2 - 0.01, 0.25 + lv * 0.45), "Window", bevel=0.015)
-    if levels >= 2:
-        box((0.12, 0.12, 0.3), (0.22, 0.12, h + 0.25), "Brick", bevel=0.01)
-        for x in (-0.24, 0.24):
-            box((0.2, 0.06, 0.06), (x, -d / 2 - 0.05, 0.62), "Wood", bevel=0.01)
-            for k in (-0.05, 0.05):
-                sphere(0.035, (x + k, -d / 2 - 0.05, 0.68), "PetalPink", seg=8, rings=4)
+    cyl(0.035, d + 0.18, (0, 0, base + h + 0.42), "RoofRidge", verts=10, rot=(math.pi / 2, 0, 0), smooth=True)
+    _place(lambda: _window(), (0, -d / 2 - 0.12, base + h + 0.16))                 # attic window in the gable
+    # chimney
+    box((0.13, 0.13, 0.36), (w / 2 - 0.2, d / 2 - 0.2, base + h + 0.3), "Brick", bevel=0.01)
+    box((0.17, 0.17, 0.04), (w / 2 - 0.2, d / 2 - 0.2, base + h + 0.49), "Stone", bevel=0.008)
+    fy = -d / 2
+    _place(_door, (-0.12 if levels == 1 else 0, fy, base))
+    if levels == 1:
+        _place(lambda: _window(True), (0.2, fy, base + 0.24))
+    else:
+        for x in (-0.22, 0.22):
+            _place(lambda: _window(True), (x, fy, base + 0.24))
+    for lv in range(1, levels):
+        z = base + lv * fh + 0.22
+        for x in (-0.22, 0.22):
+            _place(lambda: _window(), (x, fy, z))
+        # little balcony on the upper floor
+        box((0.36, 0.14, 0.03), (0, fy - 0.07, base + lv * fh + 0.02), "HouseTrim", bevel=0.008)
+        for k in range(7):
+            cyl(0.008, 0.11, (-0.16 + k * 0.053, fy - 0.135, base + lv * fh + 0.09), "HouseTrim", verts=6)
+        box((0.36, 0.02, 0.02), (0, fy - 0.135, base + lv * fh + 0.15), "HouseTrim")
+        _place(lambda: _window(), (0, fy, z))
+    for side in (-1, 1):                                                           # side windows on every floor
+        for lv in range(levels):
+            _place(lambda: _window(), (side * w / 2, 0, base + lv * fh + 0.24), rotz=-side * math.pi / 2)
+    for x in (-0.36, 0.36):                                                        # shrubs by the door
+        ico(0.07, (x, fy - 0.08, base + 0.04), "Leaf", sub=1, jitter=0.08)
+    if tower:
+        tx, ty = w / 2 + 0.06, -d / 2 + 0.08
+        cyl(0.16, h + 0.3, (tx, ty, base + (h + 0.3) / 2), "HouseWall", verts=20, smooth=True)
+        cyl(0.17, 0.035, (tx, ty, base + h + 0.3), "HouseTrim", verts=20, smooth=True)
+        cyl(0.2, 0.42, (tx, ty, base + h + 0.52), "HouseRoof", verts=20, r2=0.0, smooth=True)
+        _place(lambda: _window(), (tx, ty - 0.16, base + h * 0.6), 0)
+        cyl(0.008, 0.16, (tx, ty, base + h + 0.8), "Lamp", verts=6)
+        star_mesh(0.07, 0.03, 0.025, (tx, ty, base + h + 0.92), "Gold")
 
 
 @asset
@@ -386,57 +467,7 @@ def house_lv2():
 
 @asset
 def house_lv3():
-    _house(2)
-    star_mesh(0.14, 0.06, 0.05, (0, 0, 1.38), "Gold")
-
-
-@asset
-def prop_tech():
-    box((0.5, 0.5, 0.75), (0, 0, 0.375), "Tech", bevel=0.05)
-    for z in (0.25, 0.45, 0.65):
-        box((0.52, 0.52, 0.05), (0, 0, z), "TechDark", bevel=0.01)
-    cyl(0.02, 0.3, (0, 0, 0.9), "TechDark", verts=6)
-    sphere(0.06, (0, 0, 1.07), "Glow")
-
-
-@asset
-def prop_fin():
-    box((0.7, 0.5, 0.08), (0, 0, 0.04), "Marble", bevel=0.02)
-    for x in (-0.24, -0.08, 0.08, 0.24):
-        cyl(0.045, 0.42, (x, -0.12, 0.29), "Marble", verts=10, smooth=True)
-    box((0.62, 0.42, 0.42), (0, 0.06, 0.29), "Wall", bevel=0.02)
-    prism([(-0.4, 0), (0.4, 0), (0, 0.2)], 0.56, (0, 0, 0.5), "Marble")
-    cyl(0.12, 0.04, (0, 0, 0.88), "Gold", verts=20, rot=(math.pi / 2, 0, 0), smooth=True)
-
-
-@asset
-def prop_ship():
-    box((0.85, 0.36, 0.2), (0, 0, 0.12), "Hull", bevel=0.08)
-    box((0.3, 0.26, 0.2), (-0.12, 0, 0.32), "Cabin", bevel=0.04)
-    for x in (-0.2, -0.05):
-        box((0.06, 0.02, 0.06), (x, -0.14, 0.34), "Window", bevel=0.01)
-    cyl(0.06, 0.22, (0.16, 0, 0.36), "Funnel", verts=12, smooth=True)
-    for i, x in enumerate((0.25, 0.37)):
-        box((0.1, 0.24, 0.1), (x, 0, 0.27), "Apple" if i else "PetalBlue", bevel=0.01)
-
-
-@asset
-def prop_energy():
-    """Energy / raw materials: an oil drum, a little solar panel and a floating lightning bolt."""
-    cyl(0.34, 0.06, (0, 0, 0.03), "Sage", verts=20, smooth=True)
-    cyl(0.11, 0.28, (-0.15, -0.02, 0.2), "Apple", verts=16, smooth=True)          # oil drum
-    for z in (0.12, 0.28):
-        cyl(0.115, 0.025, (-0.15, -0.02, z), "Bars", verts=16, smooth=True)
-    cyl(0.06, 0.012, (-0.15, -0.02, 0.345), "Bars", verts=12)
-    cyl(0.02, 0.22, (0.16, 0.04, 0.17), "Lamp", verts=6)                          # solar panel on a post
-    box((0.3, 0.22, 0.025), (0.16, 0.04, 0.29), "TechDark", bevel=0.01, rot=(math.radians(35), 0, 0))
-    for x in (0.09, 0.16, 0.23):
-        box((0.008, 0.2, 0.03), (x, 0.035, 0.297), "Glow", rot=(math.radians(35), 0, 0))
-    bolt = [(-0.08, -0.02), (-0.01, -0.02), (-0.06, -0.22), (0.1, 0.06), (0.03, 0.06), (0.09, 0.22), (-0.02, 0.22)]
-    o = prism(bolt, 0.06, (0, 0, 0.72), "Flag")
-    m = o.modifiers.new("Bevel", "BEVEL")
-    m.width = 0.015
-    m.segments = 2
+    _house(2, tower=True)
 
 
 def _tube(pts, radius, material):
@@ -519,19 +550,6 @@ def gf_bill():
     text_mesh("GF", 0.1, 0.004, (0.27, 0.09, 0.01), "BillLight", rot=(0, 0, 0))
     for x in (-0.395, 0.395):  # little corner bands
         box((0.012, 0.34, 0.017), (x * 0.93, 0, 0.002), "BillLight")
-
-
-@asset
-def prop_tour():
-    box((0.62, 0.36, 0.3), (0, 0, 0.15), "Counter", bevel=0.03)
-    for x in (-0.28, 0.28):
-        cyl(0.025, 0.55, (x, 0.12, 0.55), "Wood", verts=6)
-    for i in range(6):
-        x = -0.3 + i * 0.12
-        box((0.12, 0.4, 0.04), (x, 0, 0.85), "Awning1" if i % 2 == 0 else "Awning2", bevel=0.01, rot=(0.25, 0, 0))
-    for x in (-0.22, 0.22):
-        sphere(0.07, (x, -0.2, 0.68), "Lantern", scale=(1, 1, 1.2))
-    sphere(0.05, (0, -0.1, 0.34), "Orange", seg=10, rings=6)
 
 
 @asset

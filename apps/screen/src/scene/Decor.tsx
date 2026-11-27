@@ -237,15 +237,70 @@ function Park() {
 }
 
 const GAZEBO: [number, number] = [-5.6, 7.2];
+
+// ---------------------------------------------------------------- gentle hills in the park
+/** Open-lawn test shared by the hills and the scatter: off the road, pond, logo, jail/hospital yards and gazebo. */
+const openLawn = (x: number, z: number, pad = 0) =>
+  insideLoop(x, z) && distToPath(x, z) > 1.8 + pad &&
+  Math.hypot((x - POND[0]) / (5.3 + pad), (z - POND[1]) / (3.1 + pad)) > 1 &&
+  !(Math.abs(x) < 5.4 + pad && z > LOGO_Z - 2 - pad && z < LOGO_Z + 1.5 + pad) &&
+  ![JAIL_POS, HOSP_POS].some(([cx, cz]) => Math.abs(x - cx) < 2.4 + pad && z > cz - 3.2 - pad && z < cz + 3.6 + pad) &&
+  Math.hypot(x - GAZEBO[0], z - GAZEBO[1]) > 2 + pad;
+
+/** How far (roughly, in world units) a point is from anything that must stay flat; ≤ 0 = on it. */
+function clearance(x: number, z: number) {
+  if (!insideLoop(x, z)) return -1;
+  const rect = (cx: number, cz0: number, cz1: number, hw: number) => {
+    const dx = Math.abs(x - cx) - hw, dz = Math.max(cz0 - z, z - cz1);
+    return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz);
+  };
+  return Math.min(
+    distToPath(x, z) - 2.0,
+    (Math.hypot((x - POND[0]) / 5.3, (z - POND[1]) / 3.1) - 1) * 3.1,
+    rect(0, LOGO_Z - 2, LOGO_Z + 1.5, 5.4),
+    ...[JAIL_POS, HOSP_POS].map(([cx, cz]) => rect(cx, cz - 3.2, cz + 3.6, 2.4)),
+    Math.hypot(x - GAZEBO[0], z - GAZEBO[1]) - 2.2,
+  );
+}
+const smooth = (a: number, b: number, t: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+/** Gentle rolling lawn: layered waves, faded to flat near the road, pond, logo, yards and gazebo. */
+export function parkHeight(x: number, z: number) {
+  const m = smooth(0, 2.2, clearance(x, z));
+  if (m <= 0) return 0;
+  const n = Math.sin(x * 0.42 + 1.3) * Math.cos(z * 0.5 - 0.7) * 0.6
+    + Math.sin(x * 0.9 - z * 0.7 + 2.1) * 0.25 + Math.cos(x * 0.23 + z * 0.31) * 0.35;
+  return m * Math.max(0, 0.45 + 0.55 * n);
+}
+/** The lawn's relief, as one grid over the park; wherever it's flat it tucks just under the flat park mesh. */
+function Terrain() {
+  const grass = useOptTexture('ground_grass');
+  const geo = useMemo(() => {
+    const W = 36, D = 30;
+    const g = new THREE.PlaneGeometry(W, D, 144, 120);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position as THREE.BufferAttribute, uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const y = parkHeight(x, z);
+      pos.setY(i, y > 0.001 ? y + 0.015 : -0.06);
+      uv.setXY(i, x / 5, -z / 5); // same world-space tiling as the flat park
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  return (
+    <mesh geometry={geo} receiveShadow>
+      {/* polygonOffset: where the relief is a hair above the flat lawn it must win, not flicker */}
+      <meshToonMaterial key={grass ? 'tex' : 'flat'} color={grass ? '#ffffff' : '#7cc26b'} map={grass ?? undefined} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
+    </mesh>
+  );
+}
+
 function parkScatter() {
   const rng = new Rng(2026);
   const placed: { x: number; z: number; r: number }[] = [{ x: GAZEBO[0], z: GAZEBO[1], r: 1.6 }];
   const out: Record<string, Placement[]> = {};
-  const ok = (x: number, z: number) =>
-    insideLoop(x, z) && distToPath(x, z) > 1.6 &&
-    Math.hypot((x - POND[0]) / 5.3, (z - POND[1]) / 3.1) > 1 &&
-    !(Math.abs(x) < 5.4 && z > LOGO_Z - 2 && z < LOGO_Z + 1.5) &&
-    ![JAIL_POS, HOSP_POS].some(([cx, cz]) => Math.abs(x - cx) < 2.4 && z > cz - 3.2 && z < cz + 3.6);
+  const ok = (x: number, z: number) => openLawn(x, z, -0.2);
   const put = (name: PropName, count: number, radius: number, scale: [number, number]) => {
     let tries = 0;
     out[name] = out[name] ?? [];
@@ -253,7 +308,7 @@ function parkScatter() {
       const x = (rng.next() * 2 - 1) * 15, z = (rng.next() * 2 - 1) * 12;
       if (!ok(x, z) || placed.some(p => Math.hypot(p.x - x, p.z - z) < p.r + radius)) continue;
       placed.push({ x, z, r: radius });
-      out[name].push({ p: [x, 0, z], r: rng.next() * Math.PI * 2, s: scale[0] + rng.next() * (scale[1] - scale[0]) });
+      out[name].push({ p: [x, parkHeight(x, z), z], r: rng.next() * Math.PI * 2, s: scale[0] + rng.next() * (scale[1] - scale[0]) });
     }
   };
   put('tree_cherry', 9, 0.9, [1.1, 1.4]);
@@ -417,6 +472,7 @@ export function Decor() {
       <Islets />
       <Sailboats />
       <Park />
+      <Terrain />
       <Blocks items={city.blocks} />
       {Object.entries(city.byKind).map(([name, list]) => <InstancedProp key={name} name={name as PropName} items={list} />)}
       <InstancedProp name="tree_round" items={city.trees} />

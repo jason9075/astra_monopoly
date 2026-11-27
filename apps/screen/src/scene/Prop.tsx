@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export const PROP_NAMES = [
   'tree_round', 'tree_fruit', 'tree_pine', 'bush', 'flower_pink', 'flower_yellow', 'flower_white', 'flower_blue',
   'rock', 'mushroom', 'fence', 'lamp', 'cloud', 'villager', 'house_lv1', 'house_lv2', 'house_lv3',
-  'prop_tech', 'prop_fin', 'prop_ship', 'prop_energy', 'prop_tour', 'start_arch', 'event_block', 'game_star',
+  'start_arch', 'event_block', 'game_star',
   'jail', 'hospital', 'astra_logo', 'goface_gate',
   // Taipei city (modelled from design/reference/*)
   'taipei101', 'apt_beige', 'apt_pink', 'apt_mint', 'shophouse_a', 'shophouse_b', 'conv_store', 'tea_shop',

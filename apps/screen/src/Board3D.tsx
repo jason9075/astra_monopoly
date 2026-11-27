@@ -4,8 +4,8 @@ import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Config, GameState, Player, Team } from '@astra/shared';
 import type { TimedFx } from './net';
-import { HOSP_POS, JAIL_POS, PATH, SECTOR_COLOR, TILE, faceInward, tileHeading, tileNormal, tilePos } from './layout';
-import { InstancedProp, Prop, PropBoundary, preloadProps, type Placement, type PropName } from './scene/Prop';
+import { HOSP_POS, JAIL_POS, PATH, TILE, faceInward, tileHeading, tileNormal, tilePos } from './layout';
+import { Prop, PropBoundary, preloadProps, type PropName } from './scene/Prop';
 import { useOptTexture } from './scene/textures';
 import { Decor, LOGO_Z } from './scene/Decor';
 import { Bursts, Butterflies, Petals } from './scene/Particles';
@@ -15,8 +15,7 @@ import { Gf } from './Gf';
 type Cfg = { board: Config['board']; players: Config['players'] };
 preloadProps();
 
-const TILE_TEX: Record<string, string> = { start: 'tile_start', event: 'tile_event', game: 'tile_game', TECH: 'tile_tech', FIN: 'tile_fin', SHIP: 'tile_ship', ENERGY: 'tile_energy', TOUR: 'tile_tour' };
-const SECTOR_PROP: Record<string, PropName> = { TECH: 'prop_tech', FIN: 'prop_fin', SHIP: 'prop_ship', ENERGY: 'prop_energy', TOUR: 'prop_tour' };
+const TILE_TEX: Record<string, string> = { start: 'tile_start', event: 'tile_event', game: 'tile_game' };
 const HAIR = ['#4a3426', '#2b211c', '#7a4a2a', '#c98b4a', '#e8c37a', '#9a5b8f', '#3f5d8f', '#d06a5a'];
 const hairOf = (id: string) => HAIR[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HAIR.length];
 const TOP = 0.22; // tile top surface
@@ -52,24 +51,22 @@ function RoadRibbon() {
 // ---------------------------------------------------------------- tiles
 function TileBase({ tile, owner }: { tile: Config['board'][number]; owner?: { color: string } | null }) {
   const [x, z] = tilePos(tile.id);
-  const key = tile.type === 'land' ? tile.sector! : tile.type;
-  const tex = useOptTexture(TILE_TEX[key]);
-  const base = tile.type === 'land' ? SECTOR_COLOR[tile.sector!] : tile.type === 'event' ? '#b574ff' : tile.type === 'game' ? '#ff5fa2' : '#ffffff';
+  const tex = useOptTexture(TILE_TEX[tile.type] ?? '');
+  const base = tile.type === 'event' ? '#b574ff' : tile.type === 'game' ? '#ff5fa2' : '#ffffff';
   const h = tileHeading(tile.id);
-  const rib = onTile(tile.id, -TILE * 0.38);
+  const land = tile.type === 'land';
   return (
     <group>
       <group position={[x, 0, z]} rotation={[0, h, 0]}>
         <RoundedBox args={[TILE * 0.9, 0.22, TILE * 0.9]} radius={0.09} smoothness={3} position={[0, 0.11, 0]} receiveShadow>
-          <meshToonMaterial key={tex ? 'tex' : 'flat'} color={tex ? '#ffffff' : base} map={tex ?? undefined} />
+          {land
+            // land has no sector: a frosted glass slab until someone buys it, then the buyer team's colour
+            ? owner
+              ? <meshToonMaterial key="owned" color={owner.color} />
+              : <meshStandardMaterial key="free" color="#ffffff" transparent opacity={0.38} roughness={0.15} metalness={0} depthWrite={false} />
+            : <meshToonMaterial key={tex ? 'tex' : 'flat'} color={tex ? '#ffffff' : base} map={tex ?? undefined} />}
         </RoundedBox>
       </group>
-      {owner && (
-        // team-coloured ribbon along the park-side edge of an owned tile
-        <mesh position={[rib[0], 0.25, rib[2]]} rotation={[0, h, 0]}>
-          <boxGeometry args={[TILE * 0.84, 0.06, 0.12]} /><meshToonMaterial color={owner.color} />
-        </mesh>
-      )}
       <Html zIndexRange={[0, 0]} position={[x, 0.3, z]} center distanceFactor={14} style={{ pointerEvents: 'none' }}>
         <div className={'tilelabel ' + tile.type}>{tile.type === 'land' ? tile.name : tile.type === 'start' ? '🏁 ' + tile.name : tile.type === 'event' ? '❓ 事件' : '🎮 遊戲'}{tile.price ? <small><Gf v={tile.price} /></small> : null}</div>
       </Html>
@@ -90,23 +87,12 @@ function Floater({ name, tileId, phase }: { name: PropName; tileId: number; phas
 }
 
 function TileProps({ cfg, state }: { cfg: Cfg; state: GameState }) {
-  // unowned land: a little sector landmark (instanced per sector); owned: a house with the team's roof
-  const sectorItems = useMemo(() => {
-    const by: Record<string, Placement[]> = {};
-    for (const t of cfg.board) {
-      if (t.type !== 'land') continue;
-      if (state.properties.find(p => p.tileId === t.id)?.teamId) continue;
-      (by[t.sector!] ??= []).push({ p: onTile(t.id, 0.42), r: faceInward(t.id), s: 1.1 });
-    }
-    return by;
-  }, [cfg.board, state.properties]);
+  // unowned land stays empty (frosted slab); owned land gets the same generic house for everyone, the floor shows the team
   return (
     <>
-      {Object.entries(sectorItems).map(([sec, items]) => <InstancedProp key={sec} name={SECTOR_PROP[sec]} items={items} />)}
       {state.properties.filter(p => p.teamId).map(p => {
-        const team = state.teams.find(t => t.id === p.teamId)!;
         const name = (['house_lv1', 'house_lv2', 'house_lv3'] as const)[p.level];
-        return <Prop key={p.tileId} name={name} tint={{ Roof: team.color }} position={onTile(p.tileId, 0.4)} rotation={[0, faceInward(p.tileId), 0]} scale={1.15} />;
+        return <Prop key={p.tileId} name={name} position={onTile(p.tileId, 0.4)} rotation={[0, faceInward(p.tileId), 0]} scale={1.15} />;
       })}
       {cfg.board.filter(t => t.type === 'event' || t.type === 'game').map(t =>
         <Floater key={t.id} tileId={t.id} name={t.type === 'event' ? 'event_block' : 'game_star'} phase={t.id * 0.7} />)}
