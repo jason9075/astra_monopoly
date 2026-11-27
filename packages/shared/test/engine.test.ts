@@ -6,6 +6,9 @@ import type { Action, Config, GameState } from '../src';
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
 const cfg: Config = { game: rd('game.json'), board: rd('board.json'), cards: rd('cards.json'), players: rd('players.json'), characters: rd('characters.json') };
 
+/** next automatic action: flip a face-down event card, otherwise finish the animation */
+const adv = (s: GameState): Action => s.phase === 'CARD' && s.pending.kind === 'cardReveal'
+  ? { type: 'card:reveal' } : { type: 'anim:done', step: s.step, phase: s.phase };
 function step(s: GameState, a: Action) {
   const r = reduce(s, a, cfg);
   return r;
@@ -128,7 +131,7 @@ function tickMini(s: GameState, dt: number) {
 function finishTurn(s: GameState) {
   let g = 0;
   while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
-    if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
+    if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
     else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
     else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
   }
@@ -144,7 +147,7 @@ function playGame(seed: number, turns: number) {
     let a: Action | null = null;
     if (s.phase === 'WAIT_ROLL') {
       a = { type: 'turn:roll', playerId: roller(s), step: s.step };
-    } else if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) a = { type: 'anim:done', step: s.step, phase: s.phase };
+    } else if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) a = adv(s);
     else if (s.phase === 'BUY_DECISION') {
       const p = s.pending as any;
       const who = p.kind === 'upgrade' ? p.deciderId : s.rollerId!;
@@ -190,7 +193,7 @@ describe('full game simulation', () => {
       // may need to finish step
       let g = 0;
       while (s.phase !== 'SETTLEMENT' && g++ < 50) {
-        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
+        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
         else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
@@ -217,7 +220,7 @@ describe('full game simulation', () => {
       s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state;
       let g = 0;
       while (s.phase !== 'WAIT_ROLL' && g++ < 20) {
-        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
+        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
         else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
@@ -457,6 +460,7 @@ describe('stock candles (K-line)', () => {
     s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: cfg.board.find(t => t.type === 'event')!.id };
     s.deckGood = ['x']; s.deckOther = ['x'];
     s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, c2).state;
+    s = reduce(s, { type: 'card:reveal' }, c2).state;
     const after = s.stocks.ENERGY.candles!.at(-1)!;
     expect(after.d).toBe(before.d);
     expect(after.h).toBeGreaterThan(before.h * 1.2);
@@ -522,7 +526,7 @@ describe('manual teams', () => {
       for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
       let g = 0;
       while (s.phase !== 'WAIT_ROLL' && s.phase !== 'SETTLEMENT' && g++ < 30) {
-        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = step(s, { type: 'anim:done', step: s.step, phase: s.phase }).state;
+        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = step(s, adv(s)).state;
         else if (s.phase === 'BUY_DECISION') s = step(s, { type: 'land:timeout', step: s.step }).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 60);
         for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
@@ -612,12 +616,38 @@ describe('family in team minigames', () => {
       s = reduce(s, { type: 'mg:tick', dt: 60 }, cfg).state;
       expect(s.players.elon.cash).toBe(before + 800);
       s = reduce(s, { type: 'host:settle' }, cfg).state; // queued until the turn ends
-      s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
+      s = reduce(s, adv(s), cfg).state;
       const t = s.result!.teams.find(x => x.id === team.id)!;
       const sum = s.result!.individual.filter(i => s.players[i.id].teamId === team.id).reduce((a, i) => a + i.net, 0);
       expect(t.total).toBe(sum); // family prize never lands in the team score
       return;
     }
     throw new Error('no team minigame found in 80 seeds');
+  });
+});
+
+describe('event card reveal', () => {
+  it('lands face down: nothing happens until the host or the roller flips it', () => {
+    let s = start(9);
+    const team = s.teams[s.currentTeam];
+    const roller = teamMembers(s, team.id)[0];
+    const mate = teamMembers(s, team.id)[1];
+    s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: cfg.board.find(t => t.type === 'event')!.id };
+    const logLen = s.log.length;
+    s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, cfg).state;
+    expect(s.phase).toBe('CARD');
+    expect(s.pending.kind).toBe('cardReveal');
+    expect(s.lastCard).toBeNull();
+    expect(s.log.slice(logLen).some(e => e.kind === 'card')).toBe(false);
+    // a stale animation timer doesn't skip it
+    s = reduce(s, { type: 'anim:done', step: s.step, phase: 'CARD' }, cfg).state;
+    expect(s.pending.kind).toBe('cardReveal');
+    expect(reduce(s, { type: 'card:reveal', playerId: mate.id }, cfg).error).toBe('not your card');
+    s = reduce(s, { type: 'card:reveal', playerId: roller.id }, cfg).state;
+    expect(s.lastCard).not.toBeNull();
+    expect(s.log.some(e => e.kind === 'card')).toBe(true);
+    expect(reduce(s, { type: 'card:reveal' }, cfg).error).toBe('no card to reveal');
+    s = reduce(s, { type: 'anim:done', step: s.step, phase: 'CARD' }, cfg).state;
+    expect(s.phase).not.toBe('CARD');
   });
 });

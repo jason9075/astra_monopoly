@@ -107,6 +107,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
     hostAction('host:assign', (m: { playerId?: string; teamId?: string }) =>
       m?.playerId && m?.teamId ? { type: 'host:assign', playerId: m.playerId, teamId: m.teamId } : null);
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
+    hostAction('host:cardReveal', () => ({ type: 'card:reveal' }));
     hostAction('host:buy', () => ({ type: 'host:buy' }));
     hostAction('host:pass', () => ({ type: 'host:pass' }));
     hostAction('host:upgrade', () => ({ type: 'host:upgrade' }));
@@ -132,6 +133,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
         ack?.(err ? { ok: false, error: err } : { ok: true });
       });
     playerAction('turn:roll', (playerId, m) => ({ type: 'turn:roll', playerId, step: Number(m.step) }));
+    playerAction('card:reveal', playerId => ({ type: 'card:reveal', playerId })); // the roller flips their own card
     playerAction('land:buy', (playerId, m) => ({ type: 'land:buy', playerId, step: Number(m.step) }));
     playerAction('land:pass', (playerId, m) => ({ type: 'land:pass', playerId, step: Number(m.step) }));
     playerAction('land:upgrade', (playerId, m) => ({ type: 'land:upgrade', playerId, step: Number(m.step) }));

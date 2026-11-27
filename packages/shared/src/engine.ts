@@ -246,7 +246,7 @@ function resolveLanding(c: Ctx) {
         c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
       } else endTurn(c);
     } else payRent(c, tile);
-  } else if (tile.type === 'event') drawCard(c);
+  } else if (tile.type === 'event') promptCard(c);
   else if (tile.type === 'game') startMini(c);
   else endTurn(c);
 }
@@ -280,6 +280,15 @@ function payRent(c: Ctx, tile: Tile) {
 }
 
 function hasStock(card: Card) { return card.effects.some(e => e.type === 'stock'); }
+
+/** Event tile: announce it and wait; the card is drawn only when someone presses 翻開. */
+function promptCard(c: Ctx) {
+  const { s } = c;
+  s.pending = { kind: 'cardReveal' }; s.lastCard = null;
+  setPhase(c, 'CARD');
+  log(c, 'cardPrompt', { roller: s.rollerId });
+  c.fx.push({ type: 'fx:cardPrompt', roller: s.rollerId, duration: 0 }); // no phase: nothing auto-advances
+}
 
 function drawCard(c: Ctx) {
   const { s, g } = c;
@@ -529,6 +538,7 @@ function run(c: Ctx, a: Action) {
       if (a.step !== s.step || a.phase !== s.phase) return; // stale timer
       if (s.phase === 'TEAM_DRAW') { setPhase(c, 'WAIT_ROLL'); c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 }); }
       else if (s.phase === 'MOVING') resolveLanding(c);
+      else if (s.phase === 'CARD' && s.pending.kind === 'cardReveal') return; // still face down: wait for 翻開
       else if (s.phase === 'CARD' || s.phase === 'END_TURN') endTurn(c);
       return;
     }
@@ -671,6 +681,13 @@ function run(c: Ctx, a: Action) {
       if (s.phase !== 'MINIGAME' || !s.minigame) return;
       miniInput(s.minigame, a.playerId, a.data, bossPlayer(s)?.id ?? null);
       if (s.minigame.finished) finishMini(c);
+      return;
+    }
+    case 'card:reveal': {
+      if (s.phase !== 'CARD' || s.pending.kind !== 'cardReveal') fail('no card to reveal');
+      if (a.playerId && a.playerId !== s.rollerId) fail('not your card');
+      s.pending = { kind: 'none' };
+      drawCard(c);
       return;
     }
     case 'host:miniStart': {

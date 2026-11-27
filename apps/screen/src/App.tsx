@@ -52,6 +52,7 @@ export function App() {
         </div>
       )}
       {state.phase === 'BUY_DECISION' && <BuyInfo key={state.step} state={state} hostOk={hostOk} />}
+      {state.phase === 'CARD' && state.pending.kind === 'cardReveal' && <CardPrompt state={state} hostOk={hostOk} nameOf={nameOf} />}
       {card && <CardView fx={card} state={state} nameOf={nameOf} />}
       {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 <Gf v={rent.amount} />(每人 <Gf v={rent.share} />)→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
@@ -271,5 +272,22 @@ function FamilyFeed({ state }: { state: GameState }) {
       const p = state.players[e.player];
       return <div key={e.seq} className="fline"><span>{p.emoji} {p.name}</span> <span className={e.qty > 0 ? 'up' : 'down'}>{e.qty > 0 ? '買' : '賣'}</span> {SECTOR_NAME[e.sector as keyof typeof SECTOR_NAME]} {Math.abs(e.qty)} 股</div>;
     })}</div>
+  );
+}
+
+/** Landed on an event tile: a face-down card until the host (or the roller on their phone) flips it. */
+function CardPrompt({ state, hostOk, nameOf }: { state: GameState; hostOk: boolean; nameOf: (id: string) => string }) {
+  const team = state.teams[state.currentTeam];
+  const [msg, setMsg] = useState('');
+  const flip = async () => { const r = await send('host:cardReveal'); setMsg(r.ok ? '' : r.error ?? '失敗'); };
+  return (
+    <div className="overlay cardv prompt">
+      <div className="cardback"><div className="q">❓</div><div className="lbl">事件卡</div></div>
+      <h1><b style={{ color: team?.color }}>{state.rollerId ? nameOf(state.rollerId) : team?.name}</b> 踩到事件格!</h1>
+      <div className="mut">會是好運還是厄運?</div>
+      {hostOk ? <button className="startbtn" onClick={flip}>翻開事件卡 ▶</button> : <div className="mut">等待翻牌…</div>}
+      {state.rollerId && <div className="mut">{nameOf(state.rollerId)} 也可以在手機上翻牌</div>}
+      {msg && <div className="err">{msg}</div>}
+    </div>
   );
 }

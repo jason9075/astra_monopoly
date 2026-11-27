@@ -90,6 +90,8 @@ export type Pending =
   | { kind: 'buy'; tileId: number; price: number; allowProxy: boolean }
   | { kind: 'upgrade'; tileId: number; cost: number; deciderId: string }
   | { kind: 'card'; cardId: string }
+  /** landed on an event tile: waiting for the host or the roller to flip the card */
+  | { kind: 'cardReveal' }
   | { kind: 'game' };
 
 export interface Candle { d: number; o: number; h: number; l: number; c: number }
@@ -145,6 +147,8 @@ export type Action =
   | { type: 'mg:input'; playerId: string; data: any }
   | { type: 'mg:tick'; dt: number }
   | { type: 'host:miniStart' }
+  /** flip the event card (host, or the roller from their phone) */
+  | { type: 'card:reveal'; playerId?: string }
   | { type: 'host:buy' } | { type: 'host:pass' } | { type: 'host:upgrade' };
 
 export interface ReduceResult { state: GameState; fx: Fx[]; error?: string }
