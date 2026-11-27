@@ -73,3 +73,10 @@ down:
 
 logs:
     docker compose logs -f game
+
+# 部署到辦公室機器(LAN,無 Caddy):just deploy-lan astra_claw 192.168.43.172
+deploy-lan host ip dir="astra_monopoly":
+    rsync -az --delete --exclude node_modules --exclude dist --exclude data --exclude data-test \
+      --exclude real-photo --exclude .git --exclude .direnv --exclude '*.pdf' ./ {{host}}:{{dir}}/
+    ssh {{host}} 'cd {{dir}} && PUBLIC_URL=http://{{ip}}:3000 docker compose -p astra-monopoly \
+      -f docker-compose.yml -f docker-compose.lan.yml up -d --build game'

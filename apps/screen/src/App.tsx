@@ -43,7 +43,7 @@ export function App() {
       {cfg.testMode && <div className="testbadge">TEST MODE</div>}
       {!settled && <Scoreboard state={state} />}
       {!settled && <StockBoard state={state} />}
-      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} />}
+      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} publicUrl={cfg.publicUrl} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
       {state.phase === 'TEAM_DRAW' && !draw && hostOk && !Object.values(state.players).some(p => p.teamId) && <TeamSetup state={state} />}
       {state.phase === 'WAIT_ROLL' && (
@@ -138,9 +138,9 @@ function LobbyStart({ online, total }: { online: number; total: number }) {
   );
 }
 
-function Lobby({ state, compact }: { state: GameState; compact?: boolean }) {
+function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: boolean; publicUrl?: string }) {
   const [qr, setQr] = useState('');
-  const url = `${location.origin}/m/`;
+  const url = `${publicUrl ?? location.origin}/m/`;
   useEffect(() => { QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr); }, [url]);
   const ps = Object.values(state.players);
   if (compact) {

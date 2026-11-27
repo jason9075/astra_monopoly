@@ -16,6 +16,8 @@ const testMode = process.env.TEST_MODE === '1';
 // test mode keeps its own save so it never clobbers a real event's save
 const dataDir = process.env.DATA_DIR ?? join(root, testMode ? 'data-test' : 'data');
 const port = Number(process.env.PORT ?? 3000);
+// Public base URL for the join QR code (e.g. http://192.168.43.172:3000); unset → the screen's own origin.
+const publicUrl = process.env.PUBLIC_URL?.replace(/\/+$/, '') || undefined;
 
 const cfg = loadConfig(configDir);
 const store = new Store(dataDir);
@@ -43,7 +45,7 @@ app.use('/avatars', express.static(join(configDir, 'avatars')));
 app.use('/textures', express.static(join(configDir, 'textures')));
 app.use('/brand', express.static(join(configDir, 'brand')));
 app.use('/models', express.static(join(configDir, 'models')));
-app.get('/api/config', (_q, r) => void r.json({ testMode, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined } }));
+app.get('/api/config', (_q, r) => void r.json({ testMode, publicUrl, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined } }));
 // who's still free to pick on the phone login (claimed characters show whose family they are)
 app.get('/api/characters', (_q, r) => void r.json((cfg.characters ?? []).map(ch => {
   const p = game.state.players[ch.id];
