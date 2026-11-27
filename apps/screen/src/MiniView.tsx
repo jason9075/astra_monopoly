@@ -2,6 +2,7 @@ import { MINI_INFO, type GameState } from '@astra/shared';
 import { send } from './net';
 import type { TimedFx } from './net';
 import { Gf, GF_BILL, GF_ICON } from './Gf';
+import { CatchRunners } from './scene/CatchRunners';
 
 const NAMES: Record<string, string> = { catch: '接錢大作戰', whack: '打老闆地鼠', rps: '老闆猜拳', clicker: '狂點加班' };
 export function MiniView({ state, result, hostOk }: { state: GameState; result?: TimedFx; hostOk: boolean }) {
@@ -48,7 +49,7 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
     <div className="overlay mini"><h1>{NAMES[m.kind]} <span className="pill">{m.kind === 'rps' ? '' : left + 's'}</span></h1>
       {m.kind === 'catch' && <div className="field">
         {d.coins.filter((c: any) => !c.done && m.elapsed >= c.t0).map((c: any) => <div key={c.id} className="coin" style={{ left: `${c.x * 100}%`, top: `${((m.elapsed - c.t0) / c.fall) * 90}%` }}>{c.bomb ? '💣' : c.bill ? <img className="bill" src={GF_BILL} alt="GF 鈔票" /> : <img src={GF_ICON} alt="GF" />}</div>)}
-        {m.participants.map((p, i) => <div key={p} className="bk" style={{ left: `${d.baskets[p] * 100}%`, bottom: i * 26 }}>{nm(p)} {Math.max(0, d.scores[p])}</div>)}
+        <CatchRunners state={state} />
       </div>}
       {m.kind === 'whack' && <div><div className="holes">{Array.from({ length: 9 }, (_, i) => {
         const up = d.moles.find((mo: any) => mo.cell === i && !mo.hit && m.elapsed >= mo.t0 && m.elapsed < mo.t0 + mo.dur);

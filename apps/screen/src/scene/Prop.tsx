@@ -1,7 +1,8 @@
 import { Component, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useGLTF } from '@react-three/drei';
-import type { GroupProps } from '@react-three/fiber';
+import { useFrame, type GroupProps } from '@react-three/fiber';
 import * as THREE from 'three';
+import { limbOf, walkOffset } from './walk';
 
 /** Props built by tools/blender/build_props.py, served from config/models/props. */
 export const PROP_NAMES = [
@@ -17,11 +18,18 @@ export const PROP_NAMES = [
   'car_taxi', 'car_white', 'car_blue',
   'bank', 'hospital_bed', 'jail_cell', 'lily_pad', 'duck', 'fountain', 'pier',
   'police_car', 'ambulance', // jail / hospital arrest scene
+  'toy_plane', // fly-by easter egg
 ] as const;
+
+/** Celebrity characters with their own model (config/characters.json); the rest use the plain villager. */
+export const CELEBS: readonly string[] = [
+  'trump', 'altman', 'jensen', 'elon', '8zz', 'lisasu', 'cook', 'zuck', 'dario', 'buffett',
+];
 
 /** Players with a personal pawn: tools/blender/people/<id>.py → villager_<id>.glb. */
 export const PEOPLE: readonly string[] = [
   'gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joe', 'max', 'li', 'liv', 'tim', 'ching',
+  ...CELEBS,
 ];
 export type PropName = (typeof PROP_NAMES)[number] | `villager_${string}`;
 const url = (n: string) => `/models/props/${n}.glb`;
@@ -98,11 +106,11 @@ function InstancedPropInner({ name, items, shadow = true }: InstProps) {
     return out;
   }, [scene]);
   if (!items.length) return null;
-  return <>{parts.map((pt, i) => <InstancedPart key={`${i}-${items.length}`} part={pt} items={items} shadow={shadow} />)}</>;
+  return <>{parts.map((pt, i) => <InstancedPart key={`${i}-${items.length}`} name={name} part={pt} items={items} shadow={shadow} />)}</>;
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
-function InstancedPart({ part, items, shadow }: { part: { geo: THREE.BufferGeometry; mat: THREE.Material; local: THREE.Matrix4 }; items: Placement[]; shadow: boolean }) {
+function InstancedPart({ name, part, items, shadow }: { name: PropName; part: { geo: THREE.BufferGeometry; mat: THREE.Material; local: THREE.Matrix4 }; items: Placement[]; shadow: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null!);
   useLayoutEffect(() => {
     items.forEach((it, k) => {
@@ -113,7 +121,7 @@ function InstancedPart({ part, items, shadow }: { part: { geo: THREE.BufferGeome
     ref.current.instanceMatrix.needsUpdate = true;
     ref.current.computeBoundingSphere();
   }, [items, part]);
-  return <instancedMesh ref={ref} args={[part.geo, part.mat, items.length]} castShadow={shadow} receiveShadow />;
+  return <instancedMesh name={`inst:${name}`} ref={ref} args={[part.geo, part.mat, items.length]} castShadow={shadow} receiveShadow />;
 }
 
 /** A prop's sub-meshes with their node transform baked in, for code that drives its own InstancedMeshes (particles). */
@@ -137,3 +145,84 @@ export class PropBoundary extends Component<{ children: ReactNode }, { failed: b
   componentDidCatch(e: unknown) { console.warn('[props] model failed to load', e); }
   render() { return this.state.failed ? null : this.props.children; }
 }
+
+const HAIR = ['#4a3426', '#2b211c', '#7a4a2a', '#c98b4a', '#e8c37a', '#9a5b8f', '#3f5d8f', '#d06a5a'];
+const hairOf = (id: string) => HAIR[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HAIR.length];
+/** Personal pawn keeps its modelled hair colour; only the shirt (Body) takes the team colour. */
+export const pawnOf = (id: string, color: string): { name: PropName; tint: Record<string, string> } =>
+  PEOPLE.includes(id) ? { name: `villager_${id}`, tint: { Body: color } } : { name: 'villager', tint: { Body: color, Hair: hairOf(id) } };
+
+/** Where one live instance is this frame. `walk` = walk-cycle phase (limbs swing); hidden = not drawn. */
+export interface LivePose { x: number; y: number; z: number; rotY: number; scale: number; walk?: number; hidden?: boolean }
+
+type LiveProps = {
+  name: PropName; count: number;
+  /** fill `out` for instance k at clock time t (s); called for every instance every frame */
+  pose: (k: number, out: LivePose, t: number) => void;
+  /** per-instance material colours (material name → colour), e.g. { Body, Hair }; keep the array stable */
+  tints?: (Record<string, string> | undefined)[];
+  shadow?: boolean;
+};
+
+/**
+ * Moving copies of one prop in a handful of draw calls: one InstancedMesh per sub-mesh, matrices
+ * rewritten every frame. Villager limbs (FootL/ArmR … parts) get the walk-cycle offset per instance,
+ * so a crowd walks without a node tree (and a draw call set) per person.
+ */
+export function LiveInstances(p: LiveProps) { return <PropBoundary><LiveInstancesInner {...p} /></PropBoundary>; }
+function LiveInstancesInner({ name, count, pose, tints, shadow = true }: LiveProps) {
+  const { scene } = useGLTF(url(name), false);
+  const parts = useMemo(() => {
+    scene.updateMatrixWorld(true);
+    const out: { geo: THREE.BufferGeometry; mat: THREE.Material; local: THREE.Matrix4; limb: ReturnType<typeof limbOf>; matName: string; base: THREE.Color; tinted: boolean }[] = [];
+    scene.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const src = mesh.material as THREE.MeshStandardMaterial;
+      const matName = src.name.replace(/\.\d+$/, '');
+      const tinted = !!tints?.some(t => t?.[matName]);
+      out.push({
+        geo: mesh.geometry, local: mesh.matrixWorld.clone(), matName, tinted, base: src.color?.clone() ?? new THREE.Color('#fff'),
+        // tinted parts get a white material: the per-instance colour is the whole colour
+        mat: toonOf(src, tinted ? '#ffffff' : undefined),
+        limb: limbOf(mesh.name) ?? (mesh.parent ? limbOf(mesh.parent.name) : null),
+      });
+    });
+    return out;
+  }, [scene, tints]);
+  const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  // colours before the first frame: adding instanceColor after a mesh has rendered needs a recompile
+  useLayoutEffect(() => {
+    parts.forEach((pt, i) => {
+      const im = refs.current[i];
+      if (!im || !pt.tinted) return;
+      for (let k = 0; k < count; k++) {
+        const c = tints?.[k]?.[pt.matName];
+        im.setColorAt(k, c ? _c.set(c) : pt.base);
+      }
+      im.instanceColor!.needsUpdate = true;
+    });
+  }, [parts, count, tints]);
+  const lp = useRef<LivePose>({ x: 0, y: 0, z: 0, rotY: 0, scale: 1 }).current;
+  useFrame(({ clock }) => {
+    for (let k = 0; k < count; k++) {
+      lp.walk = undefined; lp.hidden = false;
+      pose(k, lp, clock.elapsedTime);
+      _base.compose(_v.set(lp.x, lp.y, lp.z), _q.setFromAxisAngle(_Y, lp.rotY), _s.setScalar(lp.hidden ? 0 : lp.scale));
+      parts.forEach((pt, i) => {
+        const im = refs.current[i];
+        if (!im) return;
+        _m.copy(_base);
+        if (pt.limb && lp.walk !== undefined) _m.multiply(_t.makeTranslation(walkOffset(pt.limb.side, pt.limb.foot, lp.walk, 1, _off)));
+        im.setMatrixAt(k, _m.multiply(pt.local));
+      });
+    }
+    refs.current.forEach(im => { if (im) im.instanceMatrix.needsUpdate = true; });
+  });
+  if (!count) return null;
+  return <>{parts.map((pt, i) => (
+    <instancedMesh key={`${i}-${count}`} name={`live:${name}`} ref={el => (refs.current[i] = el)} args={[pt.geo, pt.mat, count]}
+      castShadow={shadow} receiveShadow frustumCulled={false} />
+  ))}</>;
+}
+const _base = new THREE.Matrix4(), _t = new THREE.Matrix4(), _off = new THREE.Vector3(), _c = new THREE.Color();

@@ -80,6 +80,15 @@ export const tileHeading = (i: number): number => FRAMES[wrap(i)].heading;
 /** rotation.y that makes a model's front (+z) face into the park. */
 export const faceInward = (i: number): number => { const [ox, oz] = tileNormal(i); return Math.atan2(-ox, -oz); };
 
+/** Road frame at a fractional tile index, so a pawn can walk the curve between two tiles. */
+export function frameAt(f: number): { pos: [number, number]; tangent: [number, number]; normal: [number, number] } {
+  if (Number.isInteger(f)) return FRAMES[wrap(f)];
+  const { p, t } = sampleAt((PATH_LENGTH * f) / N_TILES);
+  const [rx, rz] = tileNormal(Math.round(f));
+  const s = t[1] * rx - t[0] * rz < 0 ? -1 : 1; // keep the normal on the same side as the tiles
+  return { pos: p, tangent: t, normal: [s * t[1], -s * t[0]] };
+}
+
 // Jail and hospital live in the park, either side of the logo, clear of the side HUD panels.
 export const JAIL_POS: [number, number] = [-8.6, -1.6];
 export const HOSP_POS: [number, number] = [8.6, -1.6];

@@ -23,7 +23,6 @@ export function App() {
   if (checked && !hostOk) return <PinGate auth={auth} />;
   if (!state || !cfg) return <div className="boot">連線中…</div>;
   const nameOf = (id: string) => state.players[id]?.name ?? id;
-  const card = live(fx, 'fx:card', now);
   const rent = live(fx, 'fx:rent', now);
   const buy = live(fx, 'fx:buy', now) ?? live(fx, 'fx:upgrade', now);
   const rumor = live(fx, 'fx:rumor', now, 3000);
@@ -53,7 +52,7 @@ export function App() {
       )}
       {state.phase === 'BUY_DECISION' && <BuyInfo key={state.step} state={state} hostOk={hostOk} />}
       {state.phase === 'CARD' && state.pending.kind === 'cardReveal' && <CardPrompt state={state} hostOk={hostOk} nameOf={nameOf} />}
-      {card && <CardView fx={card} state={state} nameOf={nameOf} />}
+      {state.phase === 'CARD' && state.pending.kind === 'card' && <CardView state={state} hostOk={hostOk} nameOf={nameOf} />}
       {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 <Gf v={rent.amount} />(每人 <Gf v={rent.share} />)→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
@@ -187,9 +186,14 @@ function BuyInfo({ state, hostOk }: { state: GameState; hostOk: boolean }) {
   );
 }
 
-function CardView({ fx, state, nameOf }: { fx: TimedFx; state: GameState; nameOf: (id: string) => string }) {
-  const c = fx.card;
-  const lines: ReactNode[] = (fx.effects as any[]).map(e => {
+/** The drawn card, open until the host presses 繼續 (drawn from state, so it survives a reload). */
+function CardView({ state, hostOk, nameOf }: { state: GameState; hostOk: boolean; nameOf: (id: string) => string }) {
+  const [msg, setMsg] = useState('');
+  const lc = state.lastCard;
+  if (!lc?.card) return null;
+  const c = lc.card;
+  const close = async () => { const r = await send('host:cardClose'); setMsg(r.ok ? '' : r.error ?? '失敗'); };
+  const lines: ReactNode[] = ((lc.summary ?? []) as any[]).map(e => {
     if (e.type === 'cash') return <><Gf v={e.amount} sign /> → {e.players.map(nameOf).join('、') || '無人在場'}</>;
     if (e.type === 'stock') return `${SECTOR_NAME[e.sector]}股 ${e.pct >= 0 ? '+' : ''}${e.pct}%`;
     if (e.type === 'jail') return `🚔 ${e.players.map(nameOf).join('、')} 進監獄`;
@@ -199,8 +203,10 @@ function CardView({ fx, state, nameOf }: { fx: TimedFx; state: GameState; nameOf
     return '';
   });
   return (
-    <div className={'overlay cardv ' + c.tone}><div className="cardbox"><div className="mut">事件卡 · {nameOf(fx.roller)}</div><h1>{c.title}</h1><p>{c.text}</p>
-      <ul>{lines.map((l, i) => <li key={i}>{l}</li>)}</ul></div></div>
+    <div className={'overlay cardv ' + c.tone}><div className="cardbox"><div className="mut">事件卡 · {lc.rollerId ? nameOf(lc.rollerId) : ''}</div><h1>{c.title}</h1><p>{c.text}</p>
+      <ul>{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+      {hostOk ? <button className="startbtn" onClick={close}>繼續 ▶</button> : <div className="mut">等主持人按繼續…</div>}
+      {msg && <div className="err">{msg}</div>}</div></div>
   );
 }
 

@@ -1,10 +1,12 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import { Rng } from '@astra/shared';
-import { HOSP_POS, JAIL_POS, PATH, distToPath, insideLoop } from '../layout';
-import { InstancedProp, Prop, type Placement, type PropName } from './Prop';
+import { HOSP_POS, JAIL_POS, PATH, distToPath, insideLoop, tilePos } from '../layout';
+import { Fader } from './Fader';
+import { on } from './perf';
+import { CELEBS, InstancedProp, LiveInstances, Prop, type LivePose, type Placement, type PropName } from './Prop';
 import { useOptTexture } from './textures';
 import { findRig, poseWalk, type Rig } from './walk';
 
@@ -137,13 +139,18 @@ const MRT_Z = -21;
 const NEAR: PropName[] = ['shophouse_a', 'shophouse_b', 'conv_store', 'tea_shop', 'shophouse_a', 'shophouse_b'];
 const MID: PropName[] = ['apt_beige', 'apt_pink', 'apt_mint', 'apt_beige', 'apt_pink', 'office_tower'];
 const FAR: PropName[] = ['office_tower', 'apt_mint', 'office_tower', 'apt_pink', 'apt_beige'];
-const LANDMARKS: { name: PropName; near: [number, number]; s: number }[] = [
-  { name: 'taipei101', near: [18, -27], s: 1.8 },
-  { name: 'temple', near: [-22, 13], s: 1.5 },
-  { name: 'red_house', near: [22, 13], s: 1.4 },
-  { name: 'bank', near: [6, -14], s: 1.35 },
+// Landmarks stand in the first row of blocks beside a related tile, so the camera catches them
+// when it zooms in on a team landing there. Never on the camera (south) side, where a tall
+// building would hide the board; the crane stays out back by the harbour.
+const LANDMARKS: { name: PropName; tile?: number; near?: [number, number]; s: number }[] = [
+  { name: 'taipei101', tile: 4, s: 1.8 }, // 信義計畫區
+  { name: 'bank', tile: 14, s: 1.35 }, // 證交所
+  { name: 'red_house', tile: 43, s: 1.4 }, // 華山文創園區 (red-brick heritage)
+  { name: 'temple', tile: 27, s: 1.5 }, // 饒河夜市 (慈祐宮)
   { name: 'crane', near: [-20, -27], s: 1.3 },
 ];
+const FRONT_ROW = 9.5; // block centre within this of the road = first row facing the board
+const SOUTH_ROW_Z = 15; // blocks at/after this z sit between the camera and the board
 
 /** rotation.y that turns a model's front (+z) toward (dx, dz), snapped to 90° so blocks line up. */
 const faceToward = (dx: number, dz: number) => Math.round(Math.atan2(dx, dz) / (Math.PI / 2)) * (Math.PI / 2);
@@ -169,9 +176,12 @@ function buildCity() {
   const byKind: Record<string, Placement[]> = {};
   const trees: Placement[] = [];
   const used = new Set<string>();
+  const front = cells.filter(([x, z]) => distToPath(x, z) < FRONT_ROW && z < SOUTH_ROW_Z);
   for (const lm of LANDMARKS) {
-    let best = cells[0], d = Infinity;
-    for (const c of cells) { const e = Math.hypot(c[0] - lm.near[0], c[1] - lm.near[1]); if (e < d && !used.has(String(c))) { d = e; best = c; } }
+    const [tx, tz] = lm.tile !== undefined ? tilePos(lm.tile) : lm.near!;
+    const pool = lm.tile !== undefined ? front : cells;
+    let best = pool[0], d = Infinity;
+    for (const c of pool) { const e = Math.hypot(c[0] - tx, c[1] - tz); if (e < d && !used.has(String(c))) { d = e; best = c; } }
     used.add(String(best));
     const [px, pz] = nearestPathPoint(best[0], best[1]);
     (byKind[lm.name] ??= []).push({ p: [best[0], 0.12, best[1]], r: lm.name === 'taipei101' ? 0 : faceToward(px - best[0], pz - best[1]), s: lm.s });
@@ -184,7 +194,7 @@ function buildCity() {
     const dist = distToPath(x, z);
     const [px, pz] = nearestPathPoint(x, z);
     const r = faceToward(px - x, pz - z);
-    const pool = z < -20 ? FAR : dist < 9.5 ? NEAR : MID;
+    const pool = z < -20 ? FAR : dist < FRONT_ROW ? NEAR : MID;
     const pick = () => pool[Math.floor(rng.next() * pool.length)];
     if (pool === NEAR) {
       // two narrow shops side by side along the street facing the park
@@ -456,49 +466,161 @@ function Traffic() {
       list.push({ lane: lanes[(i + 1) % lanes.length], off: rng.next() * 2, period: 14 + rng.next() * 8, side: i % 2 ? 0.8 : -0.8, kind, s: 1.0 }));
     return list;
   }, []);
-  const refs = useRef<(THREE.Group | null)[]>([]);
-  useFrame(({ clock }) => {
-    vehicles.forEach((v, i) => {
-      const g = refs.current[i]; if (!g) return;
-      const raw = clock.elapsedTime / v.period + v.off, u = pingpong(raw), fwd = raw % 2 < 1;
-      const along = v.lane.from + u * (v.lane.to - v.lane.from);
-      const side = fwd ? v.side : -v.side; // keep right on the way back
-      if (v.lane.axis === 'x') g.position.set(along, 0.02, v.lane.at + side); else g.position.set(v.lane.at + side, 0.02, along);
-      // models face +Z; rotation.y = θ turns that to (sin θ, cos θ), so +x travel is +π/2 and +z travel is 0
-      g.rotation.y = v.lane.axis === 'x' ? (fwd ? Math.PI / 2 : -Math.PI / 2) : (fwd ? 0 : Math.PI);
-      g.position.y = 0.02 + Math.abs(Math.sin(clock.elapsedTime * 9 + i)) * 0.02;
-    });
-  });
-  return <>{vehicles.map((v, i) => <group key={i} ref={el => (refs.current[i] = el)}><Prop name={v.kind} scale={v.s} /></group>)}</>;
+  // one instanced set per vehicle model: ~1 draw call per material instead of one per vehicle part
+  const byKind = useMemo(() => {
+    const m = new Map<PropName, number[]>();
+    vehicles.forEach((v, i) => m.set(v.kind, [...(m.get(v.kind) ?? []), i]));
+    return [...m.entries()];
+  }, [vehicles]);
+  const poseOf = (i: number, out: LivePose, t: number) => {
+    const v = vehicles[i];
+    const raw = t / v.period + v.off, u = pingpong(raw), fwd = raw % 2 < 1;
+    const along = v.lane.from + u * (v.lane.to - v.lane.from);
+    const side = fwd ? v.side : -v.side; // keep right on the way back
+    out.x = v.lane.axis === 'x' ? along : v.lane.at + side;
+    out.z = v.lane.axis === 'x' ? v.lane.at + side : along;
+    out.y = 0.02 + Math.abs(Math.sin(t * 9 + i)) * 0.02;
+    // models face +Z; rotation.y = θ turns that to (sin θ, cos θ), so +x travel is +π/2 and +z travel is 0
+    out.rotY = v.lane.axis === 'x' ? (fwd ? Math.PI / 2 : -Math.PI / 2) : (fwd ? 0 : Math.PI);
+    out.scale = v.s;
+  };
+  return <>{byKind.map(([kind, idx]) => (
+    <LiveInstances key={kind} name={kind} count={idx.length} pose={(k, out, t) => poseOf(idx[k], out, t)} />
+  ))}</>;
 }
 
 /** Little townsfolk strolling round their blocks. */
 const NPC_BODY = ['#f4a6a6', '#a6c8f4', '#b6e3a8', '#f6d38a', '#cdb4f2', '#f2b48c'];
+/** Faces that show up now and then: Gary and the celebrity characters (strolling, or flying past). */
+const CAMEOS = ['gary', ...CELEBS];
+const CAMEO_SLOTS = 5, RECAST_MS = 90_000;
+const shuffled = <T,>(xs: readonly T[]): T[] => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+
+/** A few random strollers swap in as cameo characters; the cast is re-drawn every RECAST_MS. */
+function useCameoCast(n: number): Record<number, string> {
+  const draw = () => {
+    const slots = shuffled(Array.from({ length: n }, (_, i) => i)).slice(0, CAMEO_SLOTS);
+    const who = shuffled(CAMEOS);
+    return Object.fromEntries(slots.map((s, k) => [s, who[k % who.length]]));
+  };
+  const [cast, setCast] = useState(draw);
+  useEffect(() => {
+    const id = setInterval(() => setCast(draw()), RECAST_MS);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n]);
+  return cast;
+}
+
 function Pedestrians({ cells }: { cells: [number, number][] }) {
   const people = useMemo(() => {
     const rng = new Rng(808);
     const pick = cells.filter((_, i) => i % 2 === 0).slice(0, 18);
     return pick.map((c, i) => ({ c, ph: rng.next() * 4, v: 0.05 + rng.next() * 0.04, dir: rng.next() < 0.5 ? 1 : -1, body: NPC_BODY[i % NPC_BODY.length], hair: ['#4a3426', '#2b211c', '#c98b4a', '#7a4a2a'][i % 4] }));
   }, [cells]);
-  const refs = useRef<(THREE.Group | null)[]>([]);
-  const rigs = useRef<(Rig | null)[]>([]);
+  const tints = useMemo(() => people.map(p => ({ Body: p.body, Hair: p.hair })), [people]);
+  const cast = useCameoCast(people.length);
+  const castRef = useRef(cast);
+  castRef.current = cast;
+  // walk the square round the block: side 0 →x, 1 →z, 2 ←x, 3 ←z
+  const poseOf = (i: number, out: LivePose, t: number) => {
+    const p = people[i], h = BLOCK / 2 + 0.35;
+    const u = (((p.ph + t * p.v * p.dir) % 4) + 4) % 4, side = Math.floor(u), f = u - side;
+    const a = PED_CORNERS[side], b = PED_CORNERS[(side + 1) % 4];
+    out.x = p.c[0] + (a[0] + (b[0] - a[0]) * f) * h;
+    out.z = p.c[1] + (a[1] + (b[1] - a[1]) * f) * h;
+    out.y = 0.12 + Math.abs(Math.sin(t * 8 + i)) * 0.04;
+    out.rotY = Math.atan2((b[0] - a[0]) * p.dir, (b[1] - a[1]) * p.dir);
+    out.scale = 0.45;
+    out.walk = t * 8 + i;
+    out.hidden = !!castRef.current[i]; // a cameo model walks this route instead
+  };
+  // the cameos are one-off models (nothing to instance): plain groups with their own rig
+  const slots = Object.keys(cast).map(Number);
+  const refs = useRef<Record<number, THREE.Group | null>>({});
+  const rigs = useRef<Record<number, Rig | null>>({});
+  useEffect(() => { rigs.current = {}; }, [cast]); // a recast mounts different models
+  const lp = useRef<LivePose>({ x: 0, y: 0, z: 0, rotY: 0, scale: 1 }).current;
   useFrame(({ clock }) => {
-    const h = BLOCK / 2 + 0.35;
-    people.forEach((p, i) => {
-      const g = refs.current[i]; if (!g) return;
+    for (const i of slots) {
+      const g = refs.current[i]; if (!g) continue;
+      poseOf(i, lp, clock.elapsedTime);
+      g.position.set(lp.x, lp.y, lp.z);
+      g.rotation.y = lp.rotY;
       rigs.current[i] ??= findRig(g); // null until the GLB has loaded
       const rig = rigs.current[i];
-      if (rig) poseWalk(rig, clock.elapsedTime * 8 + i, 1);
-      const u = (((p.ph + clock.elapsedTime * p.v * p.dir) % 4) + 4) % 4, side = Math.floor(u), f = u - side;
-      // walk the square round the block: side 0 →x, 1 →z, 2 ←x, 3 ←z
-      const pts: [number, number][] = [[-h, -h], [h, -h], [h, h], [-h, h]];
-      const a = pts[side], b = pts[(side + 1) % 4];
-      g.position.set(p.c[0] + a[0] + (b[0] - a[0]) * f, 0.12 + Math.abs(Math.sin(clock.elapsedTime * 8 + i)) * 0.04, p.c[1] + a[1] + (b[1] - a[1]) * f);
-      const dx = (b[0] - a[0]) * p.dir, dz = (b[1] - a[1]) * p.dir;
-      g.rotation.y = Math.atan2(dx, dz);
-    });
+      if (rig) poseWalk(rig, lp.walk!, 1);
+    }
   });
-  return <>{people.map((p, i) => <group key={i} ref={el => (refs.current[i] = el)} scale={0.45}><Prop name="villager" tint={{ Body: p.body, Hair: p.hair }} /></group>)}</>;
+  return <>
+    <LiveInstances name="villager" count={people.length} pose={poseOf} tints={tints} />
+    {slots.map(i => (
+      <group key={i} ref={el => (refs.current[i] = el)} scale={0.45}>
+        <Prop key={cast[i]} name={`villager_${cast[i]}`} tint={{ Body: people[i].body }} />
+      </group>
+    ))}
+  </>;
+}
+const PED_CORNERS: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+/**
+ * Easter egg: now and then a toy plane crosses the top of the current view with a cameo character in
+ * the cockpit, who pops their head up and turns to look at the camera on the way past.
+ * The path is fixed in world space when it spawns, across whatever the camera is looking at.
+ * Add ?plane to the URL to send one every few seconds (testing).
+ */
+const FLY = { checkMs: 30_000, chance: 0.3, ms: 14_000, depth: 18, ndcY: 0.5, scale: 0.85 };
+interface Flight { pilot: string; from: THREE.Vector3; to: THREE.Vector3; t0: number }
+function FlyBy() {
+  const camera = useThree(st => st.camera);
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const g = useRef<THREE.Group>(null!);
+  const pilot = useRef<THREE.Group>(null!);
+  const prop = useRef<THREE.Object3D | null>(null);
+  useEffect(() => {
+    const test = new URLSearchParams(location.search).has('plane');
+    const id = setInterval(() => {
+      if (!test && Math.random() > FLY.chance) return;
+      // two points on the upper part of the screen, FLY.depth ahead along their view rays
+      const at = (ndcX: number) => {
+        const p = new THREE.Vector3(ndcX, FLY.ndcY, 0.5).unproject(camera);
+        return camera.position.clone().add(p.sub(camera.position).normalize().multiplyScalar(FLY.depth));
+      };
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      setFlight(f => f ?? { pilot: CAMEOS[Math.floor(Math.random() * CAMEOS.length)], from: at(-1.5 * dir), to: at(1.5 * dir), t0: Date.now() });
+    }, test ? 4000 : FLY.checkMs);
+    return () => clearInterval(id);
+  }, [camera]);
+  useFrame(({ clock }, dt) => {
+    if (!flight || !g.current) return;
+    const u = (Date.now() - flight.t0) / FLY.ms;
+    if (u >= 1) { prop.current = null; setFlight(null); return; }
+    const t = clock.elapsedTime;
+    g.current.position.lerpVectors(flight.from, flight.to, u);
+    g.current.position.y += Math.sin(t * 1.6) * 0.25;
+    const d = flight.to.clone().sub(flight.from);
+    g.current.rotation.set(0, Math.atan2(d.x, d.z), Math.sin(t * 1.3) * 0.12, 'YXZ'); // models face +Z; gentle wing rock
+    prop.current ??= g.current.getObjectByName('Propeller') ?? null;
+    if (prop.current) prop.current.rotation.z += dt * 40;
+    // head pops up out of the cockpit, then the pilot turns to the camera for the middle of the pass
+    const pop = smooth(0.08, 0.2, u) * (1 - smooth(0.85, 0.95, u));
+    pilot.current.position.y = -0.62 + 0.62 * pop;
+    const look = smooth(0.25, 0.4, u) * (1 - smooth(0.7, 0.85, u));
+    const toCam = camera.position.clone().sub(g.current.position);
+    const camYaw = Math.atan2(toCam.x, toCam.z) - g.current.rotation.y;
+    pilot.current.rotation.y = Math.atan2(Math.sin(camYaw), Math.cos(camYaw)) * look + Math.sin(t * 5) * 0.15 * (1 - look);
+  });
+  if (!flight) return null;
+  return (
+    <group ref={g} position={flight.from} scale={FLY.scale}>
+      <Prop name="toy_plane" shadow={false} />
+      <group ref={pilot}><Prop name={`villager_${flight.pilot}`} shadow={false} /></group>
+    </group>
+  );
 }
 
 function Clouds() {
@@ -536,15 +658,16 @@ export function Decor() {
       {Object.entries(city.byKind).map(([name, list]) => <InstancedProp key={name} name={name as PropName} items={list} />)}
       <InstancedProp name="tree_round" items={city.trees} />
       {Object.entries(park).map(([name, list]) => <InstancedProp key={'park-' + name} name={name as PropName} items={list} />)}
-      <Prop name="gazebo" position={[GAZEBO[0], 0, GAZEBO[1]]} scale={1.4} />
       <Pond />
-      <BrandCentre />
+      <Fader at={[0, LOGO_Z]} radius={4.6}><BrandCentre /></Fader>
       <Mrt />
-      <Traffic />
-      <Pedestrians cells={city.cells} />
+      {on('traffic') && <Traffic />}
+      {on('ped') && <Pedestrians cells={city.cells} />}
       <Clouds />
-      <Prop name="jail" position={[JAIL_POS[0], 0, JAIL_POS[1] - 1.6]} scale={1.7} />
-      <Prop name="hospital" position={[HOSP_POS[0], 0, HOSP_POS[1] - 1.6]} scale={1.7} />
+      <FlyBy />
+      <Fader at={[JAIL_POS[0], JAIL_POS[1] - 1.6]} radius={2.4}><Prop name="jail" position={[JAIL_POS[0], 0, JAIL_POS[1] - 1.6]} scale={1.7} /></Fader>
+      <Fader at={[HOSP_POS[0], HOSP_POS[1] - 1.6]} radius={2.4}><Prop name="hospital" position={[HOSP_POS[0], 0, HOSP_POS[1] - 1.6]} scale={1.7} /></Fader>
+      <Fader at={GAZEBO} radius={1.8}><Prop name="gazebo" position={[GAZEBO[0], 0, GAZEBO[1]]} scale={1.4} /></Fader>
     </>
   );
 }

@@ -40,7 +40,7 @@ PAL = {
     "Funnel": (0.92, 0.35, 0.30), "Mint": (0.62, 0.92, 0.78), "Glass": (0.78, 0.95, 0.92),
     "Awning1": (0.98, 0.45, 0.35), "Awning2": (1.0, 0.97, 0.90), "Lantern": (0.95, 0.25, 0.22),
     "Counter": (0.80, 0.58, 0.38), "Flag": (1.0, 0.80, 0.20), "Arch": (0.98, 0.98, 0.95),
-    "Mystery": (1.0, 0.78, 0.20), "Mark": (1.0, 1.0, 1.0), "Star": (1.0, 0.85, 0.30),
+    "Mystery": (1.0, 0.78, 0.20), "MysteryDeep": (0.93, 0.50, 0.12), "Mark": (1.0, 1.0, 1.0), "Star": (1.0, 0.85, 0.30),
     "Jail": (0.55, 0.58, 0.66), "Bars": (0.30, 0.30, 0.35), "Hosp": (0.97, 0.98, 1.0),
     "Cross": (0.92, 0.28, 0.30), "Lamp": (0.30, 0.32, 0.36), "Bulb": (1.0, 0.95, 0.70),
     "Skin": (1.0, 0.86, 0.72), "Body": (0.40, 0.60, 0.95), "Hair": (0.45, 0.30, 0.22),
@@ -607,8 +607,22 @@ def start_arch():
 
 @asset
 def event_block():
-    box((0.5, 0.5, 0.5), (0, 0, 0.45), "Mystery", bevel=0.07)
-    text_mesh("?", 0.42, 0.03, (0, -0.27, 0.45), "Mark")
+    """Mystery cube: a deep-orange beveled core, a raised golden panel on each of the six faces, and
+    a white ? on every panel, so it reads from any angle while it spins and bobs."""
+    h, cz = 0.25, 0.45
+    box((2 * h, 2 * h, 2 * h), (0, 0, cz), "MysteryDeep", bevel=0.08)
+    p, t, mark = 0.36, 0.03, 0.3  # panel width, panel thickness, ? size
+    faces = [  # (outward normal, rotation that turns the text to face it)
+        ((0, -1, 0), (math.pi / 2, 0, 0)), ((0, 1, 0), (math.pi / 2, 0, math.pi)),
+        ((1, 0, 0), (math.pi / 2, 0, math.pi / 2)), ((-1, 0, 0), (math.pi / 2, 0, -math.pi / 2)),
+        ((0, 0, 1), (0, 0, 0)), ((0, 0, -1), (math.pi, 0, 0)),
+    ]
+    for n, rot in faces:
+        size = tuple(t if c else p for c in n)
+        box(size, tuple(c * (h + t / 2 - 0.005) for c in n[:2]) + (cz + n[2] * (h + t / 2 - 0.005),),
+            "Mystery", bevel=0.012)
+        off = h + t + 0.012
+        text_mesh("?", mark, 0.012, (n[0] * off, n[1] * off, cz + n[2] * off), "Mark", rot=rot)
 
 
 @asset
@@ -1395,6 +1409,33 @@ def ambulance():
     _van("AmbuRed", "AMBULANCE", siren=("SirenRed", "SirenRed"), cross=True)
 
 
+PAL.update({
+    "PlaneRed": _lin("#e8574a"), "PlaneCream": _lin("#fbf1dc"), "PlaneTrim": _lin("#2f5fb8"),
+})
+
+
+@asset
+def toy_plane():
+    """Chubby open-cockpit plane for the fly-by easter egg. Nose at -Y; the cockpit opening sits at the
+    origin, so a villager placed at (0, 0, 0) hides its body in the fuselage and only the head pokes out."""
+    sphere(0.6, (0, 0.3, 0.08), "PlaneRed", scale=(1, 2.5, 0.92), seg=24, rings=14)          # fuselage
+    torus(0.4, 0.07, (0, 0, 0.6), "PlaneCream", seg=(24, 8))                                   # cockpit rim
+    cyl(0.39, 0.04, (0, 0, 0.6), "CarDark", verts=24)                                          # cockpit opening
+    box((0.5, 0.04, 0.2), (0, -0.48, 0.72), "CarGlass", bevel=0.02, rot=(-0.45, 0, 0))         # windscreen
+    sphere(0.6, (0, -0.62, 0.08), "PlaneCream", scale=(0.62, 0.3, 0.55), seg=20, rings=10)   # nose band
+    cone(0.2, 0.32, (0, -1.3, 0.08), "PlaneTrim", verts=16, rot=(math.pi / 2, 0, 0))           # spinner
+    box((0.12, 0.04, 1.3), (0, -1.36, 0.08), "CarDark", bevel=0.04, name="Propeller")
+    box((3.4, 0.62, 0.1), (0, -0.1, -0.12), "PlaneCream", bevel=0.05)                          # wing
+    for sx in (-1, 1):
+        box((0.36, 0.64, 0.12), (sx * 1.56, -0.1, -0.12), "PlaneTrim", bevel=0.05)             # wing tips
+        box((0.06, 0.06, 0.34), (sx * 0.32, -0.2, -0.46), "CarDark")                           # gear legs
+        cyl(0.13, 0.1, (sx * 0.32, -0.2, -0.62), "Tyre", verts=14, rot=(0, math.pi / 2, 0), smooth=True)
+    box((1.3, 0.4, 0.08), (0, 1.62, 0.22), "PlaneCream", bevel=0.04)                           # tailplane
+    # fin: outline in XZ, turned so it stands in the YZ plane, swept back
+    prism([(0, 0.1), (0.55, 0.1), (0.55, 0.78), (0.3, 0.78)], 0.08, (0, 1.3, 0.1), "PlaneTrim",
+          rot=(0, 0, math.pi / 2))
+
+
 @asset
 def mountain():
     """Soft green hills for the horizon (design/reference/yangmingshan.png)."""
@@ -1966,7 +2007,7 @@ def reset_scene():
 
 
 # villager limbs stay separate nodes: the main screen swings them in a procedural walk cycle
-RIG_PARTS = ("FootL", "FootR", "ArmL", "ArmR")
+RIG_PARTS = ("FootL", "FootR", "ArmL", "ArmR", "Propeller")  # kept as separate nodes the screen animates
 
 
 def merge_built(name):
