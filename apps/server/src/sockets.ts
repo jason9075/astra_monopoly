@@ -1,10 +1,13 @@
 import type { Server, Socket } from 'socket.io';
+import { nextRoller } from '@astra/shared';
 import type { Action, Config } from '@astra/shared';
+import { AutoPlay } from './autoplay.js';
 import type { Game } from './game.js';
 
 type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
 
 export function attachSockets(io: Server, game: Game, cfg: Config, testMode = false) {
+  const auto = testMode ? new AutoPlay(game, cfg, st => io.emit('test:autoState', st)) : null;
   const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
   const isHost = (s: Socket) => s.data.host === true;
 
@@ -64,7 +67,13 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
         ack?.({ ok: true, playerId: pid });
         sock.emit('state:sync', game.snapshot(pid));
       });
-      sock.on('test:reset', (_: unknown, ack?: Ack) => { game.reset(); ack?.({ ok: true }); });
+      sock.on('test:reset', (_: unknown, ack?: Ack) => { auto?.stop(); game.reset(); ack?.({ ok: true }); });
+      // bots play every phone (rolls, land, stocks, minigames) and Gary (trades, gifts, bombs)
+      sock.on('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number }, ack?: Ack) => {
+        if (msg?.on) auto!.start({ fast: !!msg.fast, days: Number(msg.days) || 0 }); else auto!.stop();
+        ack?.({ ok: true, ...auto!.status() });
+      });
+      sock.emit('test:autoState', auto!.status());
     }
 
     // --- host (PIN protected) ---
@@ -89,12 +98,11 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
     hostAction('host:pause', () => ({ type: 'host:pause' }));
     hostAction('host:resume', () => ({ type: 'host:resume' }));
     hostAction('host:settle', () => ({ type: 'host:settle' }));
-    // roll on behalf of the current team (e.g. nobody on it has joined yet); prefers a connected member
+    // roll on behalf of whoever's turn it is (e.g. they haven't joined or forgot)
     hostAction('host:roll', () => {
       const s = game.state;
       const team = s.teams[s.currentTeam];
-      const ms = Object.values(s.players).filter(p => p.teamId === team?.id && p.status === 'active');
-      const who = ms.find(p => p.connected) ?? ms[0];
+      const who = team && nextRoller(s, team.id);
       return who ? { type: 'turn:roll', playerId: who.id, step: s.step } : null;
     });
     hostAction('host:restore', () => null);

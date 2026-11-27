@@ -70,3 +70,31 @@ button{font-size:18px;padding:10px 18px;border-radius:10px;border:0;background:#
 .pingate{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 30%,#3a20b0,#140a4a)}
 .pingate img{height:64px}.pingate h1{margin:0;font-size:30px}
 .pingate input{font-size:24px;padding:12px 18px;border-radius:12px;border:0;width:280px;text-align:center}
+
+/* asset overview (settlement + test page) */
+.wbtn{position:fixed;top:18px;right:22px;z-index:61;font-size:18px;padding:10px 18px;border-radius:12px;border:0;background:#ffcc33;color:#1b1b1b;font-weight:800;cursor:pointer}
+.wealthwrap{position:fixed;inset:0;z-index:70;background:#050818f6;overflow:auto;padding:24px}
+.wealth{color:#eef;font-size:15px;max-width:1400px;margin:0 auto;text-align:left}
+.wealth .whead{display:flex;align-items:baseline;gap:14px;margin-bottom:10px}.wealth .whead h2{margin:0}
+.wealth .wclose{margin-left:auto;font-size:20px;background:#fff2;color:#fff;border:0;border-radius:8px;padding:4px 12px;cursor:pointer}
+.wealth table{width:100%;border-collapse:collapse}
+.wealth th{text-align:left;font-weight:600;color:#aab;padding:6px 8px;border-bottom:1px solid #fff3;white-space:nowrap}
+.wealth th.sortable{cursor:pointer}.wealth th.on{color:#ffcc33}.wealth th.on::after{content:' ▼'}
+.wealth td{padding:4px 8px;border-bottom:1px solid #ffffff12;white-space:nowrap}
+.wealth tr.row{cursor:pointer}.wealth tr.row:hover,.wealth tr.open{background:#ffffff0d}
+.wealth tr.boss td{color:#ffcc33;border-top:2px solid #ffcc3355}
+.wealth .num{text-align:right;font-variant-numeric:tabular-nums}
+.wealth .pos{color:#ff6b6b}.wealth .neg{color:#3ddc84} /* Taiwan: red up, green down */
+.wealth .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.wealth .spark{display:block}
+.wealth tr.detail td{white-space:normal;background:#ffffff08;padding:10px 14px}
+.wealth .days{display:flex;flex-wrap:wrap;gap:6px}
+.wealth .day{display:flex;flex-direction:column;align-items:center;background:#ffffff10;border-radius:8px;padding:4px 8px;font-size:13px}
+.wealth .day i{color:#aab;font-style:normal}.wealth .day em{font-style:normal;font-size:12px}
+.wealth .ledger{max-height:240px;overflow:auto;display:grid;gap:2px;font-size:13px}
+.wealth .ledger div{display:grid;grid-template-columns:60px 1fr 90px;gap:8px}.wealth .ledger b{text-align:right}
+.tpanel{height:42vh;overflow:auto;background:#0b0e20;border-top:2px solid #2a3060;padding:10px 14px}
+.tbar .auto{display:flex;gap:6px;align-items:center;padding:2px 8px;border-radius:8px;background:#ffffff10}
+.tbar .auto.on{background:#2e7d4f}
+.tbar .auto input[type=number]{width:52px;font-size:14px;padding:2px 4px}
+.tbar .autolast{color:#ffcc33;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

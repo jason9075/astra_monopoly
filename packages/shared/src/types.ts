@@ -16,6 +16,8 @@ export interface Team {
   id: string; name: string; position: number; color: string;
   /** the one member whose model stands on the board for this team (null = nobody active) */
   repId?: string | null;
+  /** rotation pointer into the team's member list: the next roller is the first active member from here */
+  rollIdx?: number;
 }
 export interface Property { tileId: number; teamId: string | null; ownerId: string | null; level: 0 | 1 | 2; invested: number }
 
@@ -88,6 +90,8 @@ export interface GameState {
   minigame: MiniState | null;
   lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[] } | null;
   boss: { lastTradeRound: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
+  /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
+  wealth?: { step: number; round: number; values: Record<string, number> }[];
   settleRequested: boolean;
   result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
   log: GameEvent[];

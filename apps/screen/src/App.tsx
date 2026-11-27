@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS } from '@astra/shared';
+import { SECTORS, nextRoller } from '@astra/shared';
 import type { GameState } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
@@ -41,7 +41,7 @@ export function App() {
       {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
       {state.phase === 'WAIT_ROLL' && (
-        <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 手機搶按擲骰!
+        <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 請 <b>{nextRoller(state, team.id)?.name ?? '隊員'}</b> 用手機擲骰!
           {/* safety net for the host: roll for the team if phones misbehave */}
           {hostOk && <button className="hostroll" onClick={() => send('host:roll')}>🎲 主持人代擲</button>}
         </div>
@@ -54,7 +54,7 @@ export function App() {
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🧧 Gary 發了紅包 ${fmt(gift.amount)}!</div>}
       <PauseCover state={state} />
-      {settled && <Settlement state={state} />}
+      {settled && <Settlement state={state} board={cfg.board} />}
       <HostPanel state={state} />
     </div>
   );

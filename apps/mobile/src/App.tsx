@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS } from '@astra/shared';
+import { SECTORS, nextRoller } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
@@ -99,8 +99,25 @@ function BuyBox({ state, player }: { state: GameState; player: Player }) {
   );
 }
 
+/** The team's roll rotation, starting with whoever is up now. */
+function RollOrder({ state, teamId, me }: { state: GameState; teamId: string; me: string }) {
+  const ms = Object.values(state.players).filter(p => p.role === 'staff' && p.teamId === teamId);
+  const start = state.teams.find(t => t.id === teamId)?.rollIdx ?? 0;
+  const order = ms.map((_, i) => ms[(start + i) % ms.length]);
+  return (
+    <div className="card order">
+      <div className="mut">本組擲骰順序(系統自動輪流)</div>
+      <div className="chips">{order.map((p, i) => (
+        <span key={p.id} className={'chip' + (p.status !== 'active' ? ' held' : '') + (p.id === me ? ' me' : '') + (i === 0 && p.status === 'active' ? ' now' : '')}>
+          {p.name}{p.status === 'jail' ? ' 🚔' : p.status === 'hospital' ? ' 🏥' : ''}
+        </span>))}</div>
+    </div>
+  );
+}
+
 function GameTab({ state, player }: { state: GameState; player: Player }) {
   const team = state.teams[state.currentTeam];
+  const roller = nextRoller(state, team.id);
   const myTurn = player.teamId === team.id;
   const phase = state.phase;
   if (player.status !== 'active') {
@@ -113,10 +130,11 @@ function GameTab({ state, player }: { state: GameState; player: Player }) {
   if (phase === 'WAIT_ROLL') {
     return (
       <>
-        <div className="card"><div className="mut">輪到</div><h2 style={{ color: team.color }}>{team.name}</h2></div>
-        {myTurn ? <button className="big" onClick={() => send('turn:roll', { step: state.step })}>🎲 擲骰!</button>
-          : <button className="big" disabled>其他組擲骰中</button>}
-        {myTurn && <div className="mut" style={{ marginTop: 8, textAlign: 'center' }}>全組先按先擲,按下的人就是擲骰者</div>}
+        <div className="card"><div className="mut">輪到</div><h2 style={{ color: team.color }}>{team.name}</h2>
+          {roller && <div className="mut">擲骰者:<b style={{ color: 'var(--fg)' }}>{roller.id === player.id ? '你!' : roller.name}</b></div>}</div>
+        {roller?.id === player.id ? <button className="big" onClick={() => send('turn:roll', { step: state.step })}>🎲 擲骰!</button>
+          : <button className="big" disabled>{myTurn ? `等 ${roller?.name ?? '隊友'} 擲骰` : '其他組擲骰中'}</button>}
+        {myTurn && <RollOrder state={state} teamId={team.id} me={player.id} />}
       </>
     );
   }

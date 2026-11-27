@@ -40,3 +40,8 @@ h2::after { content:''; display:block; width:34px; height:4px; border-radius:2px
 .timer { font-size:44px; text-align:center; font-weight:800; color:var(--navy); }
 select, input { font-size:16px; padding:10px; border-radius:10px; border:1.5px solid var(--line); background:#fff; color:var(--fg); }
 .kline { width:100%; height:auto; display:block; margin:6px 0 8px; }
+.order .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.order .chip { padding:4px 10px; border-radius:999px; background:#f2f2f2; font-size:14px; }
+.order .chip.now { background:var(--acc); font-weight:800; }
+.order .chip.me { outline:2px solid var(--navy); }
+.order .chip.held { opacity:.45; text-decoration:line-through; }

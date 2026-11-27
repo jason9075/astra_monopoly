@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -97,11 +97,16 @@ describe('trading rules', () => {
   });
 });
 
+/** whoever's turn it is to roll for the current team */
+const roller = (s: GameState) => nextRoller(s, s.teams[s.currentTeam].id)!.id;
+
 describe('roll', () => {
-  it('first press wins, others rejected', () => {
+  it('only the designated teammate rolls, once', () => {
     const s = start();
     const team = s.teams[0];
-    const mem = Object.values(s.players).filter(p => p.teamId === team.id);
+    const first = nextRoller(s, team.id)!;
+    const mem = [first, ...Object.values(s.players).filter(p => p.teamId === team.id && p.id !== first.id)];
+    expect(step(s, { type: 'turn:roll', playerId: mem[1].id, step: s.step }).error).toBe('not your turn to roll');
     const r = step(s, { type: 'turn:roll', playerId: mem[0].id, step: s.step });
     expect(r.state.phase).toBe('MOVING');
     expect(step(r.state, { type: 'turn:roll', playerId: mem[1].id, step: s.step }).error).toBeDefined();
@@ -125,8 +130,7 @@ function playGame(seed: number, turns: number) {
   while (s.step < turns && guard++ < 20000) {
     let a: Action | null = null;
     if (s.phase === 'WAIT_ROLL') {
-      const m = Object.values(s.players).filter(p => p.teamId === s.teams[s.currentTeam].id && p.status === 'active');
-      a = { type: 'turn:roll', playerId: m[brng.int(m.length)].id, step: s.step };
+      a = { type: 'turn:roll', playerId: roller(s), step: s.step };
     } else if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) a = { type: 'anim:done', step: s.step, phase: s.phase };
     else if (s.phase === 'BUY_DECISION') {
       const p = s.pending as any;
@@ -197,8 +201,7 @@ describe('full game simulation', () => {
     s.players[p.id].status = 'jail'; s.players[p.id].heldUntilStep = 3;
     // run 4 turns with timeouts
     for (let i = 0; i < 4; i++) {
-      const m = Object.values(s.players).filter(x => x.teamId === s.teams[s.currentTeam].id && x.status === 'active');
-      s = reduce(s, { type: 'turn:roll', playerId: m[0].id, step: s.step }, cfg).state;
+      s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state;
       let g = 0;
       while (s.phase !== 'WAIT_ROLL' && g++ < 20) {
         if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
@@ -211,14 +214,62 @@ describe('full game simulation', () => {
   });
 });
 
+describe('roll rotation', () => {
+  /** finish the current turn without any decisions */
+  function finishTurn(s: GameState) {
+    let g = 0;
+    while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
+      if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, { type: 'anim:done', step: s.step, phase: s.phase }, cfg).state;
+      else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
+      else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
+    }
+    return s;
+  }
+  it('cycles through every teammate in order and skips held ones', () => {
+    let s = start(12);
+    const team = s.teams[0];
+    const ms = Object.values(s.players).filter(p => p.teamId === team.id).map(p => p.id);
+    const seen: string[] = [];
+    for (let turn = 0; turn < ms.length * 3; turn++) {
+      if (s.currentTeam === 0) seen.push(roller(s));
+      s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state;
+      for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; } // keep everyone in play
+      s = finishTurn(s);
+      for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
+    }
+    const k = ms.indexOf(seen[0]);
+    expect(seen.slice(0, ms.length)).toEqual(ms.map((_, i) => ms[(k + i) % ms.length]));
+    // a held teammate is skipped, and comes back in their place later
+    const next = nextRoller(s, team.id)!;
+    s.players[next.id].status = 'jail';
+    expect(nextRoller(s, team.id)!.id).toBe(ms[(ms.indexOf(next.id) + 1) % ms.length]);
+  });
+  it('records everyone\'s net worth each turn and at settlement', () => {
+    let s = start(13);
+    expect(s.wealth).toHaveLength(1);
+    for (let i = 0; i < 6; i++) { s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state; s = finishTurn(s); }
+    expect(s.wealth!.map(w => w.step)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    s = reduce(s, { type: 'host:settle' }, cfg).state;
+    const last = s.wealth![s.wealth!.length - 1];
+    for (const i of s.result!.individual) expect(last.values[i.id]).toBe(i.net);
+    // phones only see their own curve before settlement
+    const mid = { ...s, phase: 'WAIT_ROLL' as const };
+    const snap = snapshotFor(mid, 'jonas');
+    expect(Object.keys(snap.wealth[0].values)).toEqual(['jonas']);
+  });
+});
+
 describe('board representative (one model per team)', () => {
-  it('starts as a random member, becomes whoever rolls', () => {
+  it('starts as a random member who also rolls first, then follows the roller', () => {
     let s = start(3);
-    for (const t of s.teams) expect(Object.values(s.players).find(p => p.id === t.repId)?.teamId).toBe(t.id);
+    for (const t of s.teams) {
+      expect(Object.values(s.players).find(p => p.id === t.repId)?.teamId).toBe(t.id);
+      expect(nextRoller(s, t.id)!.id).toBe(t.repId);
+    }
     const team = s.teams[s.currentTeam];
-    const roller = Object.values(s.players).find(p => p.teamId === team.id && p.id !== team.repId)!;
-    s = reduce(s, { type: 'turn:roll', playerId: roller.id, step: s.step }, cfg).state;
-    expect(s.teams.find(t => t.id === team.id)!.repId).toBe(roller.id);
+    const who = roller(s);
+    s = reduce(s, { type: 'turn:roll', playerId: who, step: s.step }, cfg).state;
+    expect(s.teams.find(t => t.id === team.id)!.repId).toBe(who);
   });
   it('hands over to the next active teammate when the rep is held; null when all are held', () => {
     const s = start(4);
@@ -277,8 +328,7 @@ describe('minigame waits for the host', () => {
   it('movement waits for dice + every step + arrival before resolving the tile', () => {
     const s = start(6);
     const team = s.teams[s.currentTeam];
-    const roller = Object.values(s.players).find(p => p.teamId === team.id)!;
-    const r = reduce(s, { type: 'turn:roll', playerId: roller.id, step: s.step }, cfg);
+    const r = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg);
     const move = r.fx.find(f => f.type === 'fx:move')!;
     const wait = Math.max(...r.fx.filter(f => f.phase).map(f => f.duration));
     expect(wait).toBe(2200 + move.steps * 350 + 700);

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { GameState } from '@astra/shared';
+import type { GameState, Tile } from '@astra/shared';
+import { WealthTable } from './WealthTable';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
-export function Settlement({ state }: { state: GameState }) {
+export function Settlement({ state, board }: { state: GameState; board?: Tile[] }) {
   const r = state.result!;
+  const [table, setTable] = useState(false);
   const n = r.individual.length;
   const [shown, setShown] = useState(0); // reveal from last place upward, then the champion team
   useEffect(() => { const i = setInterval(() => setShown(s => Math.min(s + 1, n + 2)), 2200); return () => clearInterval(i); }, [n]);
@@ -16,6 +18,8 @@ export function Settlement({ state }: { state: GameState }) {
   const bigGift = gifts.reduce<any>((a, x) => (!a || x.amount > a.amount ? x : a), null);
   return (
     <div className="overlay settle">
+      {table && <div className="wealthwrap"><WealthTable state={state} board={board} onClose={() => setTable(false)} /></div>}
+      <button className="wbtn" onClick={() => setTable(true)}>📊 資產一覽</button>
       <h1>🏁 最終排名</h1>
       <div className="rank">{revealed.map(i => { const place = r.individual.indexOf(i) + 1; return <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>第 {place} 名 · {i.name}</span><b>${fmt(i.net)}</b></div>; })}</div>
       {shown > n && <div className="champ">🏆 冠軍組:<b style={{ color: state.teams.find(t => t.id === r.teams[0].id)?.color }}>{r.teams[0].name}</b> ${fmt(r.teams[0].total)}

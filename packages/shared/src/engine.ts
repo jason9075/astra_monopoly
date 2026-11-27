@@ -59,7 +59,7 @@ export const netWorth = (s: GameState, p: Player) =>
   p.cash + SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0);
 
 function log(c: Ctx, kind: string, data: Record<string, any> = {}) {
-  c.s.log.push({ seq: c.s.seq++, step: c.s.step, kind, ...data });
+  c.s.log.push({ seq: c.s.seq++, step: c.s.step, ...data, kind }); // kind last: data can't clobber it
 }
 function touchHistory(s: GameState, sec: Sector) {
   const h = s.stocks[sec].history; h[h.length - 1] = s.stocks[sec].price;
@@ -86,6 +86,24 @@ export function ensureRep(s: GameState, teamId: string) {
   }
   team.repId = null;
 }
+/** Whose turn it is to roll for a team: members take turns in a fixed order, skipping held ones. */
+export function nextRoller(s: GameState, teamId: string): Player | null {
+  const team = s.teams.find(t => t.id === teamId);
+  const ms = members(s, teamId);
+  if (!team || !ms.length) return null;
+  const start = team.rollIdx ?? 0;
+  for (let k = 0; k < ms.length; k++) {
+    const cand = ms[(start + k) % ms.length];
+    if (cand.status === 'active') return cand;
+  }
+  return null;
+}
+/** Snapshot everyone's net worth for the settlement overview (one point per turn). */
+function recordWealth(s: GameState) {
+  const values: Record<string, number> = {};
+  for (const p of Object.values(s.players)) values[p.id] = Math.round(netWorth(s, p));
+  (s.wealth ??= []).push({ step: s.step, round: s.round, values });
+}
 const secs = (ms: number) => ms;
 /** Animation timing shared with the main screen (dice settle, then one tile per STEP_MS). */
 export const DICE_MS = 2200, STEP_MS = 350, ARRIVE_MS = 700;
@@ -106,7 +124,11 @@ function doRoll(c: Ctx, rollerId: string | null) {
   }
   team.position = to;
   s.rollerId = rollerId;
-  if (rollerId) team.repId = rollerId; // whoever rolled now represents the team on the board
+  if (rollerId) {
+    team.repId = rollerId; // whoever rolled now represents the team on the board
+    const ms = members(s, team.id);
+    team.rollIdx = (ms.findIndex(p => p.id === rollerId) + 1) % ms.length; // next teammate's turn next time
+  }
   s.pending = rollerId ? { kind: 'land', tileId: to } : { kind: 'none' };
   setPhase(c, 'MOVING');
   log(c, 'roll', { team: team.id, roller: rollerId, dice, from, to });
@@ -136,6 +158,7 @@ function endTurn(c: Ctx) {
   }
   fluctuate(s, g, c.rng);
   s.step++;
+  recordWealth(s);
   s.currentTeam = (s.currentTeam + 1) % s.teams.length;
   if (s.currentTeam === 0) { s.round++; for (const sec of SECTORS) updateCandle(s, sec); } // a new day opens a fresh candle
   s.rollerId = null; s.pending = { kind: 'none' }; s.minigame = null; s.lastCard = null;
@@ -228,8 +251,11 @@ function drawCard(c: Ctx) {
   s.pending = { kind: 'card', cardId: card.id };
   s.lastCard = { cardId: card.id, rollerId: roller.id, effects: card.effects };
   const summary: Fx[] = [];
+  const before = Object.fromEntries(Object.values(s.players).map(p => [p.id, p.cash]));
   for (const e of card.effects) applyEffect(c, e, roller, summary);
-  log(c, 'card', { card: card.id, roller: roller.id });
+  const cash: Record<string, number> = {};
+  for (const p of Object.values(s.players)) if (p.cash !== before[p.id]) cash[p.id] = p.cash - before[p.id];
+  log(c, 'card', { card: card.id, title: card.title, roller: roller.id, cash });
   setPhase(c, 'CARD');
   c.fx.push({ type: 'fx:card', card, roller: roller.id, effects: summary, duration: secs(6000), phase: 'CARD' });
 }
@@ -285,7 +311,7 @@ function startMini(c: Ctx) {
   m.elapsed = -3; // intro countdown
   s.minigame = m; s.pending = { kind: 'game' };
   setPhase(c, 'MINIGAME');
-  log(c, 'minigame', { kind, participants: parts });
+  log(c, 'minigame', { game: kind, participants: parts });
   c.fx.push({ type: 'fx:minigame', kind, participants: parts, duration: 0 });
 }
 
@@ -295,7 +321,7 @@ function finishMini(c: Ctx) {
   const boss = bossPlayer(s);
   const pay = miniPayouts(m, boss?.id ?? null);
   for (const [id, v] of Object.entries(pay)) s.players[id].cash += v;
-  log(c, 'minigameResult', { kind: m.kind, payouts: pay });
+  log(c, 'minigameResult', { game: m.kind, payouts: pay });
   waitEnd(c, { type: 'fx:miniResult', kind: m.kind, payouts: pay, duration: secs(5000) });
 }
 
@@ -312,6 +338,8 @@ function settle(c: Ctx) {
     return { id: t.id, name: t.name, total: own + propValue, propValue };
   }).sort((a, b) => b.total - a.total);
   s.result = { individual, teams };
+  if (s.wealth?.length && s.wealth[s.wealth.length - 1].step === s.step) s.wealth.pop();
+  if (s.wealth) recordWealth(s); // final point at settlement prices
   s.settleRequested = false; s.pending = { kind: 'none' }; s.minigame = null;
   setPhase(c, 'SETTLEMENT');
   log(c, 'settlement');
@@ -349,8 +377,13 @@ function run(c: Ctx, a: Action) {
       if (staff(s).some(p => p.teamId)) fail('already drawn');
       const order = c.rng.shuffle(staff(s).map(p => p.id));
       order.forEach((id, i) => (s.players[id].teamId = s.teams[i % s.teams.length].id));
-      // each team starts with a random member standing on the board
-      for (const t of s.teams) { const ms = members(s, t.id); t.repId = ms.length ? ms[c.rng.int(ms.length)].id : null; }
+      // each team starts with a random member standing on the board, and they roll first
+      for (const t of s.teams) {
+        const ms = members(s, t.id);
+        const k = ms.length ? c.rng.int(ms.length) : 0;
+        t.repId = ms.length ? ms[k].id : null; t.rollIdx = k;
+      }
+      s.wealth = []; recordWealth(s);
       log(c, 'teamDraw', { teams: Object.fromEntries(s.teams.map(t => [t.id, members(s, t.id).map(p => p.id)])) });
       c.fx.push({ type: 'fx:teamDraw', order, duration: secs(6000), phase: 'TEAM_DRAW' });
       return;
@@ -376,6 +409,7 @@ function run(c: Ctx, a: Action) {
       if (a.step !== s.step) fail('stale');
       const p = s.players[a.playerId];
       if (!p || p.role !== 'staff' || p.teamId !== curTeam(s).id || p.status !== 'active') fail('not allowed to roll');
+      if (nextRoller(s, p.teamId!)?.id !== p.id) fail('not your turn to roll');
       doRoll(c, p.id); return;
     }
     case 'anim:done': {
@@ -502,10 +536,11 @@ function run(c: Ctx, a: Action) {
       const recv = team ? members(s, team.id) : [s.players[a.to]].filter(p => p && p.role === 'staff');
       if (!recv.length) fail('no recipient');
       const each = Math.floor(amt / recv.length);
-      recv.forEach((p, i) => (p.cash += each + (i === 0 ? amt - each * recv.length : 0)));
+      const got: Record<string, number> = {};
+      recv.forEach((p, i) => { got[p.id] = each + (i === 0 ? amt - each * recv.length : 0); p.cash += got[p.id]; });
       b.cash -= amt;
       s.boss.gifts.push({ step: s.step, to: a.to, amount: amt });
-      log(c, 'gift', { to: a.to, amount: amt, recipients: recv.map(p => p.id) });
+      log(c, 'gift', { to: a.to, amount: amt, recipients: recv.map(p => p.id), got });
       c.fx.push({ type: 'fx:gift', to: a.to, amount: amt, recipients: recv.map(p => p.id), duration: 0 });
       return;
     }
@@ -547,6 +582,8 @@ export function snapshotFor(state: GameState, viewer: string): any {
   }
   return {
     ...state, players, rngState: 0, deckGood: [], deckOther: [], log: [],
+    // only your own wealth curve until the game is settled, then everyone's for the overview
+    wealth: state.phase === 'SETTLEMENT' ? state.wealth : state.wealth?.map(w => ({ ...w, values: { [viewer]: w.values[viewer] } })),
     boss: me?.role === 'boss' ? state.boss : { lastTradeRound: state.boss.lastTradeRound, records: [], gifts: [] },
     result: state.result,
   };
