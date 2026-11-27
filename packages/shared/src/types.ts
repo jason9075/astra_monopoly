@@ -6,13 +6,17 @@ export type Phase =
   | 'CARD' | 'MINIGAME' | 'END_TURN' | 'PAUSED' | 'SETTLEMENT';
 
 export interface Player {
-  id: string; name: string; role: 'staff' | 'boss'; teamId: string | null; avatarUrl: string;
+  id: string; name: string; role: 'staff' | 'boss' | 'family'; teamId: string | null; avatarUrl: string;
   cash: number; shares: Record<Sector, number>;
   status: 'active' | 'jail' | 'hospital';
   heldUntilStep?: number;
   connected: boolean;
   /** position in the team's roll rotation (set by the draw or the host's manual line-up) */
   seat?: number;
+  /** family characters (role 'family'): emoji avatar, whose relative they are, and whether the AI is playing them */
+  emoji?: string;
+  familyOf?: string | null;
+  ai?: boolean;
 }
 export interface Team {
   id: string; name: string; position: number; color: string;
@@ -35,6 +39,10 @@ export type CardEffect =
 export interface Card { id: string; title: string; text: string; tone: 'good' | 'bad' | 'neutral'; effects: CardEffect[] }
 
 export interface PlayerConfig { id: string; name: string; role: 'staff' | 'boss'; avatar: string }
+/** AI trading personality for an unclaimed family character. */
+export type FamilyStyle = 'tariff' | 'momentum' | 'tech' | 'meme' | 'follower' | 'steady' | 'contrarian' | 'value';
+/** Celebrity characters for employees' family: they only trade stocks; unclaimed ones are played by the AI. */
+export interface CharacterConfig { id: string; name: string; emoji: string; tagline: string; style: FamilyStyle; favorite: Sector[]; activity: number }
 
 export interface GameConfig {
   startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
@@ -42,6 +50,8 @@ export interface GameConfig {
   upgradeCostRate: number; diceCount: number;
   /** minigame prize per person by grade; defaults to DEFAULT_MINI_PRIZE */
   minigamePrize?: Record<'S' | 'A' | 'B' | 'C', number>;
+  /** family characters' starting GF (default: startCash) */
+  family?: { startCash: number };
   weak: { p0: number; delta: number; pMax: number };
   stock: {
     mu: number; epsClip: number; minRatio: number;
@@ -58,7 +68,7 @@ export interface GameConfig {
   };
   hostPin: string;
 }
-export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[] }
+export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[]; characters?: CharacterConfig[] }
 
 export type MiniKind = 'catch' | 'whack' | 'rps' | 'clicker';
 export interface MiniState {
@@ -105,7 +115,7 @@ export interface GameState {
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
   wealth?: { step: number; round: number; values: Record<string, number> }[];
   settleRequested: boolean;
-  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
+  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[]; family?: { id: string; name: string; emoji?: string; net: number; familyOf?: string | null; ai?: boolean }[] };
   log: GameEvent[];
   seq: number;
 }
@@ -117,6 +127,8 @@ export type Action =
   | { type: 'host:start' } | { type: 'host:drawTeams' }
   /** manual line-up: team order = turn order, member order = roll order; empty teams sit out, unlisted staff don't play */
   | { type: 'host:setTeams'; teams: { id: string; members: string[] }[] }
+  /** an employee's family member takes over a celebrity character (it stops being AI-played) */
+  | { type: 'family:claim'; playerId: string; familyOf: string }
   /** add a latecomer without a team to the end of a team's rotation */
   | { type: 'host:assign'; playerId: string; teamId: string }
   | { type: 'host:pause' } | { type: 'host:resume' } | { type: 'host:settle' }

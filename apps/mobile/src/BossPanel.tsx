@@ -30,7 +30,10 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
   const [gift, setGift] = useState(1000);
   const cooling = state.boss.lastTradeRound >= state.round;
   const staff = Object.values(state.players).filter(p => p.role === 'staff');
-  const empHeld = (s: Sector) => staff.reduce((a, p) => a + p.shares[s], 0);
+  // the server only tells Gary the crowd's totals (employees in the game + their family, AI celebrities included)
+  const crowd = (state as GameState & { crowd?: Record<Sector, { shares: number; people: number }> }).crowd;
+  const empHeld = (s: Sector) => crowd?.[s].shares ?? 0;
+  const empCount = (s: Sector) => crowd?.[s].people ?? 0;
   // preview mirrors the server: clip(V / depth, ±maxImpact)
   const impactBuy = Math.max(-rules.maxImpact, Math.min(rules.maxImpact, amount / rules.depth));
   const held = player.shares[sector];
@@ -49,7 +52,7 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
           <input type="number" value={amount} step={1000} max={rules.maxTrade} onChange={e => setAmount(Math.min(rules.maxTrade ?? Infinity, Number(e.target.value)))} style={{ padding: 10, fontSize: 16 }} />
         </div>
         <div className="mut">買進預估 +{(impactBuy * 100).toFixed(1)}% / 賣出 -{(impactBuy * 100).toFixed(1)}%(單筆上限 <Gf v={rules.maxTrade ?? 0} />,影響上限 {Math.round(rules.maxImpact * 100)}%){amount >= 5000 && ' · 主畫面會跳「傳聞主力動手了」'}</div>
-        <div className="mut">{NAME[sector]}:{held >= 0 ? `持有 ${held} 股` : `空單 ${-held} 股`} · 還能放空 {shortRoom} 股</div>
+        <div className="mut">{NAME[sector]}:{held >= 0 ? `持有 ${held} 股` : `空單 ${-held} 股`} · 還能放空 {shortRoom} 股 · 👥 散戶 {empCount(sector)} 人持有 {empHeld(sector)} 股</div>
         <div className="mut" style={{ fontSize: 12 }}>💡 成交價是出手前後的平均價(大單自己吃滑價);股價每天會慢慢回到合理價,要連續出手才撐得住。沒有持股也能賣出 = 放空,記得之後買回來。</div>
         <div className="row" style={{ marginTop: 10 }}>
           <button className="b g" disabled={cooling} onClick={() => act('buy')}>買進</button>
@@ -67,8 +70,8 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         </div>
         <button className="b y" style={{ width: '100%', marginTop: 8 }} onClick={doGift}>發紅包 🧧</button>
       </div>
-      <div className="card"><h2>持股 / 員工合計</h2>
-        {SECTORS.map(s => <div className="row" key={s}><span>{NAME[s]}</span><span style={{ textAlign: 'right' }}>我 {player.shares[s] < 0 ? `空 ${-player.shares[s]}` : player.shares[s]} · 員工 {empHeld(s)}</span></div>)}
+      <div className="card"><h2>持股 / 員工+家屬合計</h2>
+        {SECTORS.map(s => <div className="row" key={s}><span>{NAME[s]}</span><span style={{ textAlign: 'right' }}>我 {player.shares[s] < 0 ? `空 ${-player.shares[s]}` : player.shares[s]} · 散戶 {empHeld(s)} 股 / {empCount(s)} 人</span></div>)}
       </div>
       {state.phase === 'MINIGAME' && state.minigame?.kind === 'catch' && <BombBtn />}
     </>

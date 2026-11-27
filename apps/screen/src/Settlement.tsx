@@ -12,7 +12,9 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
   // reveal order: teams from last to champion, then the top 5 players from 5th up, then Gary's review
   const nt = r.teams.length;
   const top = r.individual.slice(0, 5);
-  const total = nt + top.length + 1;
+  const fam = r.family ?? [];
+  // teams → top 5 → 🌟 名人榜 (family, scored on their own) → Gary
+  const total = nt + top.length + (fam.length ? 1 : 0) + 1;
   const [shown, setShown] = useState(0);
   useEffect(() => { const i = setInterval(() => setShown(s => Math.min(s + 1, total)), 2200); return () => clearInterval(i); }, [total]);
   const teamsShown = r.teams.slice(nt - Math.min(shown, nt));
@@ -38,6 +40,13 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
         <h2 className="stitle">個人 Top {top.length}</h2>
         <div className="rank">{topShown.map(i => { const place = r.individual.indexOf(i) + 1; return (
           <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>{['🥇', '🥈', '🥉'][place - 1] ?? `第 ${place} 名`} {i.name}</span><b><Gf v={i.net} /></b></div>); })}</div>
+      </>}
+      {fam.length > 0 && shown > nt + top.length && <>
+        <h2 className="stitle">🌟 名人榜 · 員工家屬</h2>
+        <div className="rank stars pop">{fam.map((f, i) => (
+          <div key={f.id} className={'line' + (i === 0 ? ' top' : '')}>
+            <span>{['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`} {f.emoji} {f.name} <small className="mut">{f.ai ? '🤖 AI 代打' : `${state.players[f.familyOf ?? '']?.name} 的家屬`}</small></span>
+            <b><Gf v={f.net} /></b></div>))}</div>
       </>}
       {shown >= total && (
         <div className="review"><h2>👔 Gary 的主力紀錄</h2>

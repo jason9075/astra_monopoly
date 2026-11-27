@@ -46,3 +46,10 @@ select, input { font-size:16px; padding:10px; border-radius:10px; border:1.5px s
 .order .chip.me { outline:2px solid var(--navy); }
 .order .chip.held { opacity:.45; text-decoration:line-through; }
 .gf{display:inline-flex;align-items:center;gap:.2em;white-space:nowrap}.gf img{width:1.05em;height:1.05em;flex:none;filter:drop-shadow(0 1px 1px #0004)}
+
+/* family characters */
+.avatar.emoji{background:var(--cream);font-size:24px}
+.famchar{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px !important;background:#fff !important;border:1.5px solid var(--line) !important}
+.famchar .e{font-size:30px}.famchar small{color:var(--mut);font-size:12px;font-weight:400}
+.famchar.taken{background:var(--cream) !important;border-color:var(--acc) !important}
+.fampick{text-align:center}.fampick .big-emoji{font-size:56px}.fampick h2::after{margin:6px auto 0}

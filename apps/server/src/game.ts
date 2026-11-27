@@ -14,7 +14,8 @@ export interface Emitter {
 /** Same sectors and board as the running config? */
 function fitsConfig(s: GameState, cfg: Config): boolean {
   const want = Object.keys(cfg.game.stock.sectors).sort().join();
-  return Object.keys(s.stocks ?? {}).sort().join() === want && s.properties?.length === cfg.board.filter(t => t.type === 'land').length;
+  return Object.keys(s.stocks ?? {}).sort().join() === want && s.properties?.length === cfg.board.filter(t => t.type === 'land').length
+    && (cfg.characters ?? []).every(ch => s.players?.[ch.id]?.role === 'family');
 }
 
 export class Game {

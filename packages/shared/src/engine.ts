@@ -4,6 +4,7 @@ import type {
 import { SECTORS } from './types';
 import { Rng } from './rng';
 import { applyShock, backstory, bossImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
+import { familyDecision } from './family';
 import { MINI_KINDS, dropBomb, gradeOf, initMini, miniInput, miniPayouts, miniScores, miniTick } from './minigame';
 
 class EngineError extends Error {}
@@ -26,6 +27,13 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
     players[p.id] = {
       id: p.id, name: p.name, role: p.role, teamId: null, avatarUrl: p.avatar,
       cash: p.role === 'boss' ? g.boss.startChips : g.startCash, shares: zeroShares(), status: 'active', connected: false,
+    };
+  }
+  // employees' family play celebrity characters; until someone claims one, the AI trades for it
+  for (const ch of cfg.characters ?? []) {
+    players[ch.id] = {
+      id: ch.id, name: ch.name, role: 'family', teamId: null, avatarUrl: '', emoji: ch.emoji, familyOf: null, ai: true,
+      cash: g.family?.startCash ?? g.startCash, shares: zeroShares(), status: 'active', connected: false,
     };
   }
   const stocks = {} as GameState['stocks'];
@@ -51,6 +59,9 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
 const allStaff = (s: GameState) => Object.values(s.players).filter(p => p.role === 'staff');
 /** Staff who are in this game (on a team). Anyone the host left out just watches. */
 const staff = (s: GameState) => allStaff(s).filter(p => p.teamId);
+const family = (s: GameState) => Object.values(s.players).filter(p => p.role === 'family');
+/** Everyone whose shares Gary's moves hit: employees in the game plus their family. */
+const holders = (s: GameState) => [...staff(s), ...family(s)];
 const bossPlayer = (s: GameState) => Object.values(s.players).find(p => p.role === 'boss') ?? null;
 /** A team's members in roll order (seat), the order the host lined them up in. */
 export const teamMembers = (s: GameState, teamId: string) =>
@@ -166,6 +177,7 @@ function endTurn(c: Ctx) {
     }
   }
   fluctuate(s, g, c.rng);
+  familyAI(c);
   s.step++;
   recordWealth(s);
   s.currentTeam = (s.currentTeam + 1) % s.teams.length;
@@ -179,6 +191,37 @@ function endTurn(c: Ctx) {
     setPhase(c, 'WAIT_ROLL');
     c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 });
   }
+}
+
+/** Unclaimed family characters make their (personality-driven) move once per step. */
+function familyAI(c: Ctx) {
+  const chars = c.cfg.characters ?? [];
+  if (!chars.length) return;
+  const opens = Object.fromEntries(SECTORS.map(x => [x, c.g.stock.sectors[x].open])) as Record<Sector, number>;
+  for (const ch of chars) {
+    const p = c.s.players[ch.id];
+    if (!p?.ai) continue;
+    const o = familyDecision(c.s, p, ch, opens, c.rng);
+    if (o) tradeStock(c, p, o.sector, o.qty, true);
+  }
+}
+
+/** Buy (qty > 0) or sell at the current price. `soft` returns false instead of throwing (AI orders). */
+function tradeStock(c: Ctx, p: Player, sector: Sector, qty: number, soft = false): boolean {
+  const { s } = c;
+  const price = s.stocks[sector].price;
+  const value = Math.round(price * Math.abs(qty));
+  const bad = (e: string) => { if (soft) return false; fail(e); return false; };
+  if (qty > 0) {
+    if (p.cash < 0 || p.cash < value) return bad('insufficient cash');
+    p.cash -= value; p.shares[sector] += qty;
+  } else {
+    if (p.shares[sector] < -qty) return bad('not enough shares');
+    p.cash += value; p.shares[sector] += qty;
+  }
+  log(c, 'trade', { player: p.id, sector, qty, price, ...(p.ai ? { ai: true } : {}) });
+  if (p.role === 'family') c.fx.push({ type: 'fx:familyTrade', player: p.id, sector, qty, ai: !!p.ai, duration: 0 });
+  return true;
 }
 
 function resolveLanding(c: Ctx) {
@@ -313,7 +356,9 @@ function startMini(c: Ctx) {
   const kind = MINI_KINDS[c.rng.int(MINI_KINDS.length)];
   const team = active(s, roller.teamId!).map(p => p.id);
   const boss = bossPlayer(s);
-  let parts = team;
+  // team games: relatives of the team's employees (claimed family characters) play along for their own prize
+  const kin = family(s).filter(p => !p.ai && p.familyOf && s.players[p.familyOf]?.teamId === roller.teamId).map(p => p.id);
+  let parts = [...team, ...kin];
   if (kind === 'clicker') parts = [roller.id];
   if (kind === 'rps') parts = boss ? [roller.id, boss.id] : [roller.id];
   const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
@@ -350,7 +395,9 @@ function settle(c: Ctx) {
     const total = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
     return { id: t.id, name: t.name, total, propValue };
   }).sort((a, b) => b.total - a.total);
-  s.result = { individual, teams };
+  const fam = family(s).map(p => ({ id: p.id, name: p.name, emoji: p.emoji, net: Math.round(netWorth(s, p)), familyOf: p.familyOf ?? null, ai: !!p.ai }))
+    .sort((a, b) => b.net - a.net);
+  s.result = { individual, teams, family: fam };
   if (s.wealth?.length && s.wealth[s.wealth.length - 1].step === s.step) s.wealth.pop();
   if (s.wealth) recordWealth(s); // final point at settlement prices
   s.settleRequested = false; s.pending = { kind: 'none' }; s.minigame = null;
@@ -441,6 +488,17 @@ function run(c: Ctx, a: Action) {
       p.teamId = team.id; p.seat = ms.length ? (ms[ms.length - 1].seat ?? ms.length - 1) + 1 : 0;
       if (!team.repId) ensureRep(s, team.id);
       log(c, 'assign', { player: p.id, team: team.id });
+      return;
+    }
+    case 'family:claim': {
+      if (s.phase === 'SETTLEMENT') fail('game over');
+      const p = s.players[a.playerId], rel = s.players[a.familyOf];
+      if (!p || p.role !== 'family') fail('not a character');
+      if (!rel || rel.role !== 'staff') fail('not staff');
+      if (!p.ai) fail('already claimed');
+      p.ai = false; p.familyOf = rel.id; // keeps whatever the AI built up so far
+      log(c, 'familyClaim', { player: p.id, familyOf: rel.id });
+      c.fx.push({ type: 'fx:familyJoin', player: p.id, familyOf: rel.id, duration: 0 });
       return;
     }
     case 'host:pause':
@@ -540,20 +598,12 @@ function run(c: Ctx, a: Action) {
     case 'stock:trade': {
       if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
       const p = s.players[a.playerId];
-      if (!p || p.role !== 'staff') fail('not an employee');
-      if (!p.teamId) fail('not in this game');
+      if (!p || (p.role !== 'staff' && p.role !== 'family')) fail('not an employee');
+      if (p.role === 'family' && p.ai) fail('played by the AI');
+      if (p.role === 'staff' && !p.teamId) fail('not in this game');
       if (p.status === 'jail') fail('assets frozen');
       if (!Number.isInteger(a.qty) || a.qty === 0 || !SECTORS.includes(a.sector)) fail('bad order');
-      const price = s.stocks[a.sector].price;
-      const value = Math.round(price * Math.abs(a.qty));
-      if (a.qty > 0) {
-        if (p.cash < 0 || p.cash < value) fail('insufficient cash');
-        p.cash -= value; p.shares[a.sector] += a.qty;
-      } else {
-        if (p.shares[a.sector] < -a.qty) fail('not enough shares');
-        p.cash += value; p.shares[a.sector] += a.qty;
-      }
-      log(c, 'trade', { player: p.id, sector: a.sector, qty: a.qty, price });
+      tradeStock(c, p, a.sector, a.qty);
       return;
     }
     case 'boss:trade': {
@@ -580,7 +630,7 @@ function run(c: Ctx, a: Action) {
       if (shares < 1) fail('amount too small');
       const v = Math.round(shares * fill);
       if (a.side === 'buy' && b.cash < v) fail('not enough chips');
-      const emp = staff(s);
+      const emp = holders(s); // employees and their family both feel the whale
       const held = emp.reduce((x, p) => x + p.shares[a.sector], 0);
       b.cash += a.side === 'buy' ? -v : v;
       b.shares[a.sector] += a.side === 'buy' ? shares : -shares;
@@ -640,6 +690,11 @@ function run(c: Ctx, a: Action) {
 }
 
 // ---------- role-based snapshots ----------
+/** Shares held per sector by everyone Gary's moves hit (employees in the game + family), and how many hold any. */
+export function crowdHoldings(s: GameState): Record<Sector, { shares: number; people: number }> {
+  const hs = holders(s);
+  return Object.fromEntries(SECTORS.map(x => [x, { shares: hs.reduce((a, p) => a + Math.max(0, p.shares[x]), 0), people: hs.filter(p => p.shares[x] > 0).length }])) as Record<Sector, { shares: number; people: number }>;
+}
 export function snapshotFor(state: GameState, viewer: string): any {
   if (viewer === 'screen' || viewer === 'host') return { ...state, rngState: 0, deckGood: [], deckOther: [] };
   const me = state.players[viewer];
@@ -652,6 +707,8 @@ export function snapshotFor(state: GameState, viewer: string): any {
     // only your own wealth curve until the game is settled, then everyone's for the overview
     wealth: state.phase === 'SETTLEMENT' ? state.wealth : state.wealth?.map(w => ({ ...w, values: { [viewer]: w.values[viewer] } })),
     boss: me?.role === 'boss' ? state.boss : { lastTradeRound: state.boss.lastTradeRound, records: [], gifts: [] },
+    // Gary can't see anyone's portfolio, only how much the crowd (staff + family) holds per sector and how many people
+    ...(me?.role === 'boss' ? { crowd: crowdHoldings(state) } : {}),
     result: state.result,
   };
 }

@@ -1,5 +1,6 @@
 {
   "startCash": 10000,
+  "family": { "startCash": 10000 },
   "salary": 1000,
   "hospitalFee": 500,
   "buyDecisionSeconds": 15,

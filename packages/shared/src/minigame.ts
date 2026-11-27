@@ -23,8 +23,8 @@ const gradeLine = (kind: 'catch' | 'whack' | 'clicker') =>
 
 /** Rules card shown on the main screen and phones before the host starts a minigame. */
 export const MINI_INFO: Record<MiniKind, { name: string; who: string; how: string; reward: string }> = {
-  catch: { name: '接錢大作戰', who: '全組在場組員', how: 'GF 幣從天而降!在手機上左右滑動自己的籃子接錢,共 20 秒。GF 幣 1 分,綠色 GF 鈔票掉得比較快但值 3 分!小心 Gary 丟下來的炸彈 💣(扣 2 分)', reward: `看自己的分數評分:${gradeLine('catch')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
-  whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: `全組合計打中次數評分:${gradeLine('whack')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
+  catch: { name: '接錢大作戰', who: '全組在場組員 + 他們的家屬', how: 'GF 幣從天而降!在手機上左右滑動自己的籃子接錢,共 20 秒。GF 幣 1 分,綠色 GF 鈔票掉得比較快但值 3 分!小心 Gary 丟下來的炸彈 💣(扣 2 分)', reward: `看自己的分數評分:${gradeLine('catch')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
+  whack: { name: '打老闆地鼠', who: '全組在場組員 + 他們的家屬', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: `全組合計打中次數評分:${gradeLine('whack')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary 1,000 GF 幣;輸了付給 Gary 1,000 GF 幣' },
   clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多分數越高', reward: `點擊次數評分:${gradeLine('clicker')},獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
 };

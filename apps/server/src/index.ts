@@ -43,7 +43,12 @@ app.use('/avatars', express.static(join(configDir, 'avatars')));
 app.use('/textures', express.static(join(configDir, 'textures')));
 app.use('/brand', express.static(join(configDir, 'brand')));
 app.use('/models', express.static(join(configDir, 'models')));
-app.get('/api/config', (_q, r) => void r.json({ testMode, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, game: { ...cfg.game, hostPin: undefined } }));
+app.get('/api/config', (_q, r) => void r.json({ testMode, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined } }));
+// who's still free to pick on the phone login (claimed characters show whose family they are)
+app.get('/api/characters', (_q, r) => void r.json((cfg.characters ?? []).map(ch => {
+  const p = game.state.players[ch.id];
+  return { ...ch, ai: p?.ai ?? true, familyOf: p?.familyOf ?? null, familyOfName: p?.familyOf ? game.state.players[p.familyOf]?.name : null };
+})));
 const mobileDist = join(root, 'apps/mobile/dist');
 const screenDist = join(root, 'apps/screen/dist');
 if (existsSync(mobileDist)) app.use('/m', express.static(mobileDist));

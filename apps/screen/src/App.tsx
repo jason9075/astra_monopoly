@@ -28,6 +28,7 @@ export function App() {
   const buy = live(fx, 'fx:buy', now) ?? live(fx, 'fx:upgrade', now);
   const rumor = live(fx, 'fx:rumor', now, 3000);
   const gift = live(fx, 'fx:gift', now, 3000);
+  const famJoin = live(fx, 'fx:familyJoin', now, 4000);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
   const team = state.teams[state.currentTeam];
@@ -57,6 +58,7 @@ export function App() {
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🧧 Gary 發了紅包 <Gf v={gift.amount} />!</div>}
+      {famJoin && <div className="toast big">{state.players[famJoin.player]?.emoji} {nameOf(famJoin.player)} 上線了!({nameOf(famJoin.familyOf)} 的家屬,AI 退場)</div>}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
       <HostPanel state={state} />
@@ -73,11 +75,14 @@ function TopBar({ state, teamName, color }: { state: GameState; teamName: string
 function Scoreboard({ state }: { state: GameState }) {
   const staff = Object.values(state.players).filter(p => p.role === 'staff' && p.teamId); // people left out just watch
   const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
+  // family characters are ranked on their own and never count toward a team
+  const stars = Object.values(state.players).filter(p => p.role === 'family').map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
   const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) })).sort((a, b) => b.v - a.v);
   return (
     <div className="panel left">
       <h3>🏆 組別</h3>{teams.map(({ t, v }) => <div key={t.id} className="line"><span style={{ color: t.color }}>● {t.name}</span><b><Gf v={v} /></b></div>)}
       <h3>個人 Top 3</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}><Gf v={n} /></b></div>)}
+      {!!stars.length && <><h3>🌟 名人榜(家屬,單獨計分)</h3>{stars.map(({ p, n }) => <div key={p.id} className="line"><span>{p.emoji} {p.name}{p.ai ? <small className="mut"> AI</small> : ''}</span><b><Gf v={n} /></b></div>)}</>}
     </div>
   );
 }
@@ -90,6 +95,7 @@ function Spark({ data, color }: { data: number[]; color: string }) {
 function StockBoard({ state }: { state: GameState }) {
   return (
     <div className="panel right"><h3>📈 股價看板</h3>
+      <FamilyFeed state={state} />
       {SECTORS.map(s => {
         const h = state.stocks[s].history, p = state.stocks[s].price, prev = h.length > 1 ? h[h.length - 2] : p, chg = ((p - prev) / prev) * 100;
         return (
@@ -255,5 +261,17 @@ function AddLatecomer({ state }: { state: GameState }) {
       <select value={tid} onChange={e => setTid(e.target.value)}>{state.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
       <button onClick={go}>加入(排最後)</button>{msg && <span className="mut">{msg}</span>}
     </div>
+  );
+}
+
+/** Latest celebrity (family) trades, so the room sees the AI and the relatives moving the market. */
+function FamilyFeed({ state }: { state: GameState }) {
+  const recent = state.log.filter(e => e.kind === 'trade' && state.players[e.player]?.role === 'family').slice(-3).reverse();
+  if (!recent.length) return null;
+  return (
+    <div className="feed">{recent.map(e => {
+      const p = state.players[e.player];
+      return <div key={e.seq} className="fline"><span>{p.emoji} {p.name}</span> <span className={e.qty > 0 ? 'up' : 'down'}>{e.qty > 0 ? '買' : '賣'}</span> {SECTOR_NAME[e.sector as keyof typeof SECTOR_NAME]} {Math.abs(e.qty)} 股</div>;
+    })}</div>
   );
 }

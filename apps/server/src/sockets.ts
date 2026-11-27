@@ -22,13 +22,18 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       ack?.({ ok: true });
     });
 
-    sock.on('player:join', (msg: { playerId?: string; token?: string }, ack?: Ack) => {
+    sock.on('player:join', (msg: { playerId?: string; token?: string; familyOf?: string }, ack?: Ack) => {
       const pid = msg?.playerId;
       const p = pid ? game.state.players[pid] : undefined;
       if (!pid || !p) return ack?.({ ok: false, error: 'unknown player' });
       const known = game.tokens[pid];
       const tokenOk = !!msg.token && msg.token === known;
       if (known && !tokenOk && p.connected) return ack?.({ ok: false, error: 'taken' });
+      // a family member picks a celebrity character and says whose family they are; that takes it off the AI
+      if (p.role === 'family' && p.ai) {
+        const err = game.dispatch({ type: 'family:claim', playerId: pid, familyOf: String(msg.familyOf ?? '') });
+        if (err) return ack?.({ ok: false, error: err });
+      }
       // someone else's reconnect isn't possible without the token once claimed & still connected
       const token = tokenOk ? known : game.issueToken(pid);
       sock.data.viewer = pid; sock.data.playerId = pid;
@@ -62,6 +67,11 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       sock.on('test:join', (msg: { playerId?: string }, ack?: Ack) => {
         const pid = msg?.playerId;
         if (!pid || !game.state.players[pid]) return ack?.({ ok: false, error: 'unknown player' });
+        const tp = game.state.players[pid];
+        if (tp.role === 'family' && tp.ai) {
+          const rel = Object.values(game.state.players).find(p => p.role === 'staff')!;
+          game.dispatch({ type: 'family:claim', playerId: pid, familyOf: rel.id });
+        }
         sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
         game.dispatch({ type: 'conn', playerId: pid, connected: true });
         ack?.({ ok: true, playerId: pid });

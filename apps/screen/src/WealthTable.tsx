@@ -50,13 +50,14 @@ function Spark({ values, color, w = 150, h = 34 }: { values: number[]; color: st
 type SortKey = 'final' | 'delta' | 'peak' | 'team';
 
 /** Everyone's net worth over the game: one row per person, click a row for day-by-day and the ledger. */
+const ROLE_ORDER: Record<string, number> = { staff: 0, family: 1, boss: 2 };
 export function WealthTable({ state, board, onClose }: { state: GameState; board?: Tile[]; onClose?: () => void }) {
   const [sort, setSort] = useState<SortKey>('final');
   const [open, setOpen] = useState<string | null>(null);
   const w = state.wealth ?? [];
   const tileName = (t: number) => board?.[t]?.name ?? `#${t}`;
   const rows = useMemo(() => {
-    const ps = Object.values(state.players).filter(p => p.role === 'boss' || p.teamId);
+    const ps = Object.values(state.players).filter(p => p.role === 'boss' || p.role === 'family' || p.teamId);
     return ps.map(p => {
       const series = w.map(x => x.values[p.id]).filter((v): v is number => typeof v === 'number');
       const start = series[0] ?? 0, final = series[series.length - 1] ?? 0;
@@ -77,7 +78,7 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
     });
   }, [state, w]);
   const sorted = [...rows].sort((a, b) =>
-    a.p.role !== b.p.role ? (a.p.role === 'boss' ? 1 : -1)
+    a.p.role !== b.p.role ? ROLE_ORDER[a.p.role] - ROLE_ORDER[b.p.role] // staff, then family (ranked on their own), then Gary
       : sort === 'team' ? (a.team?.id ?? '').localeCompare(b.team?.id ?? '') || b.final - a.final
         : sort === 'delta' ? b.delta - a.delta : sort === 'peak' ? b.peak - a.peak : b.final - a.final);
   const stepLabel = (i: number) => (w[i] ? `D${w[i].round + 1}·步${w[i].step}` : '');
@@ -95,10 +96,11 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
           <tbody>
             {sorted.map((r, i) => (
               <Fragment key={r.p.id}>
-                <tr className={'row' + (open === r.p.id ? ' open' : '') + (r.p.role === 'boss' ? ' boss' : '')} onClick={() => setOpen(open === r.p.id ? null : r.p.id)}>
-                  <td className="mut">{r.p.role === 'boss' ? '👔' : i + 1}</td>
+                <tr className={'row' + (open === r.p.id ? ' open' : '') + (r.p.role === 'boss' ? ' boss' : '') + (r.p.role === 'family' ? ' fam' : '')} onClick={() => setOpen(open === r.p.id ? null : r.p.id)}>
+                  <td className="mut">{r.p.role === 'boss' ? '👔' : r.p.role === 'family' ? r.p.emoji : i + 1}</td>
                   <td><b>{r.p.name}</b>{r.p.status !== 'active' && <span className="mut"> {r.p.status === 'jail' ? '🚔' : '🏥'}</span>}</td>
-                  <td><span className="dot" style={{ background: r.team?.color ?? '#888' }} />{r.team?.name ?? '主力'}</td>
+                  <td>{r.p.role === 'family' ? <span className="mut">{r.p.ai ? '🤖 AI 代打' : `${state.players[r.p.familyOf ?? '']?.name} 的家屬`}</span>
+                    : <><span className="dot" style={{ background: r.team?.color ?? '#888' }} />{r.team?.name ?? '主力'}</>}</td>
                   <td className="num">{fmt(r.start)}</td>
                   <td className="num"><b>{fmt(r.final)}</b></td>
                   <td className={'num ' + (r.delta >= 0 ? 'pos' : 'neg')}>{sign(r.delta)}</td>
