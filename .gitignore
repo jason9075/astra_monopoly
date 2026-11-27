@@ -5,3 +5,4 @@ data
 data-test
 config/_placeholder_avatars
 .env
+.direnv
