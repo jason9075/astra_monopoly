@@ -5,6 +5,8 @@
   "hospitalFee": 500,
   "buyDecisionSeconds": 15,
   "macroChance": 0.3,
+  "macroStartRound": 3,
+  "macroGapDays": 3,
   "rentRate": 0.4,
   "rentMultiplier": 2,
   "maxLevel": 2,

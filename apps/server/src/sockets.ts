@@ -116,6 +116,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
     hostAction('host:cardReveal', () => ({ type: 'card:reveal' }));
     hostAction('host:cardClose', () => ({ type: 'host:cardClose' }));
+    hostAction('host:newsClose', () => ({ type: 'host:newsClose' }));
     hostAction('host:buy', () => ({ type: 'host:buy' }));
     hostAction('host:pass', () => ({ type: 'host:pass' }));
     hostAction('host:upgrade', () => ({ type: 'host:upgrade' }));

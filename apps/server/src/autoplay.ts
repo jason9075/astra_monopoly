@@ -54,6 +54,8 @@ export class AutoPlay {
     const waited = (ms: number) => this.opts.fast || Date.now() - this.phaseSince >= ms;
 
     this.sideTrades(s);
+    // market news holds the next roll until the host closes it
+    if (s.news) { if (waited(DECIDE_MS)) this.do({ type: 'host:newsClose' }, '主持人關閉市場快訊'); return; }
     switch (s.phase) {
       case 'LOBBY': this.do({ type: 'host:start' }, '開始遊戲'); return;
       case 'TEAM_DRAW':

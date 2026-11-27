@@ -164,9 +164,11 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 /* market news flash (fx:macro) */
 .news{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:min(720px,80vw);z-index:9;border-radius:16px;overflow:hidden;box-shadow:0 8px 28px #0006;animation:newsin .45s cubic-bezier(.2,1.4,.4,1)}
 .newstag{background:var(--red);color:#fff;font-weight:900;font-size:20px;padding:6px 18px;letter-spacing:2px}
+.newsimg{display:block;width:100%;aspect-ratio:2/1;max-height:36vh;object-fit:cover;background:#fff}
 .newsbody{background:#fffffff7;padding:12px 20px 16px}
 .newswho{font-weight:800;color:#555;font-size:18px}.newsemoji{font-size:30px;margin-right:8px;vertical-align:middle}
 .news h2{margin:4px 0;font-size:30px;color:var(--fg)}.news p{margin:0 0 8px;font-size:19px;color:#333}
 .newsmoves{display:flex;gap:18px;flex-wrap:wrap;font-size:20px;font-weight:800}
+.newsnext{margin-top:12px;text-align:center}
 .newsmoves .up{color:var(--red)}.newsmoves .down{color:#1e9e5a}.newsmoves small{color:#777;font-weight:500;font-size:14px}
 @keyframes newsin{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}

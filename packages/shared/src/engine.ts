@@ -202,15 +202,19 @@ function endTurn(c: Ctx) {
 }
 
 /**
- * Market news: with probability game.macroChance a turn end draws the next item off the news pile
- * (Config.macro, reshuffled when empty) and moves those sectors on the spot. The fx carries the
- * character's name and emoji so the screen needs no extra config.
+ * Market news: from day macroStartRound on, and at least macroGapDays after the previous item, a turn
+ * end draws the next item off the news pile (Config.macro, reshuffled when empty) with probability
+ * game.macroChance and moves those sectors on the spot. It stays on screen (state.news, carrying the
+ * character's name and emoji) and holds the next roll until the host closes it.
  */
 function macroNews(c: Ctx) {
   const { s, g } = c;
   const list = c.cfg.macro ?? [];
   // no rng draw when news is off: seeded games without news replay exactly as before
-  if (!list.length || !g.macroChance || c.rng.next() >= g.macroChance) return;
+  if (!list.length || !g.macroChance) return;
+  if (s.round < (g.macroStartRound ?? 3)) return;
+  if (s.lastMacroRound !== undefined && s.round - s.lastMacroRound < (g.macroGapDays ?? 3)) return;
+  if (c.rng.next() >= g.macroChance) return;
   if (!s.deckMacro?.length) s.deckMacro = c.rng.shuffle(list.map(m => m.id));
   const id = s.deckMacro.shift()!;
   const ev = list.find(m => m.id === id) ?? list[0];
@@ -221,7 +225,9 @@ function macroNews(c: Ctx) {
   });
   const ch = c.cfg.characters?.find(x => x.id === ev.character);
   log(c, 'macro', { macro: ev.id, title: ev.title, character: ev.character });
-  c.fx.push({ type: 'fx:macro', id: ev.id, title: ev.title, text: ev.text, character: ev.character, name: ch?.name ?? ev.character, emoji: ch?.emoji ?? '📰', moves, duration: 0 });
+  s.news = { id: ev.id, title: ev.title, text: ev.text, character: ev.character, name: ch?.name ?? ev.character, emoji: ch?.emoji ?? '📰', moves };
+  s.lastMacroRound = s.round;
+  c.fx.push({ type: 'fx:macro', ...s.news, duration: 0 });
 }
 
 /** Unclaimed family characters make their (personality-driven) move once per step. */
@@ -558,6 +564,7 @@ function run(c: Ctx, a: Action) {
       return;
     case 'turn:roll': {
       if (s.phase !== 'WAIT_ROLL') fail('not waiting for roll');
+      if (s.news) fail('news open');
       if (a.step !== s.step) fail('stale');
       const p = s.players[a.playerId];
       if (!p || p.role !== 'staff' || p.teamId !== curTeam(s).id || p.status !== 'active') fail('not allowed to roll');
@@ -719,6 +726,12 @@ function run(c: Ctx, a: Action) {
       // arrest scenes etc. start from this moment, once the overlay is gone
       c.fx.push({ type: 'fx:cardClose', effects: s.lastCard?.summary ?? [], duration: 0 });
       endTurn(c);
+      return;
+    }
+    case 'host:newsClose': {
+      if (!s.news) fail('no news open');
+      s.news = null;
+      c.fx.push({ type: 'fx:newsClose', duration: 0 });
       return;
     }
     case 'card:reveal': {

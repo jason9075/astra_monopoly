@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SECTORS, netWorth, nextRoller } from '@astra/shared';
-import type { GameState } from '@astra/shared';
+import type { GameState, NewsShown } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
 import { send, useScreen, type TimedFx } from './net';
@@ -28,7 +28,6 @@ export function App() {
   const rumor = live(fx, 'fx:rumor', now, 3000);
   const gift = live(fx, 'fx:gift', now, 3000);
   const famJoin = live(fx, 'fx:familyJoin', now, 4000);
-  const news = live(fx, 'fx:macro', now, NEWS_MS);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
   const team = state.teams[state.currentTeam];
@@ -60,7 +59,7 @@ export function App() {
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🧧 Gary 發了紅包 <Gf v={gift.amount} />!</div>}
       {famJoin && <div className="toast big">{state.players[famJoin.player]?.emoji} {nameOf(famJoin.player)} 上線了!({nameOf(famJoin.familyOf)} 的家屬,AI 退場)</div>}
-      {news && <NewsFlash key={news.t0} news={news} />}
+      {state.news && <NewsFlash key={state.step} news={state.news} hostOk={hostOk} />}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
       <HostPanel state={state} />
@@ -188,29 +187,37 @@ function BuyInfo({ state, hostOk }: { state: GameState; hostOk: boolean }) {
   );
 }
 
-/** The drawn card, open until the host presses 繼續 (drawn from state, so it survives a reload). */
-const NEWS_MS = 8000; // how long market news stays up (it never blocks the game)
-
-/** Market-news flash: a celebrity character moved the market at the end of the last turn. */
-function NewsFlash({ news }: { news: TimedFx }) {
-  const moves = news.moves as { sector: string; pct: number; before: number; after: number }[];
+/**
+ * Market-news flash: a celebrity character moved the market at the end of the last turn. Like a
+ * 命運 card it stays up (and holds the next roll) until the host presses 繼續.
+ */
+function NewsFlash({ news, hostOk }: { news: NewsShown; hostOk: boolean }) {
+  const [msg, setMsg] = useState('');
+  const close = async () => { const r = await send('host:newsClose'); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   return (
     <div className="news">
       <div className="newstag">📰 市場快訊</div>
+      {/* config/news/<id>.webp; events without art just show the text */}
+      <img className="newsimg" src={`/news/${news.id}.webp`} alt="" onError={e => { e.currentTarget.style.display = 'none'; }} />
       <div className="newsbody">
         <div className="newswho"><span className="newsemoji">{news.emoji}</span>{news.name}</div>
         <h2>{news.title}</h2>
         <p>{news.text}</p>
-        <div className="newsmoves">{moves.map(m => (
+        <div className="newsmoves">{news.moves.map(m => (
           <span key={m.sector} className={m.pct > 0 ? 'up' : 'down'}>
             <b style={{ color: SECTOR_COLOR[m.sector] }}>{SECTOR_NAME[m.sector]}</b> {m.pct > 0 ? '▲' : '▼'}{Math.abs(m.pct)}% <small>{m.before.toFixed(1)} → {m.after.toFixed(1)}</small>
           </span>
         ))}</div>
+        <div className="newsnext">
+          {hostOk ? <button className="startbtn" onClick={close}>繼續 ▶</button> : <span className="mut">等主持人按繼續…</span>}
+          {msg && <div className="err">{msg}</div>}
+        </div>
       </div>
     </div>
   );
 }
 
+/** The drawn card, open until the host presses 繼續 (drawn from state, so it survives a reload). */
 function CardView({ state, hostOk, nameOf }: { state: GameState; hostOk: boolean; nameOf: (id: string) => string }) {
   const [msg, setMsg] = useState('');
   const lc = state.lastCard;

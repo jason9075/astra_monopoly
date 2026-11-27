@@ -40,6 +40,12 @@ export type CardEffect =
 export interface Card { id: string; title: string; text: string; tone: 'good' | 'bad'; effects: CardEffect[] }
 
 /** Market news starring one of the celebrity characters: breaks at random at a turn end and only moves stock prices. */
+/** A market-news item as shown: the event plus the sector moves it caused. */
+export interface NewsShown {
+  id: string; title: string; text: string; character: string; name: string; emoji: string;
+  moves: { sector: Sector; pct: number; before: number; after: number }[];
+}
+
 export interface MacroEvent { id: string; character: string; title: string; text: string; effects: { sector: Sector; pct: number }[] }
 
 export interface PlayerConfig { id: string; name: string; role: 'staff' | 'boss'; avatar: string }
@@ -52,6 +58,10 @@ export interface GameConfig {
   startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
   /** chance that market news (Config.macro) breaks at the end of a turn; 0 / unset = never */
   macroChance?: number;
+  /** no news before this day (round index, 0 = day 1); default 3 */
+  macroStartRound?: number;
+  /** at least this many days between two news items; default 3 */
+  macroGapDays?: number;
   rentRate: number; rentMultiplier: number; maxLevel: number;
   upgradeCostRate: number; diceCount: number;
   /** minigame prize per person by grade; defaults to DEFAULT_MINI_PRIZE */
@@ -117,6 +127,10 @@ export interface GameState {
   deckGood: string[]; deckOther: string[];
   /** market-news draw pile (MacroEvent ids); unset in old saves */
   deckMacro?: string[];
+  /** market news on screen; blocks the next roll until the host presses 繼續 (host:newsClose) */
+  news?: NewsShown | null;
+  /** round the last news broke (for macroGapDays) */
+  lastMacroRound?: number;
   rngState: number;
   pending: Pending;
   minigame: MiniState | null;
@@ -161,6 +175,8 @@ export type Action =
   | { type: 'card:reveal'; playerId?: string }
   /** close the open event card (host's 繼續); the turn ends here */
   | { type: 'host:cardClose' }
+  /** close the market-news flash (host's 繼續); rolling is held until then */
+  | { type: 'host:newsClose' }
   | { type: 'host:buy' } | { type: 'host:pass' } | { type: 'host:upgrade' };
 
 export interface ReduceResult { state: GameState; fx: Fx[]; error?: string }

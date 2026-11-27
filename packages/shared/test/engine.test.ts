@@ -50,7 +50,7 @@ describe('命運 cards and market news', () => {
     }
   });
   it('news breaks at a turn end with macroChance and moves its sectors', () => {
-    const news: Config = { ...cfg, macro, game: { ...cfg.game, macroChance: 1 } };
+    const news: Config = { ...cfg, macro, game: { ...cfg.game, macroChance: 1, macroStartRound: 0 } };
     let s = initState(news, 5);
     for (const a of [{ type: 'host:start' }, { type: 'host:drawTeams' }, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }] as Action[]) s = reduce(s, a, news).state;
     const fx: any[] = [];
@@ -67,6 +67,30 @@ describe('命運 cards and market news', () => {
     expect(f.name).toBe(cfg.characters!.find(c => c.id === ev.character)!.name);
     for (const m of f.moves) expect(Math.sign(m.after - m.before)).toBe(Math.sign(m.pct));
     expect(s.log.some(e => e.kind === 'macro')).toBe(true);
+    // the flash holds the next roll until the host closes it
+    expect(s.news?.id).toBe(f.id);
+    expect(reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news).error).toBe('news open');
+    s = reduce(s, { type: 'host:newsClose' }, news).state;
+    expect(s.news).toBeNull();
+    expect(reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news).error).toBeUndefined();
+  });
+
+  it('news waits for macroStartRound and keeps macroGapDays between items', () => {
+    const news: Config = { ...cfg, macro, game: { ...cfg.game, macroChance: 1 } }; // defaults 3 / 3
+    let s = initState(news, 9);
+    for (const a of [{ type: 'host:start' }, { type: 'host:drawTeams' }, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }] as Action[]) s = reduce(s, a, news).state;
+    const days: number[] = [];
+    let g = 0;
+    while (s.round < 10 && g++ < 5000) {
+      if (s.news) { days.push(s.lastMacroRound!); s = reduce(s, { type: 'host:newsClose' }, news).state; continue; }
+      const r = s.phase === 'WAIT_ROLL' ? reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news)
+        : s.phase === 'BUY_DECISION' ? reduce(s, { type: 'land:timeout', step: s.step }, news)
+        : s.phase === 'MINIGAME' ? { state: tickMini(s, 100), fx: [] } : reduce(s, adv(s), news);
+      s = r.state;
+    }
+    expect(days[0]).toBe(3);
+    for (let i = 1; i < days.length; i++) expect(days[i] - days[i - 1]).toBeGreaterThanOrEqual(3);
+    expect(days.length).toBeGreaterThanOrEqual(2);
   });
 });
 
