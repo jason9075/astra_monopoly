@@ -297,21 +297,42 @@ def flower_blue():
 PAL.update({"RockWarm": _lin("#b7b0a4"), "RockLight": _lin("#d6d0c5"), "RockDark": _lin("#9a9388"), "Moss": _lin("#8cc26a")})
 
 
-@asset
-def rock():
-    """A little boulder group: one big rounded stone with a moss cap, a smaller one leaning on it, pebbles."""
-    random.seed(5)
+def _boulder(top="RockLight"):
     ico(0.24, (0, 0, 0.13), "RockWarm", sub=2, scale=(1.25, 1.0, 0.72), jitter=0.06, smooth=True)
-    ico(0.17, (0.02, -0.02, 0.24), "RockLight", sub=2, scale=(1.05, 0.9, 0.45), jitter=0.05, smooth=True)   # sunlit top
-    ico(0.13, (-0.04, 0.05, 0.3), "Moss", sub=2, scale=(1.2, 1.0, 0.35), jitter=0.08, smooth=True)          # moss cap
+    ico(0.17, (0.02, -0.02, 0.24), top, sub=2, scale=(1.05, 0.9, 0.45), jitter=0.05, smooth=True)          # sunlit top
     ico(0.13, (0.27, -0.06, 0.07), "RockDark", sub=2, scale=(1.1, 0.95, 0.75), jitter=0.07, smooth=True)
     ico(0.08, (0.29, -0.08, 0.13), "RockLight", sub=1, scale=(0.9, 0.8, 0.4), jitter=0.05, smooth=True)
     for x, y, r in ((-0.3, -0.1, 0.05), (0.12, -0.25, 0.04), (-0.18, 0.2, 0.035)):
         ico(r, (x, y, r * 0.5), "RockLight", sub=1, scale=(1.2, 1, 0.7), jitter=0.1, smooth=True)
-    for x, y in ((-0.25, 0.05), (0.15, 0.17)):                                      # grass tufts at the foot
+
+
+@asset
+def rock():
+    """Plain boulder pair with a few pebbles."""
+    random.seed(5)
+    _boulder()
+
+
+@asset
+def rock_flat():
+    """Stack of flat river stones, like a little cairn by the path."""
+    random.seed(8)
+    ico(0.26, (0, 0, 0.05), "RockDark", sub=2, scale=(1.3, 1.05, 0.3), jitter=0.05, smooth=True)
+    ico(0.19, (0.03, 0.02, 0.15), "RockWarm", sub=2, scale=(1.25, 1.0, 0.32), jitter=0.05, smooth=True)
+    ico(0.12, (-0.01, 0.0, 0.23), "RockLight", sub=2, scale=(1.2, 1.0, 0.4), jitter=0.04, smooth=True)
+    ico(0.1, (0.3, -0.12, 0.03), "RockLight", sub=1, scale=(1.3, 1.0, 0.35), jitter=0.06, smooth=True)
+    ico(0.05, (-0.3, 0.12, 0.02), "RockWarm", sub=1, scale=(1.2, 1, 0.6), jitter=0.1, smooth=True)
+
+
+@asset
+def rock_moss():
+    """The boulder with a moss cap and grass tufts — for shady / damp spots."""
+    random.seed(5)
+    _boulder()
+    ico(0.13, (-0.04, 0.05, 0.3), "Moss", sub=2, scale=(1.2, 1.0, 0.35), jitter=0.08, smooth=True)
+    for x, y in ((-0.25, 0.05), (0.15, 0.17)):
         for k in range(3):
             cone(0.025, 0.12, (x + k * 0.025, y, 0.05), "Leaf", verts=4, rot=((k - 1) * 0.35, 0, 0))
-
 
 @asset
 def mushroom():

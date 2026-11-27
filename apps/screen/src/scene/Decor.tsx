@@ -315,7 +315,9 @@ function parkScatter() {
   put('tree_round', 10, 0.9, [1.0, 1.35]);
   put('tree_pine', 4, 0.8, [1.0, 1.3]);
   put('bush', 18, 0.5, [0.8, 1.1]);
-  put('rock', 5, 0.4, [0.8, 1.2]);
+  put('rock', 3, 0.4, [0.8, 1.2]);
+  put('rock_flat', 3, 0.4, [0.8, 1.1]);
+  put('rock_moss', 2, 0.4, [0.8, 1.2]); // a couple only: moss belongs in the shady, damp corners
   put('mushroom', 5, 0.25, [1.0, 1.3]);
   for (const f of ['flower_pink', 'flower_yellow', 'flower_white', 'flower_blue'] as const) put(f, 20, 0.2, [1.0, 1.4]);
   // benches around the pond, facing the water
@@ -345,10 +347,13 @@ function Pond() {
   useFrame((_, dt) => { if (water) { water.offset.x += dt * 0.02; water.offset.y += dt * 0.012; } });
   const { rocks, pads } = useMemo(() => {
     const rng = new Rng(9);
-    const rocks: Placement[] = Array.from({ length: 16 }, (_, i) => {
+    // a loose ring of shore stones: mostly plain, some flat stacks, moss only on the far (shady) bank
+    const rocks: Record<'rock' | 'rock_flat' | 'rock_moss', Placement[]> = { rock: [], rock_flat: [], rock_moss: [] };
+    for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2 + rng.next() * 0.2;
-      return { p: [POND[0] + Math.cos(a) * 4.55, 0, POND[1] + Math.sin(a) * 2.6], r: rng.next() * 6, s: 0.8 + rng.next() * 0.6 };
-    });
+      const kind = Math.sin(a) < -0.5 && rng.next() < 0.6 ? 'rock_moss' : rng.next() < 0.35 ? 'rock_flat' : 'rock';
+      rocks[kind].push({ p: [POND[0] + Math.cos(a) * 4.55, 0, POND[1] + Math.sin(a) * 2.6], r: rng.next() * 6, s: 0.8 + rng.next() * 0.6 });
+    }
     // lily pads in loose clusters on the water, clear of the fountain and the pier
     const pads: Placement[] = [];
     for (const [ca, cr] of [[2.6, 0.72], [4.1, 0.78], [5.6, 0.7], [0.9, 0.74]] as const) {
@@ -375,7 +380,7 @@ function Pond() {
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.055, POND[1]]} scale={[2.9, 1.5, 1]}>
         <circleGeometry args={[1, 48]} /><meshBasicMaterial color="#1f7fa8" transparent opacity={0.18} depthWrite={false} />
       </mesh>
-      <InstancedProp name="rock" items={rocks} />
+      {Object.entries(rocks).map(([k, list]) => <InstancedProp key={k} name={k as PropName} items={list} />)}
       <InstancedProp name="lily_pad" items={pads} />
       <Prop name="fountain" position={[POND[0], 0.02, POND[1]]} scale={1.3} />
       <Sparkles count={24} scale={[0.6, 1.0, 0.6]} position={[POND[0], 1.15, POND[1]]} size={4} speed={0.8} color="#e8fbff" />
