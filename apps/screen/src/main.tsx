@@ -18,4 +18,19 @@ class Crash extends Component<{ children: ReactNode }, { err: Error | null }> {
     );
   }
 }
-createRoot(document.getElementById('root')!).render(<Crash><App /></Crash>);
+/** Phones (and phone-sized touch screens) can't run the 3D host screen well; players belong on /m/. */
+const isPhone = /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent)
+  || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600);
+
+function UseComputer() {
+  return (
+    <div className="pingate">
+      <h1>請用電腦開啟網頁</h1>
+      <div className="mut" style={{ maxWidth: 520, textAlign: 'center' }}>這是投影用的主持畫面,需要在電腦上開啟。玩家請改用手機版。</div>
+      <a className="startbtn" href="/m/" style={{ textDecoration: 'none' }}>前往玩家手機版</a>
+    </div>
+  );
+}
+
+// skip mounting the 3D app on phones entirely: no model downloads, no WebGL
+createRoot(document.getElementById('root')!).render(isPhone ? <UseComputer /> : <Crash><App /></Crash>);
