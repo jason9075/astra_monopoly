@@ -414,14 +414,104 @@ def prop_ship():
 
 
 @asset
-def prop_bio():
-    cyl(0.32, 0.08, (0, 0, 0.04), "Wall", verts=20, smooth=True)
-    sphere(0.3, (0, 0, 0.08), "Glass", scale=(1, 1, 0.9))
-    for i in range(6):  # a little DNA helix inside
-        a = i * math.pi / 3
-        sphere(0.035, (math.cos(a) * 0.08, math.sin(a) * 0.08, 0.12 + i * 0.05), "Mint" if i % 2 else "PetalPink", seg=8, rings=4)
-    cyl(0.05, 0.28, (0.36, 0, 0.14), "Glass", verts=10, smooth=True)
-    sphere(0.05, (0.36, 0, 0.06), "Mint", seg=10, rings=6)
+def prop_energy():
+    """Energy / raw materials: an oil drum, a little solar panel and a floating lightning bolt."""
+    cyl(0.34, 0.06, (0, 0, 0.03), "Sage", verts=20, smooth=True)
+    cyl(0.11, 0.28, (-0.15, -0.02, 0.2), "Apple", verts=16, smooth=True)          # oil drum
+    for z in (0.12, 0.28):
+        cyl(0.115, 0.025, (-0.15, -0.02, z), "Bars", verts=16, smooth=True)
+    cyl(0.06, 0.012, (-0.15, -0.02, 0.345), "Bars", verts=12)
+    cyl(0.02, 0.22, (0.16, 0.04, 0.17), "Lamp", verts=6)                          # solar panel on a post
+    box((0.3, 0.22, 0.025), (0.16, 0.04, 0.29), "TechDark", bevel=0.01, rot=(math.radians(35), 0, 0))
+    for x in (0.09, 0.16, 0.23):
+        box((0.008, 0.2, 0.03), (x, 0.035, 0.297), "Glow", rot=(math.radians(35), 0, 0))
+    bolt = [(-0.08, -0.02), (-0.01, -0.02), (-0.06, -0.22), (0.1, 0.06), (0.03, 0.06), (0.09, 0.22), (-0.02, 0.22)]
+    o = prism(bolt, 0.06, (0, 0, 0.72), "Flag")
+    m = o.modifiers.new("Bevel", "BEVEL")
+    m.width = 0.015
+    m.segments = 2
+
+
+def _tube(pts, radius, material):
+    """A round tube along a polyline (used for the embossed G-face strokes)."""
+    cu = bpy.data.curves.new("tube", "CURVE")
+    cu.dimensions = "3D"
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for pt, (x, y, z) in zip(sp.points, pts):
+        pt.co = (x, y, z, 1)
+    cu.bevel_depth = radius
+    cu.bevel_resolution = 2
+    cu.use_fill_caps = True
+    o = bpy.data.objects.new("tube", cu)
+    bpy.context.collection.objects.link(o)
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.convert(target="MESH")
+    return _finish(bpy.context.active_object, material, True, None)
+
+
+def _gface(scale, z, material, back=False):
+    """The GoFace smiling G (same geometry as config/brand/gf_coin.svg), in the XY plane at height z.
+    back=True mirrors X and flips the eye bulge so it reads correctly from below."""
+    sx = -scale if back else scale
+    R = 0.21
+    pts = [(math.cos(math.radians(a)) * R * sx, math.sin(math.radians(a)) * R * scale, z) for a in range(38, 354, 9)]
+    a = math.radians(353)
+    pts.append((math.cos(a) * R * sx, math.sin(a) * R * scale, z))
+    pts.append((0.0588 * sx, -0.0256 * scale, z))
+    _tube(pts, 0.026 * scale, material)
+    for ex in (0.0756, 0.1596):
+        sphere(0.031 * scale, (ex * sx, 0.0504 * scale, z), material, scale=(1, 1, 0.6), seg=12, rings=6)
+
+
+def _rotate_built(rx):
+    import mathutils
+    R = mathutils.Matrix.Rotation(rx, 4, "X")
+    bpy.context.view_layer.update()
+    for o in _built:
+        o.matrix_world = R @ o.matrix_world
+
+
+PAL.update({
+    "CoinRim": _lin("#fdb913"), "CoinFace": _lin("#fdc51e"), "CoinDark": _lin("#d98200"), "CoinCream": _lin("#fffbe8"),
+    "BillGreen": _lin("#3fa45b"), "BillDark": _lin("#1f6e3a"), "BillLight": _lin("#c9ecc0"),
+})
+
+
+@asset
+def gf_coin():
+    """GF 幣: centred on the origin, standing up with the G-face toward -Y (front) and +Y, so it can spin
+    around Z or be tossed. Diameter ~0.94."""
+    cyl(0.47, 0.1, (0, 0, 0), "CoinRim", verts=48, smooth=True)
+    n = 40
+    for i in range(n):  # reeded edge
+        a = i * 2 * math.pi / n
+        b = box((0.02, 0.022, 0.1), (math.cos(a) * 0.468, math.sin(a) * 0.468, 0), "CoinDark")
+        b.rotation_euler = (0, 0, a)
+    for sgn in (1, -1):
+        cyl(0.39, 0.012, (0, 0, sgn * 0.052), "CoinDark", verts=48, smooth=True)   # recessed ring
+        cyl(0.37, 0.01, (0, 0, sgn * 0.058), "CoinFace", verts=48, smooth=True)    # face
+        _gface(1.0, sgn * 0.063, "CoinCream", back=sgn < 0)
+    _rotate_built(math.pi / 2)  # face normal +Z -> -Y
+
+
+@asset
+def gf_bill():
+    """GF 鈔票 (green): lying flat, centred on the origin, 0.9 x 0.44. G-face medallion and value on top."""
+    box((0.9, 0.44, 0.012), (0, 0, 0), "BillGreen", bevel=0.004)
+    box((0.84, 0.38, 0.014), (0, 0, 0.001), "BillLight")
+    box((0.8, 0.34, 0.016), (0, 0, 0.002), "BillGreen")
+    cyl(0.15, 0.018, (0, 0, 0.003), "BillLight", verts=32, smooth=True)
+    cyl(0.135, 0.02, (0, 0, 0.004), "BillDark", verts=32, smooth=True)
+    _gface(0.55, 0.014, "BillLight")
+    for x, y in ((-0.3, 0.1), (0.3, -0.1)):
+        text_mesh("1000", 0.075, 0.004, (x, y, 0.01), "BillLight", rot=(0, 0, 0))
+    text_mesh("GF", 0.1, 0.004, (-0.27, -0.09, 0.01), "BillLight", rot=(0, 0, 0))
+    text_mesh("GF", 0.1, 0.004, (0.27, 0.09, 0.01), "BillLight", rot=(0, 0, 0))
+    for x in (-0.395, 0.395):  # little corner bands
+        box((0.012, 0.34, 0.017), (x * 0.93, 0, 0.002), "BillLight")
 
 
 @asset

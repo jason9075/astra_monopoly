@@ -8,11 +8,11 @@ export type MiniGrade = 'S' | 'A' | 'B' | 'C';
 export const DEFAULT_MINI_PRIZE: Record<MiniGrade, number> = { S: 800, A: 500, B: 300, C: 100 };
 /** Score needed for S / A / B / C (C = scored at all). rps is a straight bet with Gary instead. */
 export const MINI_GRADES: Record<'catch' | 'whack' | 'clicker', [number, number, number, number]> = {
-  catch: [18, 12, 6, 1],     // own catches (bombs −2)
+  catch: [24, 16, 8, 1],     // own points: coin 1, green bill 3, bomb −2
   whack: [20, 14, 7, 1],     // team hits, shared by everyone in the game
   clicker: [80, 55, 30, 1],  // taps in 10 s
 };
-const UNIT: Record<MiniKind, string> = { catch: '張', whack: '下', rps: '勝', clicker: '下' };
+const UNIT: Record<MiniKind, string> = { catch: '分', whack: '下', rps: '勝', clicker: '下' };
 export function gradeOf(kind: MiniKind, score: number): MiniGrade | null {
   if (kind === 'rps') return null;
   const t = MINI_GRADES[kind];
@@ -23,7 +23,7 @@ const gradeLine = (kind: 'catch' | 'whack' | 'clicker') =>
 
 /** Rules card shown on the main screen and phones before the host starts a minigame. */
 export const MINI_INFO: Record<MiniKind, { name: string; who: string; how: string; reward: string }> = {
-  catch: { name: '接錢大作戰', who: '全組在場組員', how: 'GF 幣從天而降!在手機上左右滑動自己的籃子接錢,共 20 秒。小心 Gary 丟下來的炸彈 💣(扣 2 分)', reward: `看自己接到幾張評分:${gradeLine('catch')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
+  catch: { name: '接錢大作戰', who: '全組在場組員', how: 'GF 幣從天而降!在手機上左右滑動自己的籃子接錢,共 20 秒。GF 幣 1 分,綠色 GF 鈔票掉得比較快但值 3 分!小心 Gary 丟下來的炸彈 💣(扣 2 分)', reward: `看自己的分數評分:${gradeLine('catch')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: `全組合計打中次數評分:${gradeLine('whack')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary 1,000 GF 幣;輸了付給 Gary 1,000 GF 幣' },
   clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多分數越高', reward: `點擊次數評分:${gradeLine('clicker')},獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
@@ -35,7 +35,8 @@ export function initMini(kind: MiniKind, participants: string[], rollerId: strin
   const base: MiniState = { kind, participants, rollerId, teamId, elapsed: 0, duration: 20, seed, data: {}, finished: false, started: false };
   if (kind === 'catch') {
     const coins = [];
-    for (let i = 0; i < 55; i++) coins.push({ id: i, x: 0.05 + rng.next() * 0.9, t0: 0.3 + (i / 55) * 17, fall: 1.6 + rng.next(), bomb: false, done: false });
+    // every 7th drop is a green GF bill: worth 3, falls faster
+    for (let i = 0; i < 55; i++) { const bill = i % 7 === 3; coins.push({ id: i, x: 0.05 + rng.next() * 0.9, t0: 0.3 + (i / 55) * 17, fall: (bill ? 1.2 : 1.6) + rng.next() * (bill ? 0.5 : 1), bomb: false, bill, done: false }); }
     base.data = { baskets: Object.fromEntries(participants.map(p => [p, 0.5])), scores: Object.fromEntries(participants.map(p => [p, 0])), coins, nextId: 1000, bombs: 0, lastBomb: -99 };
   } else if (kind === 'whack') {
     const moles = [];
@@ -93,7 +94,7 @@ export function miniTick(m: MiniState, dt: number) {
       if (c.done || m.elapsed < c.t0 + c.fall) continue;
       c.done = true;
       for (const p of m.participants) {
-        if (Math.abs(d.baskets[p] - c.x) <= 0.09) d.scores[p] += c.bomb ? -2 : 1;
+        if (Math.abs(d.baskets[p] - c.x) <= 0.09) d.scores[p] += c.bomb ? -2 : c.bill ? 3 : 1;
       }
     }
   } else if (m.kind === 'rps') {

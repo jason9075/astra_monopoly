@@ -4,7 +4,7 @@ import type { GameState, Player, Sector } from '@astra/shared';
 import { send } from './socket';
 import { Gf } from './Gf';
 
-const NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
+const NAME: Record<Sector, string> = { TECH: '💻 科技', FIN: '🏦 金融', SHIP: '🚢 航運', ENERGY: '⚡ 能源', TOUR: '🍜 觀光餐飲' };
 const f = (n: number) => Math.round(n).toLocaleString();
 
 type BossRules = { depth: number; maxImpact: number; maxTrade?: number; shortLimit?: number; open: Record<Sector, number> };
@@ -18,7 +18,7 @@ function useBossRules() {
       open: Object.fromEntries(Object.entries(c.game.stock.sectors).map(([k, v]: [string, any]) => [k, v.open])) as Record<Sector, number>,
     })).catch(() => {});
   }, []);
-  return r ?? { depth: 50000, maxImpact: 0.18, maxTrade: 9000, shortLimit: 0, open: { TECH: 100, FIN: 50, SHIP: 30, BIO: 60, TOUR: 40 } };
+  return r ?? { depth: 50000, maxImpact: 0.18, maxTrade: 9000, shortLimit: 0, open: { TECH: 100, FIN: 50, SHIP: 30, ENERGY: 60, TOUR: 40 } };
 }
 
 export function BossPanel({ state, player }: { state: GameState; player: Player }) {

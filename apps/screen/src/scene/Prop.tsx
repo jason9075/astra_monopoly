@@ -7,12 +7,13 @@ import * as THREE from 'three';
 export const PROP_NAMES = [
   'tree_round', 'tree_fruit', 'tree_pine', 'bush', 'flower_pink', 'flower_yellow', 'flower_white', 'flower_blue',
   'rock', 'mushroom', 'fence', 'lamp', 'cloud', 'villager', 'house_lv1', 'house_lv2', 'house_lv3',
-  'prop_tech', 'prop_fin', 'prop_ship', 'prop_bio', 'prop_tour', 'start_arch', 'event_block', 'game_star',
+  'prop_tech', 'prop_fin', 'prop_ship', 'prop_energy', 'prop_tour', 'start_arch', 'event_block', 'game_star',
   'jail', 'hospital', 'astra_logo', 'goface_gate',
   // Taipei city (modelled from design/reference/*)
   'taipei101', 'apt_beige', 'apt_pink', 'apt_mint', 'shophouse_a', 'shophouse_b', 'conv_store', 'tea_shop',
   'office_tower', 'temple', 'red_house', 'mrt_pillar', 'mrt_train', 'scooter_red', 'scooter_blue', 'mountain',
   'tree_cherry', 'bench', 'gazebo', 'sailboat', 'islet_terraced', 'islet_sand', 'wind_turbine', 'turbine_rotor', 'crane', 'bus',
+  'gf_coin', 'gf_bill', // GF 幣 / 鈔票 for effects
 ] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 const url = (n: string) => `/models/props/${n}.glb`;
@@ -21,7 +22,7 @@ export const preloadProps = () => PROP_NAMES.forEach(n => useGLTF.preload(url(n)
 
 // ---- toon look: three flat bands of light, like a storybook / AC-style render
 const gradient = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([110, 190, 255]), 3, 1, THREE.RedFormat);
+  const t = new THREE.DataTexture(new Uint8Array([150, 215, 255]), 3, 1, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.NearestFilter;
   t.needsUpdate = true;
   return t;
@@ -104,6 +105,20 @@ function InstancedPart({ part, items, shadow }: { part: { geo: THREE.BufferGeome
     ref.current.computeBoundingSphere();
   }, [items, part]);
   return <instancedMesh ref={ref} args={[part.geo, part.mat, items.length]} castShadow={shadow} receiveShadow />;
+}
+
+/** A prop's sub-meshes with their node transform baked in, for code that drives its own InstancedMeshes (particles). */
+export function usePropParts(name: PropName) {
+  const { scene } = useGLTF(url(name), false);
+  return useMemo(() => {
+    scene.updateMatrixWorld(true);
+    const out: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+    scene.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) out.push({ geo: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), mat: toonOf(mesh.material as THREE.Material) });
+    });
+    return out;
+  }, [scene]);
 }
 
 /** If a GLB is missing (e.g. models not built yet) skip that prop instead of blanking the board. */

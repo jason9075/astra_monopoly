@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, initMini, miniPayouts, gradeOf, fluctuate } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, initMini, miniTick, miniPayouts, gradeOf, fluctuate } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -286,6 +286,19 @@ describe('minigame prizes', () => {
     k.data.counts.a = 60; expect(miniPayouts(k, null)).toEqual({ a: 500 });
     expect(gradeOf('clicker', 200)).toBe('S');
   });
+  it('catch: green bills are worth 3, coins 1, bombs −2', () => {
+    const c = initMini('catch', ['a'], 'a', 'red', 1);
+    const bills = c.data.coins.filter((x: any) => x.bill);
+    expect(bills.length).toBe(8);
+    c.data.coins = [
+      { id: 1, x: 0.5, t0: 0, fall: 1, bomb: false, bill: true, done: false },
+      { id: 2, x: 0.5, t0: 0, fall: 1, bomb: false, bill: false, done: false },
+      { id: 3, x: 0.5, t0: 0, fall: 1, bomb: true, done: false },
+    ];
+    c.elapsed = 0; c.data.baskets.a = 0.5;
+    miniTick(c, 2);
+    expect(c.data.scores.a).toBe(3 + 1 - 2);
+  });
 });
 
 describe('roll rotation', () => {
@@ -436,14 +449,14 @@ describe('stock candles (K-line)', () => {
   });
   it('a card shock shows up in today\'s wick', () => {
     let s = start(2);
-    const before = s.stocks.BIO.candles!.at(-1)!;
-    const card = { id: 'x', title: 'x', text: 'x', tone: 'good', effects: [{ type: 'stock', sector: 'BIO', pct: 25 }] } as any;
+    const before = s.stocks.ENERGY.candles!.at(-1)!;
+    const card = { id: 'x', title: 'x', text: 'x', tone: 'good', effects: [{ type: 'stock', sector: 'ENERGY', pct: 25 }] } as any;
     const c2: Config = { ...cfg, cards: [card] };
     const team = s.teams[s.currentTeam]; const roller = Object.values(s.players).find(p => p.teamId === team.id)!;
     s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: cfg.board.find(t => t.type === 'event')!.id };
     s.deckGood = ['x']; s.deckOther = ['x'];
     s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, c2).state;
-    const after = s.stocks.BIO.candles!.at(-1)!;
+    const after = s.stocks.ENERGY.candles!.at(-1)!;
     expect(after.d).toBe(before.d);
     expect(after.h).toBeGreaterThan(before.h * 1.2);
   });

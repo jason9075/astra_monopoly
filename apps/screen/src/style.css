@@ -119,3 +119,4 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 
 .restartbtn{position:fixed;bottom:18px;right:22px;z-index:59;font-size:20px;padding:12px 22px;background:var(--cta);box-shadow:0 4px 0 var(--cta-d)}
 .overlay.confirm .cardbox p{margin-bottom:18px}
+.coin img.bill{width:78px;height:39px;transform:rotate(-8deg)}

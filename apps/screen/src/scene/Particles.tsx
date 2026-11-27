@@ -1,9 +1,10 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GameState } from '@astra/shared';
 import type { TimedFx } from '../net';
 import { tilePos } from '../layout';
+import { PropBoundary, usePropParts } from './Prop';
 
 const BRAND = '#4425cd';
 const BRAND_LIGHT = '#8b74ff';
@@ -85,7 +86,9 @@ export function Butterflies({ count = 6 }: { count?: number }) {
 }
 
 // ---------------------------------------------------------------- event bursts
-type Kind = 'confetti' | 'coins' | 'stars' | 'poof' | 'brandStars';
+// coins / bills are the Blender GF 幣 and green GF 鈔票 models (config/models/props/gf_*.glb)
+type Kind = 'confetti' | 'coins' | 'bills' | 'stars' | 'poof' | 'brandStars';
+type FlatKind = Exclude<Kind, 'coins' | 'bills'>;
 interface BurstSpec { id: string; kind: Kind; pos: [number, number, number]; start: number; n: number; power: number }
 
 const starGeo = (() => {
@@ -99,26 +102,17 @@ const starGeo = (() => {
   g.center();
   return g;
 })();
-const GEO: Record<Kind, THREE.BufferGeometry> = {
+const GEO: Record<FlatKind, THREE.BufferGeometry> = {
   confetti: new THREE.PlaneGeometry(0.09, 0.15),
-  coins: (() => { const g = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 24); g.rotateX(Math.PI / 2); return g; })(),
   stars: starGeo,
   brandStars: starGeo,
   poof: new THREE.IcosahedronGeometry(0.2, 1),
 };
-// rent coins are little GF coins: gold edge, the smiling-G face on both sides
-let coinMats: THREE.Material[] | null = null;
-function coinMaterials() {
-  if (coinMats) return coinMats;
-  const tex = new THREE.TextureLoader().load('/brand/gf_coin.svg');
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const face = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-  return (coinMats = [new THREE.MeshBasicMaterial({ color: '#e59a00' }), face, face]);
-}
-const LIFE: Record<Kind, number> = { confetti: 2.2, coins: 1.8, stars: 1.6, brandStars: 2.4, poof: 0.9 };
+const LIFE: Record<Kind, number> = { confetti: 2.2, coins: 1.8, bills: 3.2, stars: 1.6, brandStars: 2.4, poof: 0.9 };
+const MODEL_SCALE = { coins: 0.34, bills: 0.55 };
 
-function Burst({ spec }: { spec: BurstSpec }) {
-  const ref = useRef<THREE.InstancedMesh>(null!);
+/** Particle motion shared by every kind; writes one matrix per particle. */
+function useBurstMotion(spec: BurstSpec, apply: (i: number, m: THREE.Matrix4) => void, visible: (v: boolean) => void, done: () => void) {
   const parts = useMemo(() => {
     const r = rand(spec.start & 0xffffffff);
     return Array.from({ length: spec.n }, () => {
@@ -126,45 +120,75 @@ function Burst({ spec }: { spec: BurstSpec }) {
       return { vx: Math.cos(a) * out, vz: Math.sin(a) * out, vy: (spec.kind === 'poof' ? 0.6 : 3 + r() * 3) * (spec.kind === 'poof' ? 1 : spec.power), spin: (r() - 0.5) * 16, ph: r() * 6, s: 0.7 + r() * 0.6 };
     });
   }, [spec]);
+  const o = useMemo(() => new THREE.Object3D(), []);
+  useFrame(() => {
+    const t = (Date.now() - spec.start) / 1000;
+    const life = LIFE[spec.kind];
+    const on = t >= 0 && t <= life;
+    visible(on);
+    if (!on) return;
+    const k = 1 - t / life;
+    const base = spec.kind in MODEL_SCALE ? MODEL_SCALE[spec.kind as 'coins' | 'bills'] : 1;
+    parts.forEach((p, i) => {
+      if (spec.kind === 'bills') {
+        // pop up, then flutter down like paper money, swaying and slowly turning
+        const up = Math.min(t, 0.45);
+        const y = spec.pos[1] + p.vy * up - 0.5 * 9 * up * up - Math.max(0, t - 0.45) * (0.9 + p.s * 0.5);
+        const drift = up + Math.max(0, t - 0.45) * 0.3;
+        o.position.set(spec.pos[0] + p.vx * drift + Math.sin(t * 2.4 + p.ph) * 0.35, Math.max(0.03, y), spec.pos[2] + p.vz * drift);
+        o.rotation.set(Math.sin(t * 3.1 + p.ph) * 0.7, p.ph + t * 0.9, Math.cos(t * 2.3 + p.ph) * 0.5);
+      } else {
+        const g = spec.kind === 'confetti' ? -3 : spec.kind === 'poof' ? 0 : -9;
+        // confetti flutters down slowly after the pop
+        const drag = spec.kind === 'confetti' ? Math.min(t, 0.5) + Math.max(0, t - 0.5) * 0.25 : t;
+        o.position.set(spec.pos[0] + p.vx * drag, Math.max(0.05, spec.pos[1] + p.vy * drag + 0.5 * g * t * t), spec.pos[2] + p.vz * drag);
+        // coins tumble end over end around their own axis
+        if (spec.kind === 'coins') o.rotation.set(p.ph * 0.3, p.ph, t * p.spin);
+        else o.rotation.set(p.ph + t * p.spin, p.ph * 0.5 + t * p.spin * 0.7, 0);
+      }
+      const sc = spec.kind === 'poof' ? (0.6 + t * 2.2) * k * p.s : base * p.s * Math.min(1, k * (spec.kind === 'bills' ? 4 : 2.5));
+      o.scale.setScalar(Math.max(0.001, sc));
+      o.updateMatrix();
+      apply(i, o.matrix);
+    });
+    done();
+  });
+}
+
+function FlatBurst({ spec }: { spec: BurstSpec & { kind: FlatKind } }) {
+  const ref = useRef<THREE.InstancedMesh>(null!);
   useLayoutEffect(() => {
     const c = new THREE.Color(), r = rand(spec.n * 31 + (spec.start & 0xffff));
     for (let i = 0; i < spec.n; i++) {
-      const col = spec.kind === 'coins' ? '#ffffff' : spec.kind === 'poof' ? '#ffffff'
+      const col = spec.kind === 'poof' ? '#ffffff'
         : spec.kind === 'brandStars' ? [BRAND, BRAND_LIGHT, GOFACE, '#ffd34d'][i % 4]
         : spec.kind === 'stars' ? ['#ffd34d', BRAND_LIGHT, '#ffffff'][i % 3] : PASTEL[Math.floor(r() * PASTEL.length)];
       ref.current.setColorAt(i, c.set(col));
     }
     ref.current.instanceColor!.needsUpdate = true;
   }, [spec]);
-  const o = useMemo(() => new THREE.Object3D(), []);
-  useFrame(() => {
-    const t = (Date.now() - spec.start) / 1000;
-    const life = LIFE[spec.kind];
-    const mesh = ref.current;
-    if (!mesh) return;
-    mesh.visible = t >= 0 && t <= life;
-    if (!mesh.visible) return;
-    const g = spec.kind === 'confetti' ? -3 : spec.kind === 'poof' ? 0 : -9;
-    const k = 1 - t / life;
-    parts.forEach((p, i) => {
-      // confetti flutters down slowly after the pop
-      const drag = spec.kind === 'confetti' ? Math.min(t, 0.5) + Math.max(0, t - 0.5) * 0.25 : t;
-      o.position.set(spec.pos[0] + p.vx * drag, Math.max(0.05, spec.pos[1] + p.vy * drag + 0.5 * g * t * t), spec.pos[2] + p.vz * drag);
-      o.rotation.set(p.ph + t * p.spin, p.ph * 0.5 + t * p.spin * 0.7, 0);
-      const sc = spec.kind === 'poof' ? (0.6 + t * 2.2) * k * p.s : p.s * Math.min(1, k * 2.5);
-      o.scale.setScalar(Math.max(0.001, sc));
-      o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-  });
+  useBurstMotion(spec, (i, m) => ref.current?.setMatrixAt(i, m), v => { if (ref.current) ref.current.visible = v; }, () => { if (ref.current) ref.current.instanceMatrix.needsUpdate = true; });
   return (
-    <instancedMesh ref={ref} args={[GEO[spec.kind], spec.kind === 'coins' ? coinMaterials() : undefined, spec.n]} frustumCulled={false}>
-      {spec.kind === 'coins' ? null : spec.kind === 'poof'
-        ? <meshBasicMaterial transparent opacity={0.85} />
-        : <meshBasicMaterial side={THREE.DoubleSide} />}
+    <instancedMesh ref={ref} args={[GEO[spec.kind], undefined, spec.n]} frustumCulled={false}>
+      {spec.kind === 'poof' ? <meshBasicMaterial transparent opacity={0.85} /> : <meshBasicMaterial side={THREE.DoubleSide} />}
     </instancedMesh>
   );
+}
+
+/** Coins / bills: one InstancedMesh per sub-mesh of the model, all sharing the same particle matrices. */
+function ModelBurst({ spec }: { spec: BurstSpec }) {
+  const parts = usePropParts(spec.kind === 'bills' ? 'gf_bill' : 'gf_coin');
+  const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  useBurstMotion(spec,
+    (i, m) => refs.current.forEach(r => r?.setMatrixAt(i, m)),
+    v => refs.current.forEach(r => { if (r) r.visible = v; }),
+    () => refs.current.forEach(r => { if (r) r.instanceMatrix.needsUpdate = true; }));
+  return <>{parts.map((pt, k) => <instancedMesh key={k} ref={el => (refs.current[k] = el)} args={[pt.geo, pt.mat, spec.n]} frustumCulled={false} />)}</>;
+}
+
+function Burst({ spec }: { spec: BurstSpec }) {
+  if (spec.kind === 'coins' || spec.kind === 'bills') return <PropBoundary><Suspense fallback={null}><ModelBurst spec={spec} /></Suspense></PropBoundary>;
+  return <FlatBurst spec={spec as BurstSpec & { kind: FlatKind }} />;
 }
 
 const MOVE_DICE_MS = 2200, STEP_MS = 350;
@@ -181,11 +205,18 @@ export function Bursts({ fx, state, logoZ }: { fx: TimedFx[]; state: GameState; 
       case 'fx:rent': specs.push({ id, kind: 'coins', pos: at(f.tile), start: f.t0, n: 28, power: 0.9 }); break;
       case 'fx:card': { const t = teamOf(f.roller); if (t) specs.push({ id, kind: 'stars', pos: at(t.position, 1.2), start: f.t0, n: 36, power: 1.1 }); break; }
       case 'fx:move': specs.push({ id, kind: 'poof', pos: at(f.to, 0.25), start: f.t0 + MOVE_DICE_MS + f.steps * STEP_MS, n: 10, power: 1.2 }); break;
-      case 'fx:gift': specs.push({ id, kind: 'brandStars', pos: [0, 3.5, logoZ], start: f.t0, n: 50, power: 1.6 }); break;
+      case 'fx:gift':  // Gary's red envelope: a shower of GF bills over the logo
+        specs.push({ id, kind: 'brandStars', pos: [0, 3.5, logoZ], start: f.t0, n: 40, power: 1.6 });
+        specs.push({ id: `${id}-b`, kind: 'bills', pos: [0, 4.5, logoZ], start: f.t0 + 150, n: 26, power: 1.3 });
+        break;
       case 'fx:rumor': specs.push({ id, kind: 'brandStars', pos: [0, 4, logoZ], start: f.t0, n: 40, power: 2 }); break;
-      case 'fx:miniResult': specs.push({ id, kind: 'confetti', pos: [0, 4, logoZ], start: f.t0, n: 90, power: 2.2 }); break;
+      case 'fx:miniResult':
+        specs.push({ id, kind: 'confetti', pos: [0, 4, logoZ], start: f.t0, n: 90, power: 2.2 });
+        specs.push({ id: `${id}-c`, kind: 'coins', pos: [0, 4, logoZ], start: f.t0 + 200, n: 30, power: 1.6 });
+        break;
       case 'fx:settlement':
         for (let k = 0; k < 4; k++) specs.push({ id: `${id}-${k}`, kind: k % 2 ? 'brandStars' : 'confetti', pos: [(k - 1.5) * 5, 4, logoZ + 2], start: f.t0 + k * 400, n: 90, power: 2.5 });
+        for (let k = 0; k < 3; k++) specs.push({ id: `${id}-b${k}`, kind: 'bills', pos: [(k - 1) * 6, 6, logoZ + 2], start: f.t0 + 600 + k * 500, n: 30, power: 1.8 });
         break;
     }
   }

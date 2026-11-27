@@ -16,7 +16,7 @@ const TEAM_META = [
   { id: 'blue', name: '藍隊', color: '#3e63dd' },
   { id: 'green', name: '綠隊', color: '#30a46c' },
 ];
-const zeroShares = (): Record<Sector, number> => ({ TECH: 0, FIN: 0, SHIP: 0, BIO: 0, TOUR: 0 });
+const zeroShares = (): Record<Sector, number> => ({ TECH: 0, FIN: 0, SHIP: 0, ENERGY: 0, TOUR: 0 });
 
 export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
   const g = cfg.game;

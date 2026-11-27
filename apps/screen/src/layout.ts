@@ -83,5 +83,5 @@ export const faceInward = (i: number): number => { const [ox, oz] = tileNormal(i
 // Jail and hospital live in the park, either side of the logo, clear of the side HUD panels.
 export const JAIL_POS: [number, number] = [-8.6, -1.6];
 export const HOSP_POS: [number, number] = [8.6, -1.6];
-export const SECTOR_COLOR: Record<string, string> = { TECH: '#4c8dff', FIN: '#e0b030', SHIP: '#5e7f99', BIO: '#4cc38a', TOUR: '#ff8a4c' };
-export const SECTOR_NAME: Record<string, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
+export const SECTOR_COLOR: Record<string, string> = { TECH: '#4c8dff', FIN: '#e0b030', SHIP: '#5e7f99', ENERGY: '#34b56f', TOUR: '#ff8a4c' };
+export const SECTOR_NAME: Record<string, string> = { TECH: '💻 科技', FIN: '🏦 金融', SHIP: '🚢 航運', ENERGY: '⚡ 能源', TOUR: '🍜 觀光餐飲' };

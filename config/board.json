@@ -199,15 +199,15 @@
  {
   "id": 31,
   "type": "land",
-  "name": "三軍總醫院",
-  "sector": "BIO",
+  "name": "北投焚化廠",
+  "sector": "ENERGY",
   "price": 2450
  },
  {
   "id": 32,
   "type": "land",
-  "name": "台北長庚",
-  "sector": "BIO",
+  "name": "自來水園區",
+  "sector": "ENERGY",
   "price": 2550
  },
  {
@@ -218,22 +218,22 @@
  {
   "id": 34,
   "type": "land",
-  "name": "北醫",
-  "sector": "BIO",
+  "name": "大台北瓦斯",
+  "sector": "ENERGY",
   "price": 2600
  },
  {
   "id": 35,
   "type": "land",
-  "name": "中研院",
-  "sector": "BIO",
+  "name": "台塑大樓",
+  "sector": "ENERGY",
   "price": 2700
  },
  {
   "id": 36,
   "type": "land",
-  "name": "國家生技研究園區",
-  "sector": "BIO",
+  "name": "台泥大樓",
+  "sector": "ENERGY",
   "price": 2750
  },
  {
@@ -244,15 +244,15 @@
  {
   "id": 38,
   "type": "land",
-  "name": "榕總",
-  "sector": "BIO",
+  "name": "台灣中油大樓",
+  "sector": "ENERGY",
   "price": 2800
  },
  {
   "id": 39,
   "type": "land",
-  "name": "台大醫院",
-  "sector": "BIO",
+  "name": "台電大樓",
+  "sector": "ENERGY",
   "price": 2900
  },
  {

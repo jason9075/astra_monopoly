@@ -86,14 +86,14 @@
     ]
   },
   {
-    "id": "drug-approved",
-    "title": "新藥過關",
-    "text": "生技公司新藥取得許可證,生技股暴漲",
+    "id": "oil-spike",
+    "title": "油價飆漲",
+    "text": "中東局勢緊張,國際油價一路噴,能源股暴漲",
     "tone": "good",
     "effects": [
       {
         "type": "stock",
-        "sector": "BIO",
+        "sector": "ENERGY",
         "pct": 25
       }
     ]
@@ -178,14 +178,14 @@
     ]
   },
   {
-    "id": "diet-pill",
-    "title": "減肥藥熱潮",
-    "text": "全民瘋減肥藥,生技股狂漲",
+    "id": "power-peak",
+    "title": "用電破表",
+    "text": "熱浪來襲全台冷氣全開,能源股狂漲;擲骰者賣電風扇小賺一筆",
     "tone": "good",
     "effects": [
       {
         "type": "stock",
-        "sector": "BIO",
+        "sector": "ENERGY",
         "pct": 20
       },
       {
@@ -425,9 +425,9 @@
     ]
   },
   {
-    "id": "flu-wave",
-    "title": "流感大流行",
-    "text": "擲骰者中鏢進醫院,生技股反而上漲",
+    "id": "typhoon-blackout",
+    "title": "颱風大停電",
+    "text": "颱風吹倒電塔,擲骰者摸黑跌倒進醫院,搶修需求讓能源股上漲",
     "tone": "bad",
     "effects": [
       {
@@ -436,7 +436,7 @@
       },
       {
         "type": "stock",
-        "sector": "BIO",
+        "sector": "ENERGY",
         "pct": 15
       }
     ]
@@ -538,14 +538,14 @@
     ]
   },
   {
-    "id": "bio-recall",
-    "title": "藥品回收事件",
-    "text": "生技股暴跌",
+    "id": "oil-crash",
+    "title": "原物料崩盤",
+    "text": "產油國大增產,油價和金屬價格雙雙崩跌,能源股暴跌",
     "tone": "bad",
     "effects": [
       {
         "type": "stock",
-        "sector": "BIO",
+        "sector": "ENERGY",
         "pct": -22
       }
     ]

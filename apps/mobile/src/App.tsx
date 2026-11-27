@@ -7,7 +7,7 @@ import { KLine, candlesFromHistory } from './KLine';
 import { BossPanel } from './BossPanel';
 import { Gf } from './Gf';
 
-const SECTOR_NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
+const SECTOR_NAME: Record<Sector, string> = { TECH: '💻 科技', FIN: '🏦 金融', SHIP: '🚢 航運', ENERGY: '⚡ 能源', TOUR: '🍜 觀光餐飲' };
 export const fmt = (n: number) => Math.round(n).toLocaleString();
 
 function Avatar({ p }: { p: { name: string; avatarUrl: string } }) {

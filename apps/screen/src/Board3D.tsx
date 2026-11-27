@@ -15,8 +15,8 @@ import { Gf } from './Gf';
 type Cfg = { board: Config['board']; players: Config['players'] };
 preloadProps();
 
-const TILE_TEX: Record<string, string> = { start: 'tile_start', event: 'tile_event', game: 'tile_game', TECH: 'tile_tech', FIN: 'tile_fin', SHIP: 'tile_ship', BIO: 'tile_bio', TOUR: 'tile_tour' };
-const SECTOR_PROP: Record<string, PropName> = { TECH: 'prop_tech', FIN: 'prop_fin', SHIP: 'prop_ship', BIO: 'prop_bio', TOUR: 'prop_tour' };
+const TILE_TEX: Record<string, string> = { start: 'tile_start', event: 'tile_event', game: 'tile_game', TECH: 'tile_tech', FIN: 'tile_fin', SHIP: 'tile_ship', ENERGY: 'tile_energy', TOUR: 'tile_tour' };
+const SECTOR_PROP: Record<string, PropName> = { TECH: 'prop_tech', FIN: 'prop_fin', SHIP: 'prop_ship', ENERGY: 'prop_energy', TOUR: 'prop_tour' };
 const HAIR = ['#4a3426', '#2b211c', '#7a4a2a', '#c98b4a', '#e8c37a', '#9a5b8f', '#3f5d8f', '#d06a5a'];
 const hairOf = (id: string) => HAIR[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HAIR.length];
 const TOP = 0.22; // tile top surface
@@ -284,10 +284,10 @@ export function Board3D({ state, fx, cfg }: { state: GameState; fx: TimedFx[]; c
   return (
     <Canvas flat shadows camera={{ position: camParam?.pos ?? [0, 33, 25], fov: 45, far: 260 }} dpr={[1, 1.75]}>
       {/* soft daytime sky, haze on the horizon, warm sun + sky/ground bounce light */}
-      <color attach="background" args={['#bfe6ff']} />
-      <fog attach="fog" args={['#cfeeff', 70, 150]} />
-      <hemisphereLight args={['#dff3ff', '#a9b59a', 0.9]} />
-      <directionalLight position={[14, 26, 12]} intensity={1.25} color="#fff4dc" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
+      <color attach="background" args={['#cdeeff']} />
+      <fog attach="fog" args={['#ddf3ff', 75, 160]} />
+      <hemisphereLight args={['#eef8ff', '#d4dcc4', 1.2]} />
+      <directionalLight position={[14, 26, 12]} intensity={1.45} color="#fff6e4" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
         shadow-camera-left={-40} shadow-camera-right={40} shadow-camera-top={36} shadow-camera-bottom={-36} />
       <RoadRibbon />
       <Zones />

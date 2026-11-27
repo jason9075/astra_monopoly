@@ -42,7 +42,7 @@ function Island() {
   // groups: 0 = caps (paving), 1 = sides (terracotta rim)
   return (
     <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, -(ISLAND.depth + 0.35), 0]} receiveShadow castShadow>
-      <meshToonMaterial attach="material-0" color="#ddd3c2" />
+      <meshToonMaterial attach="material-0" color="#f6f0e4" />
       <meshToonMaterial attach="material-1" color="#d98a62" />
     </mesh>
   );
@@ -207,7 +207,7 @@ function Blocks({ items }: { items: Placement[] }) {
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, items.length]} receiveShadow>
       <boxGeometry args={[BLOCK, 0.12, BLOCK]} />
-      <meshToonMaterial color="#f3ece0" />
+      <meshToonMaterial color="#fffaf1" />
     </instancedMesh>
   );
 }
@@ -354,7 +354,8 @@ function Traffic() {
       const along = v.lane.from + u * (v.lane.to - v.lane.from);
       const side = fwd ? v.side : -v.side; // keep right on the way back
       if (v.lane.axis === 'x') g.position.set(along, 0.02, v.lane.at + side); else g.position.set(v.lane.at + side, 0.02, along);
-      g.rotation.y = v.lane.axis === 'x' ? (fwd ? -Math.PI / 2 : Math.PI / 2) : (fwd ? Math.PI : 0);
+      // models face +Z; rotation.y = θ turns that to (sin θ, cos θ), so +x travel is +π/2 and +z travel is 0
+      g.rotation.y = v.lane.axis === 'x' ? (fwd ? Math.PI / 2 : -Math.PI / 2) : (fwd ? 0 : Math.PI);
       g.position.y = 0.02 + Math.abs(Math.sin(clock.elapsedTime * 9 + i)) * 0.02;
     });
   });

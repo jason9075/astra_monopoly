@@ -1,5 +1,5 @@
-export type Sector = 'TECH' | 'FIN' | 'SHIP' | 'BIO' | 'TOUR';
-export const SECTORS: Sector[] = ['TECH', 'FIN', 'SHIP', 'BIO', 'TOUR'];
+export type Sector = 'TECH' | 'FIN' | 'SHIP' | 'ENERGY' | 'TOUR';
+export const SECTORS: Sector[] = ['TECH', 'FIN', 'SHIP', 'ENERGY', 'TOUR'];
 
 export type Phase =
   | 'LOBBY' | 'TEAM_DRAW' | 'WAIT_ROLL' | 'MOVING' | 'BUY_DECISION'
