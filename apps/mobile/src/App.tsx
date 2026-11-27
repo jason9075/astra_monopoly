@@ -12,7 +12,7 @@ export const fmt = (n: number) => Math.round(n).toLocaleString();
 
 function Avatar({ p }: { p: { name: string; avatarUrl: string; emoji?: string } }) {
   const [bad, setBad] = useState(false);
-  if (p.emoji) return <div className="avatar emoji">{p.emoji}</div>;
+  if (p.emoji) return <div className="avatar">{p.name[0]}</div>; // family characters: plain initial, no emoji
   return <div className="avatar">{bad ? p.name[0] : <img src={'/' + p.avatarUrl} onError={() => setBad(true)} />}</div>;
 }
 
@@ -37,7 +37,7 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
   };
   if (pick) return (
     <main>
-      <div className="card fampick"><div className="big-emoji">{pick.emoji}</div><h2>{pick.name}</h2><div className="mut">「{pick.tagline}」</div></div>
+      <div className="card fampick"><h2>{pick.name}</h2><div className="mut">「{pick.tagline}」</div></div>
       <h2>你是哪位員工的家屬?</h2>
       {err && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>{err}</div>}
       <div className="grid names">
@@ -57,11 +57,11 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
       </div>
       {!!chars.length && <>
         <h2 style={{ marginTop: 22 }}>👨‍👩‍👧 員工家屬</h2>
-        <div className="mut" style={{ marginBottom: 10 }}>選一位名人角色一起炒股!沒人選的角色由 AI 代打;已被選的可以點來重新登入。</div>
+        <div className="mut" style={{ marginBottom: 10 }}>選一位名人角色一起炒股!</div>
         <div className="grid names">
-          {chars.map(ch => <button key={ch.id} className={'b famchar' + (ch.ai ? '' : ' taken')}
+          {chars.map(ch => <button key={ch.id} className="b famchar"
             onClick={() => ch.ai ? setPick(ch) : join(ch.id)}>
-            <span className="e">{ch.emoji}</span><b>{ch.name}</b><small>{ch.ai ? '🤖 AI 代打中' : `${ch.familyOfName} 的家屬`}</small>
+            <b>{ch.name}</b>
           </button>)}
         </div>
       </>}
@@ -245,7 +245,7 @@ function FamilyGame({ state, player }: { state: GameState; player: Player }) {
   const rel = state.players[player.familyOf ?? ''];
   return (
     <>
-      <div className="card fampick"><div className="big-emoji">{player.emoji}</div><h2>{player.name}</h2>
+      <div className="card fampick"><h2>{player.name}</h2>
         <div className="mut">{rel?.name} 的家屬 · 名人角色</div></div>
       <div className="card"><h2>怎麼玩</h2>
         <div className="mut">你不用擲骰,專心炒股!到「股票」分頁買賣,最後和大家一起比總資產、搶個人排行(不算進隊伍分數)。家人那組踩到「接錢大作戰」或「打老闆地鼠」時,你也會一起上場拿獎金!
