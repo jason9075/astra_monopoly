@@ -427,14 +427,17 @@ describe('minigame waits for the host', () => {
 });
 
 describe('stock candles (K-line)', () => {
-  it('has 20 plausible pre-game days ending at the open, then daily OHLC during play', () => {
+  it('has 24 mock pre-game days ending at the open, then daily OHLC during play', () => {
     const s0 = initState(cfg, 77);
     for (const sec of SECTORS) {
       const cs = s0.stocks[sec].candles!;
-      expect(cs).toHaveLength(21);
-      expect(cs[0].d).toBe(-20); expect(cs[19].d).toBe(-1); expect(cs[20].d).toBe(0);
-      expect(cs[19].c).toBeCloseTo(cfg.game.stock.sectors[sec].open, 2);   // backstory flows into day 1
-      for (let i = 1; i < 20; i++) expect(cs[i].o).toBeCloseTo(cs[i - 1].c, 2); // continuous
+      const open = cfg.game.stock.sectors[sec].open;
+      expect(cs).toHaveLength(25);
+      expect(cs[0].d).toBe(-24); expect(cs[23].d).toBe(-1); expect(cs[24].d).toBe(0);
+      expect(cs[23].c).toBeCloseTo(open, 2);   // backstory flows into day 1
+      for (let i = 1; i < 24; i++) expect(Math.abs(cs[i].o / cs[i - 1].c - 1)).toBeLessThan(0.05); // only small gaps
+      for (const c of cs) { expect(c.h).toBeGreaterThanOrEqual(Math.max(c.o, c.c)); expect(c.l).toBeLessThanOrEqual(Math.min(c.o, c.c)); }
+      expect(Math.max(...cs.map(c => c.h)) / Math.min(...cs.map(c => c.l))).toBeLessThan(1.75); // range capped
     }
     const s = playGame(13, 90);
     for (const sec of SECTORS) {
