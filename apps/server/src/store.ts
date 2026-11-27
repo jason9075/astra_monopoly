@@ -24,6 +24,7 @@ export class Store {
   }
   save(data: SaveFile) {
     // write-then-rename so a crash mid-write never corrupts the last good save
+    mkdirSync(dirname(this.file), { recursive: true }); // data/ may have been wiped (just reset) while running
     const tmp = this.file + '.tmp';
     writeFileSync(tmp, JSON.stringify(data));
     renameSync(tmp, this.file);

@@ -11,6 +11,12 @@ export interface Emitter {
 }
 
 /** Owns the single authoritative GameState; serialises every action through the reducer. */
+/** Same sectors and board as the running config? */
+function fitsConfig(s: GameState, cfg: Config): boolean {
+  const want = Object.keys(cfg.game.stock.sectors).sort().join();
+  return Object.keys(s.stocks ?? {}).sort().join() === want && s.properties?.length === cfg.board.filter(t => t.type === 'land').length;
+}
+
 export class Game {
   state: GameState;
   tokens: Record<string, string> = {};
@@ -18,7 +24,9 @@ export class Game {
   private tick?: NodeJS.Timeout;
 
   constructor(private cfg: Config, private store: Store, private out: Emitter, seed?: number) {
-    const saved = store.load();
+    let saved = store.load();
+    // dev: a save from an older config (renamed sectors, different board) would crash the clients — start fresh instead
+    if (saved && !fitsConfig(saved.state, cfg)) { console.log('[game] save does not match the current config, starting a new game'); saved = null; }
     if (saved) { this.state = saved.state; this.tokens = saved.tokens ?? {}; console.log(`[game] restored step ${this.state.step} phase ${this.state.phase}`); }
     else this.state = initState(cfg, seed);
     for (const p of Object.values(this.state.players)) p.connected = false; // sockets are gone after restart
