@@ -45,7 +45,7 @@ describe('server smoke', () => {
     const lurker = await connect(); const lv = lastState(lurker);
 
     const phones: Record<string, Socket> = {}; const tokens: Record<string, string> = {};
-    const names = ['gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joy', 'max', 'li', 'liv', 'tim', 'ching'];
+    const names = ['gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joe', 'max', 'li', 'liv', 'tim', 'ching'];
     for (const n of names) { phones[n] = await connect(); const r = await emit(phones[n], 'player:join', { playerId: n }); expect(r.ok).toBe(true); tokens[n] = r.token; }
     // taking someone's identity while they're connected is refused
     const thief = await connect();

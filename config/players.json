@@ -60,10 +60,10 @@
     "avatar": "avatars/stella.png"
   },
   {
-    "id": "joy",
-    "name": "Joy",
+    "id": "joe",
+    "name": "Joe",
     "role": "staff",
-    "avatar": "avatars/joy.png"
+    "avatar": "avatars/joe.png"
   },
   {
     "id": "max",
@@ -79,7 +79,7 @@
   },
   {
     "id": "liv",
-    "name": "Liv",
+    "name": "LiVi",
     "role": "staff",
     "avatar": "avatars/liv.png"
   },
