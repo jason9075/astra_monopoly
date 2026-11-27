@@ -770,7 +770,7 @@ PAL.update({k: _lin(v) for k, v in {
     "BoxA": "#e9a07c", "BoxB": "#9fcf8f", "BoxC": "#f3cf74",
     "TeaGreen": "#8faa7c", "TeaCream": "#f3e6cc", "TeaPeach": "#efb28d", "Tea": "#f0c995", "Pearl": "#4a3427", "Straw": "#ea8070", "Counter2": "#6a6a70",
     "OffGlassA": "#7fb1c9", "OffGlassB": "#9fcfc5", "OffFrame": "#f1e6cf", "OffBase": "#8a8a8a",
-    "TempleRed": "#d9614f", "TempleRoof": "#f2a73b", "TempleCream": "#f1e1c0", "TempleTeal": "#5fa894", "Stone": "#d8d0c4",
+    "TempleRed": "#d9614f", "TempleRoof": "#f2a73b", "TempleRoofEnd": "#f7c35c", "TempleCream": "#f1e1c0", "TempleTeal": "#5fa894", "Stone": "#d8d0c4",
     "LanternRed": "#e0584a", "Brass": "#c9a24a", "Incense": "#e8b04a",
     "Brick": "#c8614a", "BrickRoof": "#b9533f", "RHCream": "#f3dfb8", "RHWin": "#6b6f7a", "RHBase": "#a8a39c", "RHDoor": "#8a7e74",
     "PillarCream": "#e3dccd", "PillarBase": "#a9a39b", "TrainWhite": "#f6f2e8", "TrainBlue": "#3d6fd0", "TrainWin": "#6f8794",
@@ -1034,33 +1034,54 @@ def temple():
         torus(0.05, 0.015, (x * 1.3, -1.0, 0.48), "Brass", rot=(math.pi / 2, 0, math.pi / 2))
     for x in (-0.05, 0, 0.05):
         cyl(0.012, 0.22, (x, -1.0, 0.6), "Incense", verts=5)
-    # roof: big orange prism with tile rolls, red/cream eaves, swallowtail ridge
-    z = 1.35
-    prism([(-1.65, 0), (1.65, 0), (0, 0.75)], 2.3, (0, 0.15, z), "TempleRoof")
-    box((3.4, 2.4, 0.08), (0, 0.15, z + 0.02), "TempleRed", bevel=0.02)
-    slope = math.atan(0.75 / 1.65)
-    for i in range(12):                                                             # tile rolls (front slope)
-        x = -1.4 + i * (2.8 / 11)
-        o = cyl(0.06, 1.2, (x, -0.42, z + 0.37), "TempleRoof", verts=8, rot=(math.pi / 2 - (math.pi / 2 - slope) * 0 - slope * 0, 0, 0), smooth=True)
-        o.rotation_euler = (math.pi / 2 + 0.0, 0, 0)
-        o.scale = (1, 1, 1)
-        o.location = (x, -0.48, z + 0.36)
-        o.rotation_euler = (math.radians(90) - math.atan(0.75 / 1.15), 0, 0)
-    box((3.0, 0.2, 0.18), (0, 0.15, z + 0.8), "TempleCream", bevel=0.03)          # ridge
-    box((2.6, 0.12, 0.08), (0, 0.04, z + 0.8), "TempleTeal")
-    for sx in (-1, 1):                                                              # swallowtails sweep up and out
-        c = cone(0.12, 0.9, (sx * 1.65, 0.15, z + 1.0), "TempleCream", verts=8)
-        c.rotation_euler = (0, -sx * 0.9, 0)
-        c2 = cone(0.08, 0.7, (sx * 1.72, 0.15, z + 1.05), "TempleRed", verts=8)
-        c2.rotation_euler = (0, -sx * 0.9, 0)
-    cone(0.12, 0.3, (0, 0.15, z + 1.05), "LanternRed", verts=8)                     # flame pearl
-    sphere(0.08, (0, 0.13, z + 1.0), "TempleCream", seg=10, rings=6)
-    for sx in (-1, 1):                                                              # two little dragons
-        for k in range(5):
-            sphere(0.08 - k * 0.008, (sx * (0.35 + k * 0.15), 0.15, z + 0.95 + math.sin(k * 1.4) * 0.08), "TempleTeal", seg=10, rings=6)
-        sphere(0.1, (sx * 0.28, 0.12, z + 1.02), "TempleTeal", seg=10, rings=6)
-        cone(0.03, 0.12, (sx * 0.3, 0.12, z + 1.12), "TempleCream", verts=6)
-
+    # roof: ridge along X, gently concave slopes front and back, a row of round tile rolls on each slope
+    z, Y, H, Lx = 1.33, 1.38, 0.78, 3.3
+    prof = lambda y: H * (1 - abs(y) / Y) ** 1.35                                 # concave slope height
+    ys = [-Y + Y * k / 8 for k in range(9)]
+    outline = [(y, z + prof(y)) for y in ys] + [(-y, z + prof(y)) for y in reversed(ys[:-1])]
+    roof = prism([(y, zz) for y, zz in outline], Lx, (0, 0.15, 0), "TempleRoof")
+    roof.rotation_euler = (0, 0, math.pi / 2)                                       # outline (y, z) → ridge along X
+    box((Lx + 0.06, 2 * Y + 0.06, 0.1), (0, 0.15, z - 0.03), "TempleRed", bevel=0.02)  # red eave board
+    n = 14
+    for side in (-1, 1):
+        for i in range(n):
+            x = -Lx / 2 + 0.12 + i * (Lx - 0.24) / (n - 1)
+            pts = [(x, 0.15 + side * (Y * t), z + prof(Y * t) + 0.045) for t in (1.0, 0.75, 0.5, 0.25, 0.04)]
+            _tube(pts, 0.055, "TempleRoof")
+            if side < 0:
+                cyl(0.062, 0.05, (x, 0.15 - Y - 0.01, z + 0.045), "TempleRoofEnd", verts=12, rot=(math.pi / 2, 0, 0), smooth=True)
+    # ridge: cream beam with a teal / red tile band, swallowtail ends sweeping up and out
+    rz = z + H + 0.04
+    box((2.7, 0.2, 0.18), (0, 0.15, rz + 0.06), "TempleCream", bevel=0.04)
+    for i in range(12):
+        box((0.16, 0.03, 0.08), (-1.1 + i * 0.2, 0.04, rz + 0.06), "TempleTeal" if i % 2 else "TempleRed", bevel=0.01)
+    for sx in (-1, 1):
+        tail = [(sx * 1.3, 0.15, rz + 0.06), (sx * 1.52, 0.15, rz + 0.09), (sx * 1.68, 0.15, rz + 0.2), (sx * 1.76, 0.15, rz + 0.36), (sx * 1.78, 0.15, rz + 0.46)]
+        _tube(tail, 0.09, "TempleCream")
+        _tube([(x, y - 0.06, zz - 0.02) for x, y, zz in tail[1:]], 0.05, "TempleRed")
+        # verge trim down both gable edges, curling up at the eave corners
+        for side in (-1, 1):
+            edge = [(sx * (Lx / 2 + 0.02), 0.15 + side * Y * t, z + prof(Y * t) + 0.07) for t in (0.02, 0.3, 0.6, 0.9)]
+            edge += [(sx * (Lx / 2 + 0.06), 0.15 + side * (Y + 0.06), z + 0.12), (sx * (Lx / 2 + 0.12), 0.15 + side * (Y + 0.1), z + 0.26)]
+            _tube(edge, 0.055, "TempleCream")
+    # centre: lotus fan, flaming pearl
+    for k in range(5):
+        a = math.radians(-60 + k * 30)
+        sphere(0.11, (math.sin(a) * 0.2, 0.12, rz + 0.18 + math.cos(a) * 0.14), "TempleTeal" if k % 2 else "TempleRed", scale=(0.6, 0.4, 1), seg=10, rings=6)
+    sphere(0.1, (0, 0.09, rz + 0.34), "TempleCream", seg=12, rings=8)
+    cone(0.1, 0.28, (0, 0.12, rz + 0.5), "LanternRed", verts=10)
+    # two little dragons facing the pearl: S-curved teal bodies, heads, cream horns and clouds
+    for sx in (-1, 1):
+        body = [(sx * (0.95 - k * 0.11), 0.15, rz + 0.2 + math.sin(k * 1.3) * 0.09) for k in range(6)]
+        _tube(body, 0.06, "TempleTeal")
+        hx = sx * 0.36
+        sphere(0.1, (hx, 0.13, rz + 0.33), "TempleTeal", scale=(1.3, 0.9, 0.9), seg=12, rings=8)
+        box((0.1, 0.08, 0.06), (hx - sx * 0.12, 0.11, rz + 0.31), "TempleCream", bevel=0.02)   # snout
+        for dy in (-0.03, 0.06):
+            cyl(0.015, 0.14, (hx + sx * 0.05, 0.13 + dy, rz + 0.44), "TempleCream", verts=6, rot=(0, sx * 0.5, 0))
+        for k in range(3):                                                         # mane spikes
+            cone(0.03, 0.1, (sx * (0.6 + k * 0.12), 0.15, rz + 0.33 + math.sin(k) * 0.05), "TempleRed", verts=5)
+        sphere(0.09, (sx * 0.75, 0.15, rz + 0.12), "TempleCream", scale=(1.6, 0.8, 0.7), seg=10, rings=6)  # cloud
 
 @asset
 def red_house():
