@@ -30,26 +30,31 @@ export function updateCandle(state: GameState, sec: Sector) {
   else { last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); last.c = p; }
 }
 
-/** Plausible pre-game daily candles ending at the opening price (the market "existed" before day 1).
- *  Walks the same model backwards: three steps a day, with small wicks. */
-export function backstory(cfg: GameConfig, sec: Sector, rng: Rng, days = 20): Candle[] {
+/** Mock pre-game daily candles ending at the opening price — pure decoration so the K-line has a
+ *  past on day 1. Never feeds back into the game. A forward walk with a gentle trend, a couple of
+ *  swings and some noise (vol floored so calm sectors still look alive), with opening gaps and
+ *  wicks, then scaled so the last close lands exactly on the opening price. */
+export function backstory(cfg: GameConfig, sec: Sector, rng: Rng, days = 24): Candle[] {
   const c = cfg.stock.sectors[sec];
-  const min = c.open * cfg.stock.minRatio;
   const round2 = (x: number) => Math.round(x * 100) / 100;
-  const out: Candle[] = [];
-  let close = c.open;
-  for (let d = -1; d >= -days; d--) {
-    let p = close, hi = p, lo = p;
-    for (let k = 0; k < 3; k++) {
-      const eps = Math.max(-cfg.stock.epsClip, Math.min(cfg.stock.epsClip, rng.gauss()));
-      p = Math.max(min, p / (1 + cfg.stock.mu + c.sigma * eps));
-      hi = Math.max(hi, p); lo = Math.min(lo, p);
-    }
-    const wick = () => Math.abs(rng.gauss()) * c.sigma * 0.35;
-    out.push({ d, o: round2(p), h: round2(hi * (1 + wick())), l: round2(Math.max(min, lo * (1 - wick()))), c: round2(close) });
-    close = p;
+  const vol = Math.max(c.sigma * 1.6, 0.014);          // daily body size
+  const trend = (rng.next() - 0.35) * vol * 0.5;         // most sectors drift up into the event
+  const swingA = vol * (1.2 + rng.next()), swingP = 7 + rng.next() * 6, phase = rng.next() * Math.PI * 2;
+  const raw: { o: number; h: number; l: number; c: number }[] = [];
+  let close = 1;
+  for (let i = 0; i < days; i++) {
+    const o = close * (1 + rng.gauss() * vol * 0.25);   // small overnight gap
+    const swing = swingA * (Math.sin((i + 1) / swingP * 2 * Math.PI + phase) - Math.sin(i / swingP * 2 * Math.PI + phase));
+    const cl = o * (1 + trend + swing + rng.gauss() * vol);
+    const wick = () => Math.abs(rng.gauss()) * vol * 0.6;
+    raw.push({ o, c: cl, h: Math.max(o, cl) * (1 + wick()), l: Math.min(o, cl) * (1 - wick()) });
+    close = cl;
   }
-  return out.reverse();
+  // keep the whole backstory within about ±35% of the opening price: squash the log path if it wandered off
+  const lo = Math.min(...raw.map(x => x.l)), hi = Math.max(...raw.map(x => x.h));
+  const squash = Math.min(1, Math.log(1.7) / Math.log(hi / lo));
+  const map = (v: number) => round2(c.open * Math.pow(v / close, squash));
+  return raw.map((x, i) => ({ d: i - days, o: map(x.o), h: map(x.h), l: map(x.l), c: map(x.c) }));
 }
 /** Event-card shock, pct like -8 or +20 → s = pct/100. */
 export function applyShock(state: GameState, cfg: GameConfig, sec: Sector, pct: number) {

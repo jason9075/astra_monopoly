@@ -40,7 +40,7 @@ export function KLine({ candles, show = 28 }: { candles: Candle[]; show?: number
         const pre = c.d < 0;
         const top = y(Math.max(c.o, c.c)), bot = y(Math.min(c.o, c.c));
         return (
-          <g key={c.d} opacity={pre ? 0.45 : 1}>
+          <g key={c.d} opacity={pre ? 0.7 : 1}>
             <line x1={x(i)} x2={x(i)} y1={y(c.h)} y2={y(c.l)} stroke={col} strokeWidth={1.2} />
             <rect x={x(i) - bw / 2} y={top} width={bw} height={Math.max(1.2, bot - top)} fill={col} rx={0.8} />
           </g>
