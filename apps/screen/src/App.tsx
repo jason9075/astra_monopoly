@@ -29,7 +29,6 @@ export function App() {
   const rumor = live(fx, 'fx:rumor', now, 3000);
   const gift = live(fx, 'fx:gift', now, 3000);
   const famJoin = live(fx, 'fx:familyJoin', now, 4000);
-  const newDay = live(fx, 'fx:newDay', now, 3500);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
   const team = state.teams[state.currentTeam];
@@ -59,7 +58,6 @@ export function App() {
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
-      {newDay && !rent && !buy && !gift && <div className="toast big">☀️ 第 {newDay.round + 1} 天開盤 · 股價更新了!</div>}
       {gift && <div className="toast">🧧 Gary 發了紅包 <Gf v={gift.amount} />!</div>}
       {famJoin && <div className="toast big">{state.players[famJoin.player]?.emoji} {nameOf(famJoin.player)} 上線了!({nameOf(famJoin.familyOf)} 的家屬,AI 退場)</div>}
       <PauseCover state={state} />
@@ -142,7 +140,8 @@ function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: bool
   const [qr, setQr] = useState('');
   const url = `${publicUrl ?? location.origin}/m/`;
   useEffect(() => { QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr); }, [url]);
-  const ps = Object.values(state.players);
+  // celebrity characters only show once a family member has claimed one (AI-played ones are just noise here)
+  const ps = Object.values(state.players).filter(p => p.role !== 'family' || !p.ai);
   if (compact) {
     // test mode: never block the board, host panel or anything underneath
     return <div className="lobby-mini"><b>等待開始</b> · {ps.filter(p => p.connected).length}/{ps.length} 在線 · 到「⚙ 主持人」開始</div>;
