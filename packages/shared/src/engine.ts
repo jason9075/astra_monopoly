@@ -55,8 +55,12 @@ const active = (s: GameState, teamId: string) => members(s, teamId).filter(p => 
 const curTeam = (s: GameState) => s.teams[s.currentTeam];
 const tileOf = (c: Ctx, id: number): Tile => c.cfg.board[id];
 const propOf = (s: GameState, tileId: number) => s.properties.find(p => p.tileId === tileId)!;
+/** Land counts at what its owner put in (purchase + upgrades). */
+export const landValue = (s: GameState, p: Player) =>
+  s.properties.reduce((a, x) => a + (x.ownerId === p.id ? x.invested : 0), 0);
+/** Net worth = GF + stocks at market + own land. Shorts (negative shares) count against you. */
 export const netWorth = (s: GameState, p: Player) =>
-  p.cash + SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0);
+  p.cash + SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0) + landValue(s, p);
 
 function log(c: Ctx, kind: string, data: Record<string, any> = {}) {
   c.s.log.push({ seq: c.s.seq++, step: c.s.step, ...data, kind }); // kind last: data can't clobber it
@@ -332,12 +336,14 @@ function settle(c: Ctx) {
   const { s } = c;
   const individual = staff(s).map(p => {
     const stockValue = SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0);
-    return { id: p.id, name: p.name, net: Math.round(p.cash + stockValue), cash: p.cash, stockValue: Math.round(stockValue) };
+    const land = landValue(s, p);
+    return { id: p.id, name: p.name, net: Math.round(p.cash + stockValue + land), cash: p.cash, stockValue: Math.round(stockValue), landValue: land };
   }).sort((a, b) => b.net - a.net);
   const teams = s.teams.map(t => {
     const propValue = s.properties.filter(p => p.teamId === t.id).reduce((a, p) => a + p.invested, 0);
-    const own = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
-    return { id: t.id, name: t.name, total: own + propValue, propValue };
+    // members' nets already include the land they own
+    const total = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
+    return { id: t.id, name: t.name, total, propValue };
   }).sort((a, b) => b.total - a.total);
   s.result = { individual, teams };
   if (s.wealth?.length && s.wealth[s.wealth.length - 1].step === s.step) s.wealth.pop();
@@ -508,13 +514,24 @@ function run(c: Ctx, a: Action) {
       if (!b || b.role !== 'boss') fail('boss only');
       if (s.boss.lastTradeRound >= s.round) fail('cooldown');
       if (!(a.amount > 0) || !SECTORS.includes(a.sector)) fail('bad order');
+      if (g.boss.maxTrade && a.amount > g.boss.maxTrade) fail('over trade limit');
       const price = s.stocks[a.sector].price;
       let shares = Math.floor(a.amount / price);
-      if (a.side === 'sell') shares = Math.min(shares, b.shares[a.sector]);
+      // selling past zero opens a short; the limit is a fixed share count (shortLimit at the opening price),
+      // so a falling price doesn't keep widening it
+      if (a.side === 'sell') {
+        const maxShort = Math.floor((g.boss.shortLimit ?? 0) / g.stock.sectors[a.sector].open);
+        const held = b.shares[a.sector];
+        shares = Math.min(shares, Math.max(0, held) + Math.max(0, maxShort + Math.min(0, held)));
+      }
+      if (shares < 1) fail(a.side === 'sell' && g.boss.shortLimit ? 'over short limit' : 'amount too small');
+      const impact = bossImpact(Math.round(shares * price), a.side, g);
+      // the whale eats his own impact: filled at the average of the before/after price
+      const fill = price * (1 + impact / 2);
+      if (a.side === 'buy') shares = Math.floor(a.amount / fill);
       if (shares < 1) fail('amount too small');
-      const v = Math.round(shares * price);
+      const v = Math.round(shares * fill);
       if (a.side === 'buy' && b.cash < v) fail('not enough chips');
-      const impact = bossImpact(v, a.side, g);
       const emp = staff(s);
       const held = emp.reduce((x, p) => x + p.shares[a.sector], 0);
       b.cash += a.side === 'buy' ? -v : v;
@@ -525,7 +542,7 @@ function run(c: Ctx, a: Action) {
       const rec = { step: s.step, round: s.round, sector: a.sector, side: a.side, amount: v, priceBefore: price, pctImpact: impact, affected: emp.filter(p => p.shares[a.sector] > 0).length, empDelta: Math.round(held * (after - price)) };
       s.boss.records.push(rec);
       log(c, 'bossTrade', rec);
-      if (v >= g.boss.rumorThreshold) c.fx.push({ type: 'fx:rumor', duration: 0 });
+      if ((a.side === 'buy' ? a.amount : shares * price) >= g.boss.rumorThreshold) c.fx.push({ type: 'fx:rumor', duration: 0 });
       return;
     }
     case 'boss:gift': {

@@ -71,8 +71,9 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
       w.forEach(x => { const v = x.values[p.id]; if (typeof v !== 'number') return; const last = days[days.length - 1]; if (last && last.round === x.round) last.v = v; else days.push({ round: x.round, v }); });
       const team = state.teams.find(t => t.id === p.teamId);
       const props = state.properties.filter(x => x.ownerId === p.id).length;
+      const landVal = state.properties.reduce((a, x) => a + (x.ownerId === p.id ? x.invested : 0), 0);
       const stockVal = Object.entries(p.shares).reduce((a, [sec, n]) => a + n * state.stocks[sec as keyof typeof state.stocks].price, 0);
-      return { p, team, series, start, final, delta: final - start, peak, peakAt, low, lowAt, bestJump, bestAt, worstJump, worstAt, days, props, stockVal };
+      return { p, team, series, start, final, delta: final - start, peak, peakAt, low, lowAt, bestJump, bestAt, worstJump, worstAt, days, props, stockVal, landVal };
     });
   }, [state, w]);
   const sorted = [...rows].sort((a, b) =>
@@ -85,12 +86,12 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
     <div className="wealth">
       <div className="whead">
         <h2>📊 資產一覽</h2>
-        <span className="mut">單位 <Gf v={0} className="unit" /> GF 幣 · 淨值 = 手上 GF 幣 + 股票市值 · 每回合記錄一次,共 {w.length} 筆 · 點一列看每日明細與異動</span>
+        <span className="mut">單位 <Gf v={0} className="unit" /> GF 幣 · 淨值 = 手上 GF 幣 + 股票市值 + 自己買的地(買價+升級) · 每回合記錄一次,共 {w.length} 筆 · 點一列看每日明細與異動</span>
         {onClose && <button className="wclose" onClick={onClose}>✕</button>}
       </div>
       {!w.length ? <div className="mut">還沒有紀錄(分組後開始記錄)</div> : (
         <table>
-          <thead><tr><th>#</th><th>姓名</th>{th('team', '隊伍')}<th>起始</th>{th('final', '目前 / 最終')}{th('delta', '變化')}{th('peak', '最高')}<th>最低</th><th>走勢</th><th>GF 幣</th><th>股票</th><th>地</th></tr></thead>
+          <thead><tr><th>#</th><th>姓名</th>{th('team', '隊伍')}<th>起始</th>{th('final', '目前 / 最終')}{th('delta', '變化')}{th('peak', '最高')}<th>最低</th><th>走勢</th><th>GF 幣</th><th>股票</th><th>地產</th></tr></thead>
           <tbody>
             {sorted.map((r, i) => (
               <Fragment key={r.p.id}>
@@ -106,7 +107,7 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
                   <td><Spark values={r.series} color={r.team?.color ?? '#ffcc33'} /></td>
                   <td className={'num' + (r.p.cash < 0 ? ' neg' : '')}>{fmt(r.p.cash)}</td>
                   <td className="num">{fmt(r.stockVal)}</td>
-                  <td className="num">{r.props || ''}</td>
+                  <td className="num">{r.props ? <>{fmt(r.landVal)} <span className="mut">({r.props} 塊)</span></> : ''}</td>
                 </tr>
                 {open === r.p.id && (
                   <tr className="detail"><td colSpan={12}>

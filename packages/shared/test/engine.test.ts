@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, initMini, miniPayouts, gradeOf } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, initMini, miniPayouts, gradeOf, fluctuate } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -213,6 +213,62 @@ describe('full game simulation', () => {
       if (i === 0) expect(s.players[p.id].status).toBe('jail');
     }
     expect(s.players[p.id].status).toBe('active');
+  });
+});
+
+describe('Gary as a whale', () => {
+  const trade = (s: GameState, side: 'buy' | 'sell', amount: number) =>
+    reduce(s, { type: 'boss:trade', playerId: 'gary', sector: 'SHIP', amount, side }, cfg);
+  it('fills at the average of the before/after price', () => {
+    const s = start(21); const p0 = s.stocks.SHIP.price;
+    const r = trade(s, 'buy', 9000); expect(r.error).toBeUndefined();
+    const imp = Math.min(cfg.game.boss.maxImpact, 9000 / cfg.game.boss.depth);
+    expect(r.state.stocks.SHIP.price).toBeCloseTo(p0 * (1 + imp), 1);
+    expect(r.state.players.gary.shares.SHIP).toBe(Math.floor(9000 / (p0 * (1 + imp / 2))));
+  });
+  it('enforces the single-order limit', () => {
+    expect(trade(start(22), 'buy', cfg.game.boss.maxTrade! + 1).error).toBe('over trade limit');
+  });
+  it('can short up to the limit, which counts against net worth', () => {
+    let s = start(23);
+    const r = trade(s, 'sell', 9000); expect(r.error).toBeUndefined();
+    s = r.state;
+    expect(s.players.gary.shares.SHIP).toBeLessThan(0);
+    expect(s.players.gary.cash).toBeGreaterThan(cfg.game.boss.startChips);
+    expect(netWorth(s, s.players.gary)).toBeLessThan(s.players.gary.cash);
+    let blocked = false;
+    for (let i = 0; i < 8; i++) {
+      s.boss.lastTradeRound = -1; // skip the daily cooldown
+      const x = trade(s, 'sell', 9000);
+      if (x.error) { expect(x.error).toBe('over short limit'); blocked = true; break; }
+      s = x.state;
+    }
+    expect(blocked).toBe(true);
+  });
+  it('prices drift back toward the open when left alone', () => {
+    const flat = Object.fromEntries(Object.entries(cfg.game.stock.sectors).map(([k, v]) => [k, { ...v, sigma: 0 }]));
+    const g = { ...cfg.game, stock: { ...cfg.game.stock, mu: 0, sectors: flat as typeof cfg.game.stock.sectors } };
+    const s = start(24); s.stocks.TECH.price = 300;
+    const rng = new Rng(1);
+    for (let i = 0; i < 30; i++) fluctuate(s, g, rng);
+    expect(s.stocks.TECH.price).toBeLessThan(300 * 0.6);
+    expect(s.stocks.TECH.price).toBeGreaterThan(100);
+  });
+});
+
+describe('land counts toward individual net worth', () => {
+  it('owner gets the invested value; team total is the sum of members', () => {
+    let s = start(25);
+    const t = s.teams[0];
+    const who = Object.values(s.players).find(p => p.teamId === t.id)!;
+    const pr = s.properties[0]; pr.teamId = t.id; pr.ownerId = who.id; pr.invested = 2500;
+    expect(netWorth(s, s.players[who.id]) - s.players[who.id].cash).toBeGreaterThanOrEqual(2500);
+    s = reduce(s, { type: 'host:settle' }, cfg).state;
+    const me = s.result!.individual.find(i => i.id === who.id)!;
+    expect(me.landValue).toBe(2500);
+    expect(me.net).toBe(Math.round(me.cash + me.stockValue + 2500));
+    const team = s.result!.teams.find(x => x.id === t.id)!;
+    expect(team.total).toBe(s.result!.individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0));
   });
 });
 

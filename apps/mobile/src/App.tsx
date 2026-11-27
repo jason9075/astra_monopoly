@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS, nextRoller } from '@astra/shared';
+import { SECTORS, landValue, netWorth, nextRoller } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
@@ -177,7 +177,7 @@ function StockTab({ state, player }: { state: GameState; player: Player }) {
   );
 }
 
-function netOf(state: GameState, p: Player) { return p.cash + SECTORS.reduce((a, s) => a + p.shares[s] * state.stocks[s].price, 0); }
+const netOf = netWorth; // GF + stocks + own land
 
 function MeTab({ state, player }: { state: GameState; player: Player }) {
   const sv = SECTORS.reduce((a, s) => a + player.shares[s] * state.stocks[s].price, 0);
@@ -186,6 +186,7 @@ function MeTab({ state, player }: { state: GameState; player: Player }) {
       <div className="card"><h2>我的資產</h2>
         <div className="row"><span>GF 幣</span><b style={{ textAlign: 'right' }} className={player.cash < 0 ? 'debt' : ''}><Gf v={player.cash} /></b></div>
         <div className="row"><span>股票市值</span><b style={{ textAlign: 'right' }}><Gf v={sv} /></b></div>
+        <div className="row"><span>地產({state.properties.filter(x => x.ownerId === player.id).length} 塊)</span><b style={{ textAlign: 'right' }}><Gf v={landValue(state, player)} /></b></div>
         <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={netOf(state, player)} /></b></div>
       </div>
       <div className="card"><h2>持股</h2>{SECTORS.map(s => <div className="row" key={s}><span>{SECTOR_NAME[s]}</span><span style={{ textAlign: 'right' }}>{player.shares[s]} 股</span></div>)}</div>
@@ -204,6 +205,7 @@ function Result({ state, player }: { state: GameState; player: Player }) {
       <div className="timer">第 {idx + 1} 名</div>
       <div className="row"><span>GF 幣</span><b style={{ textAlign: 'right' }}><Gf v={mine.cash} /></b></div>
       <div className="row"><span>股票</span><b style={{ textAlign: 'right' }}><Gf v={mine.stockValue} /></b></div>
+      <div className="row"><span>地產</span><b style={{ textAlign: 'right' }}><Gf v={mine.landValue ?? 0} /></b></div>
       <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={mine.net} /></b></div>
       <div className="mut" style={{ marginTop: 8 }}>經歷事件:{state.log.length ? '' : '(詳細請看主畫面)'}</div>
     </div>

@@ -20,6 +20,7 @@ export class AutoPlay {
   private last = '';
   private phaseKey = '';
   private phaseSince = 0;
+  private campaign: { sec: (typeof SECTORS)[number]; side: 'buy' | 'sell'; left: number } | null = null;
 
   constructor(private game: Game, private cfg: Config, private notify: (st: AutoStatus) => void) {}
 
@@ -90,7 +91,7 @@ export class AutoPlay {
     let buyer: Player | undefined;
     if (roller.cash >= pd.price * 1.3 && this.rng.next() < 0.8) buyer = roller;
     else if (pd.allowProxy) buyer = [...team].sort((a, b) => b.cash - a.cash).find(p => p.cash >= pd.price * 1.2);
-    if (buyer && this.do({ type: 'land:buy', playerId: buyer.id, step: s.step }, `${buyer.name} 買地 $${pd.price}`)) return;
+    if (buyer && this.do({ type: 'land:buy', playerId: buyer.id, step: s.step }, `${buyer.name} 買地 ${pd.price} GF`)) return;
     this.do({ type: 'land:pass', playerId: roller.id, step: s.step }, `${roller.name} 放棄買地`);
   }
 
@@ -147,15 +148,18 @@ export class AutoPlay {
     const boss = Object.values(s.players).find(p => p.role === 'boss');
     if (!boss) return;
     if (s.boss.lastTradeRound < s.round && r.next() < (this.opts.fast ? 0.15 : 0.04)) {
-      const sec = SECTORS[r.int(SECTORS.length)];
-      const side = boss.shares[sec] > 0 && r.next() < 0.5 ? 'sell' : 'buy';
-      const amount = side === 'sell' ? Math.round(boss.shares[sec] * s.stocks[sec].price * (0.4 + r.next() * 0.6)) : 5000 + r.int(25000);
-      this.do({ type: 'boss:trade', playerId: boss.id, sector: sec, amount, side }, `Gary ${side === 'buy' ? '大買' : '倒貨'} ${this.cfg.game.stock.sectors[sec].name} $${amount}`);
+      // a whale with a plan: keeps working one sector for a few days (pump or short), then switches
+      const b = this.cfg.game.boss;
+      if (!this.campaign || this.campaign.left <= 0) this.campaign = { sec: SECTORS[r.int(SECTORS.length)], side: r.next() < 0.6 ? 'buy' : 'sell', left: 3 + r.int(4) };
+      this.campaign.left--;
+      const { sec, side } = this.campaign;
+      const amount = Math.min(b.maxTrade ?? Infinity, 4000 + r.int(6000));
+      this.do({ type: 'boss:trade', playerId: boss.id, sector: sec, amount, side }, `Gary ${side === 'buy' ? '大買' : boss.shares[sec] > 0 ? '倒貨' : '放空'} ${this.cfg.game.stock.sectors[sec].name} ${amount} GF`);
     }
     if (r.next() < (this.opts.fast ? 0.01 : 0.004) && boss.cash > 3000) {
       const t = s.teams[r.int(s.teams.length)];
       const amount = 1000 * (1 + r.int(3));
-      this.do({ type: 'boss:gift', playerId: boss.id, to: t.id, amount }, `Gary 發紅包 $${amount} 給 ${t.name}`);
+      this.do({ type: 'boss:gift', playerId: boss.id, to: t.id, amount }, `Gary 發紅包 ${amount} GF 給 ${t.name}`);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SECTORS } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { send } from './socket';
@@ -7,7 +7,22 @@ import { Gf } from './Gf';
 const NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
 const f = (n: number) => Math.round(n).toLocaleString();
 
+type BossRules = { depth: number; maxImpact: number; maxTrade?: number; shortLimit?: number; open: Record<Sector, number> };
+let rulesCache: BossRules | null = null;
+function useBossRules() {
+  const [r, setR] = useState<BossRules | null>(rulesCache);
+  useEffect(() => {
+    if (rulesCache) return;
+    fetch('/api/config').then(x => x.json()).then(c => setR(rulesCache = {
+      ...c.game.boss,
+      open: Object.fromEntries(Object.entries(c.game.stock.sectors).map(([k, v]: [string, any]) => [k, v.open])) as Record<Sector, number>,
+    })).catch(() => {});
+  }, []);
+  return r ?? { depth: 50000, maxImpact: 0.18, maxTrade: 9000, shortLimit: 0, open: { TECH: 100, FIN: 50, SHIP: 30, BIO: 60, TOUR: 40 } };
+}
+
 export function BossPanel({ state, player }: { state: GameState; player: Player }) {
+  const rules = useBossRules();
   const [sector, setSector] = useState<Sector>('TECH');
   const [amount, setAmount] = useState(5000);
   const [msg, setMsg] = useState('');
@@ -16,9 +31,12 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
   const cooling = state.boss.lastTradeRound >= state.round;
   const staff = Object.values(state.players).filter(p => p.role === 'staff');
   const empHeld = (s: Sector) => staff.reduce((a, p) => a + p.shares[s], 0);
-  // preview mirrors the server: clip(V / depth, ±30%)
-  const impactBuy = Math.max(-0.3, Math.min(0.3, amount / 50000));
-  const act = async (side: 'buy' | 'sell') => { const r = await send('boss:trade', { sector, amount, side }); setMsg(r.ok ? '已出手' : ({ cooldown: '今天已出手', 'not enough chips': '籌碼不足', 'amount too small': '金額太小或持股不足', 'market closed': '休市' } as any)[r.error!] ?? r.error!); };
+  // preview mirrors the server: clip(V / depth, ±maxImpact)
+  const impactBuy = Math.max(-rules.maxImpact, Math.min(rules.maxImpact, amount / rules.depth));
+  const held = player.shares[sector];
+  // mirrors the server: a fixed number of shares (shortLimit at the opening price)
+  const shortRoom = Math.max(0, Math.floor((rules.shortLimit ?? 0) / rules.open[sector]) + Math.min(0, held));
+  const act = async (side: 'buy' | 'sell') => { const r = await send('boss:trade', { sector, amount, side }); setMsg(r.ok ? '已出手' : ({ cooldown: '今天已出手', 'not enough chips': '籌碼不足', 'amount too small': '金額太小或持股不足', 'market closed': '休市', 'over trade limit': `單筆上限 ${f(rules.maxTrade ?? 0)}`, 'over short limit': '放空額度用完了' } as any)[r.error!] ?? r.error!); };
   const doGift = async () => { const r = await send('boss:gift', { to, amount: gift }); setMsg(r.ok ? '紅包已發' : r.error!); };
   return (
     <>
@@ -28,9 +46,11 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
           <select value={sector} onChange={e => setSector(e.target.value as Sector)} style={{ padding: 10, fontSize: 16 }}>
             {SECTORS.map(s => <option key={s} value={s}>{NAME[s]} {state.stocks[s].price.toFixed(2)}</option>)}
           </select>
-          <input type="number" value={amount} step={1000} onChange={e => setAmount(Number(e.target.value))} style={{ padding: 10, fontSize: 16 }} />
+          <input type="number" value={amount} step={1000} max={rules.maxTrade} onChange={e => setAmount(Math.min(rules.maxTrade ?? Infinity, Number(e.target.value)))} style={{ padding: 10, fontSize: 16 }} />
         </div>
-        <div className="mut">買進預估 +{(impactBuy * 100).toFixed(1)}% / 賣出 -{(impactBuy * 100).toFixed(1)}%(單次上限 30%){amount >= 5000 && ' · 主畫面會跳「傳聞主力動手了」'}</div>
+        <div className="mut">買進預估 +{(impactBuy * 100).toFixed(1)}% / 賣出 -{(impactBuy * 100).toFixed(1)}%(單筆上限 <Gf v={rules.maxTrade ?? 0} />,影響上限 {Math.round(rules.maxImpact * 100)}%){amount >= 5000 && ' · 主畫面會跳「傳聞主力動手了」'}</div>
+        <div className="mut">{NAME[sector]}:{held >= 0 ? `持有 ${held} 股` : `空單 ${-held} 股`} · 還能放空 {shortRoom} 股</div>
+        <div className="mut" style={{ fontSize: 12 }}>💡 成交價是出手前後的平均價(大單自己吃滑價);股價每天會慢慢回到合理價,要連續出手才撐得住。沒有持股也能賣出 = 放空,記得之後買回來。</div>
         <div className="row" style={{ marginTop: 10 }}>
           <button className="b g" disabled={cooling} onClick={() => act('buy')}>買進</button>
           <button className="b r" disabled={cooling} onClick={() => act('sell')}>賣出</button>
@@ -48,7 +68,7 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         <button className="b y" style={{ width: '100%', marginTop: 8 }} onClick={doGift}>發紅包 🧧</button>
       </div>
       <div className="card"><h2>持股 / 員工合計</h2>
-        {SECTORS.map(s => <div className="row" key={s}><span>{NAME[s]}</span><span style={{ textAlign: 'right' }}>我 {player.shares[s]} · 員工 {empHeld(s)}</span></div>)}
+        {SECTORS.map(s => <div className="row" key={s}><span>{NAME[s]}</span><span style={{ textAlign: 'right' }}>我 {player.shares[s] < 0 ? `空 ${-player.shares[s]}` : player.shares[s]} · 員工 {empHeld(s)}</span></div>)}
       </div>
       {state.phase === 'MINIGAME' && state.minigame?.kind === 'catch' && <BombBtn />}
     </>

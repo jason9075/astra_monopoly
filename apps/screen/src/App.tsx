@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { SECTORS, nextRoller } from '@astra/shared';
+import { SECTORS, netWorth, nextRoller } from '@astra/shared';
 import type { GameState } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
@@ -11,7 +11,7 @@ import { Settlement } from './Settlement';
 import { Gf } from './Gf';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
-const net = (s: GameState, p: GameState['players'][string]) => p.cash + SECTORS.reduce((a, k) => a + p.shares[k] * s.stocks[k].price, 0);
+const net = netWorth; // GF + stocks + own land
 
 function useNow(ms = 100) { const [n, set] = useState(Date.now()); useEffect(() => { const i = setInterval(() => set(Date.now()), ms); return () => clearInterval(i); }, [ms]); return n; }
 const live = (fx: TimedFx[], type: string, now: number, extra = 0) => [...fx].reverse().find(f => f.type === type && now - f.t0 < f.duration + extra);
@@ -71,7 +71,7 @@ function TopBar({ state, teamName, color }: { state: GameState; teamName: string
 function Scoreboard({ state }: { state: GameState }) {
   const staff = Object.values(state.players).filter(p => p.role === 'staff');
   const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
-  const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) + state.properties.filter(x => x.teamId === t.id).reduce((a, x) => a + x.invested, 0) })).sort((a, b) => b.v - a.v);
+  const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) })).sort((a, b) => b.v - a.v);
   return (
     <div className="panel left">
       <h3>🏆 組別</h3>{teams.map(({ t, v }) => <div key={t.id} className="line"><span style={{ color: t.color }}>● {t.name}</span><b><Gf v={v} /></b></div>)}

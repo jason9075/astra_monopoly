@@ -43,9 +43,17 @@ export interface GameConfig {
   weak: { p0: number; delta: number; pMax: number };
   stock: {
     mu: number; epsClip: number; minRatio: number;
+    /** per-step pull back toward the opening price in log space (0 = pure random walk): pumps fade unless kept up */
+    reversion?: number;
     sectors: Record<Sector, { name: string; open: number; sigma: number }>;
   };
-  boss: { startChips: number; perUnit: number; depth: number; maxImpact: number; rumorThreshold: number };
+  boss: {
+    startChips: number; perUnit: number; depth: number; maxImpact: number; rumorThreshold: number;
+    /** largest single order (GF); unset = no limit */
+    maxTrade?: number;
+    /** how far Gary may short a sector (GF at the sale price); shares go negative and must be bought back */
+    shortLimit?: number;
+  };
   hostPin: string;
 }
 export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[] }
@@ -95,7 +103,7 @@ export interface GameState {
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
   wealth?: { step: number; round: number; values: Record<string, number> }[];
   settleRequested: boolean;
-  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
+  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
   log: GameEvent[];
   seq: number;
 }

@@ -7,8 +7,10 @@ export function fluctuate(state: GameState, cfg: GameConfig, rng: Rng) {
   for (const sec of SECTORS) {
     const c = cfg.stock.sectors[sec];
     const eps = Math.max(-cfg.stock.epsClip, Math.min(cfg.stock.epsClip, rng.gauss()));
-    const p = state.stocks[sec].price;
-    setPrice(state, cfg, sec, p * (1 + cfg.stock.mu + c.sigma * eps));
+    const p = state.stocks[sec].price * (1 + cfg.stock.mu + c.sigma * eps);
+    // mean reversion toward the open: price = open * (p/open)^(1-r)
+    const r = cfg.stock.reversion ?? 0;
+    setPrice(state, cfg, sec, r > 0 ? c.open * Math.pow(p / c.open, 1 - r) : p);
     state.stocks[sec].history.push(state.stocks[sec].price);
   }
 }
