@@ -386,7 +386,7 @@ function Mrt() {
   );
 }
 
-/** Scooters and a bus shuttling along streets inside the island. */
+/** Scooters (with riders), cars, taxis and a bus shuttling along streets inside the island. */
 function Traffic() {
   const vehicles = useMemo(() => {
     const rng = new Rng(55);
@@ -399,6 +399,9 @@ function Traffic() {
       kind: (i % 2 ? 'scooter_red' : 'scooter_blue') as PropName, s: 0.9,
     }));
     list.push({ lane: lanes[0], off: 0.3, period: 26, side: -0.9, kind: 'bus', s: 1.2 });
+    // cars: Taipei yellow taxis and a couple of private cars, a little slower than the scooters
+    (['car_taxi', 'car_white', 'car_taxi', 'car_blue', 'car_white', 'car_taxi'] as PropName[]).forEach((kind, i) =>
+      list.push({ lane: lanes[(i + 1) % lanes.length], off: rng.next() * 2, period: 14 + rng.next() * 8, side: i % 2 ? 0.8 : -0.8, kind, s: 1.0 }));
     return list;
   }, []);
   const refs = useRef<(THREE.Group | null)[]>([]);

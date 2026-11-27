@@ -14,6 +14,7 @@ export const PROP_NAMES = [
   'office_tower', 'temple', 'red_house', 'mrt_pillar', 'mrt_train', 'scooter_red', 'scooter_blue', 'mountain',
   'tree_cherry', 'bench', 'gazebo', 'sailboat', 'islet_terraced', 'islet_sand', 'wind_turbine', 'turbine_rotor', 'crane', 'bus',
   'gf_coin', 'gf_bill', // GF 幣 / 鈔票 for effects
+  'car_taxi', 'car_white', 'car_blue',
 ] as const;
 export type PropName = (typeof PROP_NAMES)[number];
 const url = (n: string) => `/models/props/${n}.glb`;

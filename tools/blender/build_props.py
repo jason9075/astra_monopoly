@@ -1111,14 +1111,93 @@ def _scooter(paint):
     box((0.1, 0.03, 0.05), (0, 0.6, 0.45), "SignRed")
 
 
+PAL.update({
+    "HelmetA": _lin("#f2c14e"), "HelmetB": _lin("#f4f1ea"), "ShirtA": _lin("#6fae9a"), "ShirtB": _lin("#e9a07c"),
+    "Jeans": _lin("#56709e"), "Visor": _lin("#3c4a5c"),
+    "TaxiYellow": _lin("#f7c948"), "CarWhite": _lin("#f4f1ea"), "CarBlue": _lin("#6d93d6"), "CarGlass": _lin("#7fa3b6"),
+    "CarDark": _lin("#4a4a52"), "TailLight": _lin("#e0584a"),
+})
+
+
+def _limb(p0, p1, r, material):
+    """A capsule-ish cylinder from p0 to p1 (with ball joints at both ends)."""
+    import mathutils
+    a, b = mathutils.Vector(p0), mathutils.Vector(p1)
+    d = b - a
+    o = cyl(r, d.length, tuple((a + b) / 2), material, verts=8, smooth=True)
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = d.normalized().to_track_quat("Z", "Y")
+    for p in (a, b):
+        sphere(r, tuple(p), material, seg=8, rings=5)
+
+
+def _rider(helmet, shirt):
+    """Little rider sitting on the scooter seat, hands on the grips (scooter frame: front at -Y)."""
+    box((0.24, 0.2, 0.12), (0, 0.22, 0.7), "Jeans", bevel=0.04)                     # hips on the seat
+    box((0.26, 0.17, 0.3), (0, 0.13, 0.88), shirt, bevel=0.06, rot=(0.3, 0, 0))     # torso, leaning in
+    sphere(0.115, (0, 0.04, 1.12), "Skin")                                          # head
+    sphere(0.13, (0, 0.07, 1.16), helmet, scale=(1, 1, 0.82))                        # helmet
+    box((0.2, 0.05, 0.025), (0, -0.07, 1.245), "Visor", bevel=0.008)                # visor brim
+    for sx in (-0.04, 0.04):
+        sphere(0.016, (sx, -0.07, 1.1), "Eye", seg=6, rings=4)
+    for sx in (-1, 1):
+        _limb((sx * 0.14, 0.08, 0.98), (sx * 0.17, -0.4, 0.92), 0.035, shirt)        # arms to the grips
+        sphere(0.035, (sx * 0.17, -0.42, 0.92), "Skin", seg=8, rings=5)            # hands
+        _limb((sx * 0.09, 0.2, 0.68), (sx * 0.11, -0.06, 0.62), 0.045, "Jeans")      # thighs
+        _limb((sx * 0.11, -0.06, 0.62), (sx * 0.1, -0.12, 0.33), 0.04, "Jeans")      # shins
+        box((0.08, 0.14, 0.06), (sx * 0.1, -0.15, 0.3), "Shoe", bevel=0.02)
+
+
 @asset
 def scooter_blue():
     _scooter("ScooterBlue")
+    _rider("HelmetA", "ShirtA")
 
 
 @asset
 def scooter_red():
     _scooter("ScooterRed")
+    _rider("HelmetB", "ShirtB")
+
+
+def _car(paint, taxi=False):
+    """Chunky little city car; long axis on Y, front at -Y."""
+    box((0.66, 1.3, 0.34), (0, 0, 0.32), paint, bevel=0.13)                         # body
+    box((0.56, 0.72, 0.3), (0, 0.1, 0.6), paint, bevel=0.1)                          # cabin
+    box((0.5, 0.04, 0.22), (0, -0.27, 0.6), "CarGlass", bevel=0.02, rot=(-0.45, 0, 0))   # windscreen
+    box((0.48, 0.04, 0.2), (0, 0.46, 0.6), "CarGlass", bevel=0.02, rot=(0.4, 0, 0))      # rear window
+    for sx in (-1, 1):
+        for y in (-0.06, 0.26):
+            box((0.03, 0.26, 0.18), (sx * 0.285, y, 0.62), "CarGlass", bevel=0.01)  # side windows
+        for y in (-0.42, 0.42):
+            cyl(0.15, 0.12, (sx * 0.31, y, 0.15), "Tyre", verts=14, rot=(0, math.pi / 2, 0), smooth=True)
+            cyl(0.07, 0.13, (sx * 0.31, y, 0.15), "ScootCream", verts=10, rot=(0, math.pi / 2, 0), smooth=True)
+        box((0.12, 0.04, 0.07), (sx * 0.22, -0.66, 0.36), "Headlight", bevel=0.015)
+        box((0.1, 0.04, 0.06), (sx * 0.23, 0.66, 0.38), "TailLight", bevel=0.015)
+        box((0.02, 0.08, 0.04), (sx * 0.34, -0.12, 0.42), "CarDark")               # door handle
+    for y in (-0.67, 0.67):
+        box((0.62, 0.06, 0.08), (0, y, 0.2), "CarDark", bevel=0.02)                 # bumpers
+    box((0.3, 0.03, 0.08), (0, -0.665, 0.28), "CarDark")                            # grille
+    if taxi:
+        box((0.28, 0.12, 0.1), (0, 0.1, 0.8), "CarWhite", bevel=0.03)               # roof sign
+        text_mesh("TAXI", 0.07, 0.004, (0, 0.035, 0.8), "CarDark")
+        for sx in (-1, 1):
+            box((0.02, 0.62, 0.05), (sx * 0.335, 0.0, 0.42), "CarDark")             # checker stripe
+
+
+@asset
+def car_taxi():
+    _car("TaxiYellow", taxi=True)
+
+
+@asset
+def car_white():
+    _car("CarWhite")
+
+
+@asset
+def car_blue():
+    _car("CarBlue")
 
 
 @asset
