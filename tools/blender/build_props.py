@@ -1105,10 +1105,90 @@ def red_house():
 
 @asset
 def mrt_pillar():
-    """One elevated-guideway pier; the beam itself is drawn in three.js (design/reference/mrt_elevated.png)."""
-    box((0.9, 0.9, 0.22), (0, 0, 0.11), "PillarBase", bevel=0.04)
-    box((0.55, 0.55, 1.6), (0, 0, 0.22 + 0.8), "PillarCream", bevel=0.05)
-    cyl(0.5, 0.35, (0, 0, 1.82 + 0.17), "PillarCream", verts=4, rot=(0, 0, math.pi / 4), r2=0.78)
+    """Elevated-guideway pier: footing, rounded column with recessed panels, hammerhead cap, bearings.
+    The guideway runs along X; the cap spreads along Y under it. Girder underside sits at z = 1.95."""
+    box((1.1, 1.1, 0.14), (0, 0, 0.07), "PillarBase", bevel=0.03)                   # footing
+    box((0.9, 0.9, 0.08), (0, 0, 0.18), "PillarCream", bevel=0.02)
+    box((0.56, 0.48, 1.45), (0, 0, 0.22 + 0.72), "PillarCream", bevel=0.12)          # column
+    for sy in (-1, 1):                                                               # recessed panel lines
+        box((0.3, 0.02, 1.1), (0, sy * 0.245, 0.9), "PillarShade")
+    box((0.6, 0.52, 0.06), (0, 0, 0.42), "PillarShade", bevel=0.01)                  # band
+    cap = prism([(-0.3, 0), (0.3, 0), (0.78, 0.26), (0.78, 0.33), (-0.78, 0.33), (-0.78, 0.26)], 0.5, (0, 0, 1.6), "PillarCream")
+    cap.rotation_euler = (0, 0, math.pi / 2)                                         # spread along Y
+    for sy in (-0.45, 0.45):                                                         # bearing pads
+        box((0.3, 0.22, 0.05), (0, sy, 1.955), "PillarBase")
+
+
+PAL.update({k: _lin(v) for k, v in {
+    "PillarShade": "#cfc6b4", "GirderShade": "#d6cebd", "Rail": "#7d7f86", "Parapet": "#efe9dc",
+    "StationRoof": "#f4f6f8", "StationGlass": "#a9d6ea", "StationFrame": "#5d6570",
+}.items()})
+
+
+@asset
+def mrt_span():
+    """One 6-unit length of guideway between two piers (long axis X): box girder, deck, parapets with a
+    blue band, guide rails, a lamp. Deck top at z = 2.5 where the train rides."""
+    L = 6.0
+    g = prism([(-0.7, 0), (0.7, 0), (0.42, -0.42), (-0.42, -0.42)], L, (0, 0, 2.38), "GirderShade")
+    g.rotation_euler = (0, 0, math.pi / 2)                                           # outline in YZ, run along X
+    box((L, 1.7, 0.13), (0, 0, 2.435), "PillarCream")                                # deck slab
+    box((L, 1.78, 0.04), (0, 0, 2.37), "PillarShade")                                # drip edge
+    for sy in (-1, 1):
+        box((L, 0.1, 0.32), (0, sy * 0.82, 2.66), "Parapet")                          # parapet walls
+        box((L, 0.115, 0.05), (0, sy * 0.82, 2.62), "TrainBlue")                      # blue band
+        box((L, 0.14, 0.03), (0, sy * 0.82, 2.83), "PillarShade")                     # coping
+        box((L, 0.08, 0.05), (0, sy * 0.38, 2.525), "Rail")                           # guide rails
+        box((L, 0.18, 0.02), (0, sy * 0.38, 2.505), "PillarShade")                    # running pads
+    box((L, 0.25, 0.06), (0, 0.62, 2.53), "PillarShade")                             # cable trough
+    for x in (-L / 2 + 0.05, L / 2 - 0.05):                                          # expansion joints
+        box((0.03, 1.7, 0.135), (x, 0, 2.436), "PillarBase")
+    cyl(0.025, 0.7, (0, 0.88, 3.15), "StationFrame", verts=8)                        # lamp post
+    box((0.08, 0.3, 0.04), (0, 0.76, 3.5), "StationFrame")
+    sphere(0.045, (0, 0.64, 3.47), "Bulb", seg=8, rings=5)
+
+
+@asset
+def mrt_station():
+    """Elevated station over one span: side platforms, glass walls, a curved white roof, an ASTRA sign,
+    and a stair down to the street on the park side (-Y)."""
+    L = 5.6
+    for sy in (-1, 1):
+        box((L, 0.7, 0.16), (0, sy * 1.23, 2.42), "PillarCream")                     # platforms
+        box((L, 0.06, 0.02), (0, sy * 0.9, 2.51), "PetalYellow")                      # safety line
+        for k in range(7):                                                            # roof columns
+            x = -L / 2 + 0.2 + k * (L - 0.4) / 6
+            cyl(0.035, 1.25, (x, sy * 1.52, 3.12), "StationFrame", verts=8)
+        box((L, 0.03, 0.9), (0, sy * 1.56, 3.0), "StationGlass")                      # glass wall
+        box((L, 0.05, 0.05), (0, sy * 1.56, 3.47), "StationFrame")
+        box((L, 0.05, 0.05), (0, sy * 1.56, 2.55), "StationFrame")
+        box((0.4, 0.12, 0.25), (-1.5, sy * 1.25, 2.95), "StationFrame")               # hanging info screens
+        box((0.36, 0.13, 0.2), (-1.5, sy * 1.25, 2.95), "GoNavy")
+        for x in (-0.6, 0.9):                                                        # benches
+            box((0.5, 0.16, 0.04), (x, sy * 1.42, 2.72), "Wood", bevel=0.01)
+    # curved roof: a flattened half cylinder along X with an overhang, plus a ridge skylight
+    roof = cyl(1.0, L + 0.5, (0, 0, 3.7), "StationRoof", verts=24, rot=(0, math.pi / 2, 0))
+    roof.scale = (0.42, 1.85, 1)
+    box((L + 0.5, 3.7, 0.04), (0, 0, 3.7), "StationFrame")
+    box((L + 0.4, 0.4, 0.03), (0, 0, 4.12), "StationGlass")
+    # sign on the park side
+    box((1.6, 0.06, 0.34), (0, -1.9, 3.82), "TrainBlue", bevel=0.03)
+    text_mesh("ASTRA", 0.2, 0.01, (0, -1.94, 3.82), "Mark")
+    sphere(0.1, (-0.95, -1.9, 3.82), "PetalYellow", seg=10, rings=6)
+    # stair and escalator down the park side, running along X
+    import mathutils
+    n = len(_built)
+    steps = 12
+    for k in range(steps):
+        box((0.22, 0.6, 2.4 / steps), (k * 0.22, 0, 2.4 - (k + 0.5) * 2.4 / steps), "PillarCream")
+    box((steps * 0.22, 0.04, 0.12), (steps * 0.11 - 0.11, -0.3, 1.25), "StationFrame", rot=(0, math.atan2(2.4, steps * 0.22), 0))
+    box((steps * 0.22, 0.04, 0.12), (steps * 0.11 - 0.11, 0.3, 1.25), "StationFrame", rot=(0, math.atan2(2.4, steps * 0.22), 0))
+    bpy.context.view_layer.update()
+    M = mathutils.Matrix.Translation((-0.8, -1.95, 0))
+    for o in _built[n:]:
+        o.matrix_world = M @ o.matrix_world
+    box((0.9, 0.7, 0.16), (-1.2, -1.95, 2.42), "PillarCream")                        # landing to the platform
+    cyl(0.04, 2.4, (-1.2, -2.2, 1.2), "StationFrame", verts=8)
 
 
 @asset
@@ -1742,6 +1822,70 @@ def pier():
     box((0.08, 0.08, 0.1), (0.25, -1.36, 0.7), "Lamp", bevel=0.01)
     sphere(0.035, (0.25, -1.36, 0.7), "Bulb", seg=8, rings=5)
     cyl(0.06, 0.03, (0.25, -1.36, 0.76), "Lamp", verts=4, r2=0.01)
+
+
+
+PAL.update({k: _lin(v) for k, v in {
+    "BankStone": "#ece4d3", "BankShade": "#d4c9b3", "Copper": "#6fb8a0", "Bronze": "#9a6a35", "AtmBlue": "#3a6fd8",
+}.items()})
+
+
+@asset
+def bank():
+    """Neoclassical bank: podium and wide steps, six-column portico, BANK frieze, pediment with a gold
+    coin emblem, copper dome, arched side windows, bronze doors, an ATM on the side."""
+    box((2.9, 2.2, 0.2), (0, 0.05, 0.1), "BankShade", bevel=0.03)                    # podium
+    for k in range(3):                                                               # front steps
+        box((2.2 - k * 0.1, 0.18, 0.07), (0, -1.12 + k * 0.12, 0.035 + k * 0.07), "BankStone", bevel=0.01)
+    box((2.5, 1.5, 1.55), (0, 0.25, 0.2 + 0.775), "BankStone", bevel=0.03)           # hall
+    box((2.56, 1.56, 0.08), (0, 0.25, 0.24), "BankShade")                             # plinth course
+    box((2.6, 1.6, 0.1), (0, 0.25, 1.78), "BankShade", bevel=0.02)                    # cornice
+    # portico: stylobate, columns with bases and capitals
+    box((2.5, 0.55, 0.06), (0, -0.78, 0.23), "BankShade", bevel=0.01)
+    for k in range(6):
+        x = -1.05 + k * 0.42
+        cyl(0.1, 0.06, (x, -0.85, 0.29), "BankShade", verts=12)
+        cyl(0.075, 1.12, (x, -0.85, 0.88), "Marble", verts=14, smooth=True)
+        box((0.22, 0.22, 0.06), (x, -0.85, 1.47), "BankShade", bevel=0.01)
+        for sx in (-1, 1):                                                           # little volutes
+            cyl(0.03, 0.2, (x + sx * 0.1, -0.85, 1.43), "BankShade", verts=8, rot=(math.pi / 2, 0, 0))
+    box((2.5, 0.6, 0.12), (0, -0.78, 1.56), "BankShade", bevel=0.01)                 # architrave
+    box((2.5, 0.6, 0.2), (0, -0.78, 1.72), "BankStone", bevel=0.01)                  # frieze
+    text_mesh("BANK", 0.17, 0.012, (0, -1.09, 1.72), "Gold")
+    # pediment with the coin emblem
+    ped = prism([(-1.32, 0), (1.32, 0), (0, 0.5)], 0.66, (0, -0.78, 1.82), "BankStone")
+    prism([(-1.38, 0), (1.38, 0), (0, 0.54)], 0.6, (0, -0.76, 1.84), "BankShade")
+    cyl(0.17, 0.04, (0, -1.1, 2.0), "Gold", verts=24, rot=(math.pi / 2, 0, 0), smooth=True)
+    cyl(0.12, 0.05, (0, -1.11, 2.0), "Orange", verts=24, rot=(math.pi / 2, 0, 0), smooth=True)
+    text_mesh("G", 0.14, 0.01, (0, -1.14, 2.0), "Gold")
+    # bronze doors and tall windows behind the columns
+    box((0.46, 0.04, 0.8), (0, -0.5, 0.64), "Bronze", bevel=0.01)
+    box((0.02, 0.05, 0.8), (0, -0.52, 0.64), "Gold")
+    box((0.56, 0.05, 0.06), (0, -0.52, 1.07), "BankShade")
+    for x in (-0.75, 0.75):
+        box((0.3, 0.03, 0.7), (x, -0.5, 0.75), "Glass2")
+        box((0.36, 0.05, 0.06), (x, -0.52, 1.13), "BankShade")
+    for sx in (-1, 1):                                                               # arched side windows
+        for y in (-0.05, 0.55):
+            box((0.03, 0.32, 0.75), (sx * 1.26, y, 0.9), "Glass2")
+            cyl(0.16, 0.03, (sx * 1.26, y, 1.27), "Glass2", verts=16, rot=(0, math.pi / 2, 0))
+            box((0.05, 0.4, 0.05), (sx * 1.27, y, 0.5), "BankShade")
+    # ATM on the right wall
+    box((0.08, 0.36, 0.55), (1.29, 0.95, 0.5), "AtmBlue", bevel=0.02)
+    box((0.02, 0.22, 0.15), (1.34, 0.95, 0.62), "GoNavy")
+    box((0.03, 0.2, 0.05), (1.34, 0.95, 0.46), "Steel")
+    # roof: copper dome on a drum, gold finial and flag
+    cyl(0.5, 0.25, (0, 0.4, 1.95), "BankStone", verts=20)
+    cyl(0.52, 0.05, (0, 0.4, 2.08), "BankShade", verts=20)
+    sphere(0.48, (0, 0.4, 2.1), "Copper", scale=(1, 1, 0.8), seg=20, rings=10)
+    cyl(0.07, 0.1, (0, 0.4, 2.52), "BankStone", verts=10)
+    sphere(0.06, (0, 0.4, 2.62), "Gold", seg=10, rings=6)
+    for x in (-1.0, 1.0):                                                            # lamps by the steps
+        cyl(0.025, 0.6, (x, -1.2, 0.3), "Lamp", verts=8)
+        sphere(0.06, (x, -1.2, 0.64), "Bulb", seg=8, rings=5)
+    for x in (-0.62, 0.62):                                                          # planters on the steps' ends
+        box((0.2, 0.2, 0.16), (x * 1.75, -1.05, 0.28), "BankShade", bevel=0.02)
+        ico(0.12, (x * 1.75, -1.05, 0.44), "Leaf", sub=1, jitter=0.1)
 
 
 def reset_scene():

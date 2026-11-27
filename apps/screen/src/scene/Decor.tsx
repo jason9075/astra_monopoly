@@ -140,6 +140,7 @@ const LANDMARKS: { name: PropName; near: [number, number]; s: number }[] = [
   { name: 'taipei101', near: [18, -27], s: 1.8 },
   { name: 'temple', near: [-22, 13], s: 1.5 },
   { name: 'red_house', near: [22, 13], s: 1.4 },
+  { name: 'bank', near: [6, -14], s: 1.35 },
   { name: 'crane', near: [-20, -27], s: 1.3 },
 ];
 
@@ -418,6 +419,7 @@ const pingpong = (t: number) => { const f = t % 2; return f < 1 ? f : 2 - f; };
 function Mrt() {
   const half = 33;
   const pillars = useMemo<Placement[]>(() => Array.from({ length: 12 }, (_, i) => ({ p: [-half + i * 6, 0, MRT_Z], r: 0, s: 1 })), []);
+  const spans = useMemo<Placement[]>(() => Array.from({ length: 11 }, (_, i) => ({ p: [-half + 3 + i * 6, 0, MRT_Z], r: 0, s: 1 })), []);
   const train = useRef<THREE.Group>(null!);
   useFrame(({ clock }) => {
     const raw = clock.elapsedTime / 16;
@@ -428,7 +430,8 @@ function Mrt() {
   return (
     <group>
       <InstancedProp name="mrt_pillar" items={pillars} />
-      <mesh position={[0, 2.35, MRT_Z]} castShadow receiveShadow><boxGeometry args={[2 * half + 2, 0.3, 1.3]} /><meshToonMaterial color="#e3dccd" /></mesh>
+      <InstancedProp name="mrt_span" items={spans} />
+      <Prop name="mrt_station" position={[0, 0, MRT_Z]} />
       <group ref={train} position={[0, 2.5, MRT_Z]}><Prop name="mrt_train" scale={1.1} /></group>
     </group>
   );
