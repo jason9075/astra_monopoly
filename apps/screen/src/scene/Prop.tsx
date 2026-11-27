@@ -20,7 +20,7 @@ export const PROP_NAMES = [
 
 /** Players with a personal pawn: tools/blender/people/<id>.py → villager_<id>.glb. */
 export const PEOPLE: readonly string[] = [
-  'gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joe', 'max', 'li', 'liv', 'tim',
+  'gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joe', 'max', 'li', 'liv', 'tim', 'ching',
 ];
 export type PropName = (typeof PROP_NAMES)[number] | `villager_${string}`;
 const url = (n: string) => `/models/props/${n}.glb`;
