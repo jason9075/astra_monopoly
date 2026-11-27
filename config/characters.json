@@ -1,11 +1,11 @@
 [
-  { "id": "trump",   "name": "Trump",           "emoji": "🦅", "tagline": "關稅說來就來,一言不合就倒貨",  "style": "tariff",     "favorite": ["ENERGY", "SHIP", "FIN"], "activity": 0.55 },
+  { "id": "trump",   "name": "Donald Trump",           "emoji": "🦅", "tagline": "關稅說來就來,一言不合就倒貨",  "style": "tariff",     "favorite": ["ENERGY", "SHIP", "FIN"], "activity": 0.55 },
   { "id": "altman",  "name": "Sam Altman",      "emoji": "🤖", "tagline": "AGI 快到了,漲的就追",            "style": "momentum",   "favorite": ["TECH"],                  "activity": 0.45 },
-  { "id": "jensen",  "name": "Jensen",          "emoji": "🧥", "tagline": "The more you buy, the more you save", "style": "tech", "favorite": ["TECH"],                  "activity": 0.4 },
-  { "id": "elon",    "name": "Elon",            "emoji": "🚀", "tagline": "梭哈上火星,全倉也只是一則推文", "style": "meme",       "favorite": ["TECH", "ENERGY"],        "activity": 0.6 },
+  { "id": "jensen",  "name": "Jensen Huang",          "emoji": "🧥", "tagline": "The more you buy, the more you save", "style": "tech", "favorite": ["TECH"],                  "activity": 0.4 },
+  { "id": "elon",    "name": "Elon Musk",            "emoji": "🚀", "tagline": "梭哈上火星,全倉也只是一則推文", "style": "meme",       "favorite": ["TECH", "ENERGY"],        "activity": 0.6 },
   { "id": "8zz",     "name": "8zz",             "emoji": "📣", "tagline": "主力買什麼我就跟什麼",           "style": "follower",   "favorite": ["TOUR", "TECH"],          "activity": 0.7 },
   { "id": "lisasu",  "name": "Lisa Su",         "emoji": "💎", "tagline": "晶片一顆一顆穩穩疊",             "style": "tech",       "favorite": ["TECH"],                  "activity": 0.3 },
-  { "id": "cook",    "name": "Cook",            "emoji": "🍎", "tagline": "穩健分散,慢慢存",                "style": "steady",     "favorite": ["TECH", "TOUR", "FIN"],   "activity": 0.3 },
+  { "id": "cook",    "name": "Tim Cook",            "emoji": "🍎", "tagline": "穩健分散,慢慢存",                "style": "steady",     "favorite": ["TECH", "TOUR", "FIN"],   "activity": 0.3 },
   { "id": "zuck",    "name": "Mark Zuckerberg", "emoji": "🥽", "tagline": "大家在賣?我來接",                "style": "contrarian", "favorite": ["TECH", "TOUR"],          "activity": 0.4 },
-  { "id": "buffett", "name": "Buffett",         "emoji": "🥤", "tagline": "別人恐懼時我貪婪",               "style": "value",      "favorite": ["FIN", "ENERGY"],         "activity": 0.25 }
+  { "id": "buffett", "name": "Warren Buffett",         "emoji": "🥤", "tagline": "別人恐懼時我貪婪",               "style": "value",      "favorite": ["FIN", "ENERGY"],         "activity": 0.25 }
 ]

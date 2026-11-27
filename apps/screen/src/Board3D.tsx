@@ -217,13 +217,13 @@ function Zones() {
 // ---------------------------------------------------------------- camera director
 const OVERVIEW_T = new THREE.Vector3(0, 0, -1);
 const CLOSE = new THREE.Vector3(0, 9.5, 8.5); // camera offset from a focus point
-const USER_HOLD_MS = 10000;
 
 /** Moves the camera to whatever is happening: dice → moving piece → landing tile → back to the overview.
  *  Anyone dragging the view takes over for a few seconds. */
 function CameraDirector({ state, fx, overview }: { state: GameState; fx: TimedFx[]; overview: { pos: THREE.Vector3; target: THREE.Vector3 } }) {
   const { camera, controls } = useThree() as unknown as { camera: THREE.Camera; controls: { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void } | null };
   const lastUser = useRef(0);
+  const lastTrigger = useRef(0); // remembered: the fx list forgets old effects after a few seconds
   const live = useRef({ state, fx });
   live.current = { state, fx };
   const tileFor = useMoveAnim(fx);
@@ -236,8 +236,12 @@ function CameraDirector({ state, fx, overview }: { state: GameState; fx: TimedFx
   }, [controls]);
   const goalT = useMemo(() => new THREE.Vector3(), []), goalP = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
-    if (!controls || Date.now() - lastUser.current < USER_HOLD_MS) return;
+    if (!controls) return;
     const { state: s, fx: list } = live.current;
+    // each roll (and each new turn) starts one round of tracking; if the host pans/zooms after that,
+    // leave the camera where they put it until the next roll
+    lastTrigger.current = list.reduce((t, f) => (f.type === 'fx:dice' || f.type === 'fx:turn' ? Math.max(t, f.t0) : t), lastTrigger.current);
+    if (lastUser.current > lastTrigger.current) return;
     const now = Date.now();
     const team = s.teams[s.currentTeam];
     const roll = [...list].reverse().find(f => f.type === 'fx:dice');
