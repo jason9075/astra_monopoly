@@ -18,7 +18,6 @@ html,body,#root{margin:0;height:100%;background:#1a1a1a;overflow:hidden;font-fam
 .alert{margin-left:8px;font-size:12px;border-radius:6px;padding:1px 6px;background:var(--cream)}
 .tilelabel{font-size:11px;color:#fff;background:#0007;padding:1px 5px;border-radius:5px;white-space:nowrap;text-align:center}.tilelabel small{display:block;opacity:.8}
 .plabel{font-size:12px;font-weight:700;background:#000b;border:2px solid;border-radius:99px;padding:0 7px;white-space:nowrap}
-.zonelabel{font-size:20px;font-weight:700;white-space:nowrap;background:#000a;padding:4px 12px;border-radius:10px}
 .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#141a33c4;z-index:10;text-align:center;gap:14px}
 .overlay h1{font-size:54px;margin:0}.mut{color:#c9cbd6;font-size:16px}
 .lobbyrow{display:flex;gap:40px;align-items:center}.joined{max-width:520px;display:flex;flex-wrap:wrap;gap:10px}

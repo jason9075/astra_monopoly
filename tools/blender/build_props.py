@@ -641,17 +641,44 @@ def logo_curve(height, depth, loc, material):
 
 @asset
 def astra_logo():
-    """Brand centrepiece: the astra wordmark on a soft grassy mound with a white plinth."""
-    _, w = logo_curve(1.0, 0.22, (0, 0, 0.55), "Brand")
-    ico(1.0, (0, 0.1, -0.55), "Leaf", sub=3, scale=(w * 0.62, 1.4, 0.75), jitter=0.015)
-    box((w + 0.5, 0.6, 0.25), (0, 0.05, 0.3), "Plinth", bevel=0.1)
-    for x in (-w / 2 - 0.15, w / 2 + 0.15):
-        _flower("PetalPink" if x < 0 else "PetalYellow")
-        for o in _built[-8:]:
-            o.location.x += x
-            o.location.y -= 0.45
-            o.location.z += 0.05
+    """Brand centrepiece: just the astra wordmark (it floats above astra_stage on the main screen)."""
+    logo_curve(1.0, 0.22, (0, 0, 0.55), "Brand")
 
+
+PAL.update({"BrandLight": _lin("#8b74ff"), "BrandPale": _lin("#d9d2ff"), "StageStone": _lin("#e6e0d6")})
+
+
+@asset
+def astra_stage():
+    """Two-tier rounded stage the wordmark hovers over: white plinth with an indigo band and gold edge,
+    a glowing pad under the letters, flower beds either side of the front steps, uplights, hedges."""
+    box((4.7, 1.35, 0.12), (0, 0.1, 0.06), "StageStone", bevel=0.25)                  # lower tier
+    box((4.0, 0.78, 0.18), (0, 0.18, 0.21), "Plinth", bevel=0.14)                     # upper tier
+    box((4.03, 0.81, 0.045), (0, 0.18, 0.21), "Brand", bevel=0.12)                    # indigo band
+    box((3.96, 0.74, 0.02), (0, 0.18, 0.305), "Gold", bevel=0.1)                       # gold rim
+    box((3.7, 0.5, 0.02), (0, 0.18, 0.315), "BrandPale", bevel=0.08)                  # pad under the letters
+    for k in range(2):                                                                # front steps
+        box((0.9 - k * 0.12, 0.16, 0.08), (0, -0.62 + k * 0.12, 0.04 + k * 0.08), "StageStone", bevel=0.02)
+    petals = ("PetalPink", "PetalYellow", "PetalWhite", "PetalBlue")
+    for side in (-1, 1):                                                              # flower beds
+        cx = side * 1.35
+        box((1.5, 0.24, 0.1), (cx, -0.4, 0.17), "Wood", bevel=0.02)
+        box((1.42, 0.18, 0.04), (cx, -0.4, 0.22), "Trunk")
+        for i in range(9):
+            x = cx - 0.62 + i * 0.155
+            ico(0.06, (x, -0.38, 0.27), "Leaf" if i % 2 else "LeafLight", sub=1, jitter=0.1)
+            n = len(_built)
+            _flower(petals[(i + (side > 0)) % 4])
+            for o in _built[n:]:
+                o.scale = (0.55, 0.55, 0.55)
+                o.location = (x + o.location.x * 0.55 + 0.03, -0.42 + o.location.y * 0.55, 0.22 + o.location.z * 0.55)
+        for x in (cx - 0.55, cx + 0.55):                                              # uplights on the lower tier
+            cyl(0.045, 0.05, (x, -0.6, 0.145), "Lamp", verts=10)
+            cyl(0.03, 0.02, (x, -0.6, 0.175), "Bulb", verts=10)
+        ico(0.2, (side * 2.15, 0.15, 0.25), "Leaf", sub=2, scale=(1, 1.4, 0.9), jitter=0.06)  # end hedges
+        ico(0.13, (side * 2.2, 0.0, 0.36), "LeafLight", sub=2, jitter=0.06)
+        cyl(0.06, 0.5, (side * 1.95, 0.45, 0.37), "Plinth", verts=12)                # little end posts with orbs
+        sphere(0.09, (side * 1.95, 0.45, 0.68), "BrandLight", seg=14, rings=10)
 
 @asset
 def goface_gate():

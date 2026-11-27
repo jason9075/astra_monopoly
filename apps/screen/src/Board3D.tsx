@@ -220,11 +220,9 @@ function Zones() {
       <RoundedBox args={[3.2, 0.1, 3.4]} radius={0.04} position={[JAIL_POS[0], 0.06, JAIL_POS[1] + 1.6]} receiveShadow>
         <meshToonMaterial key={j ? 'tex' : 'flat'} color={j ? '#fff' : '#9aa0ad'} map={j ?? undefined} />
       </RoundedBox>
-      <Html zIndexRange={[0, 0]} position={[JAIL_POS[0], 3.4, JAIL_POS[1] - 1.7]} center distanceFactor={8}><div className="zonelabel">🚔 監獄</div></Html>
       <RoundedBox args={[3.2, 0.1, 3.4]} radius={0.04} position={[HOSP_POS[0], 0.06, HOSP_POS[1] + 1.6]} receiveShadow>
         <meshToonMaterial key={h ? 'tex' : 'flat'} color={h ? '#fff' : '#d8eef2'} map={h ?? undefined} />
       </RoundedBox>
-      <Html zIndexRange={[0, 0]} position={[HOSP_POS[0], 3.4, HOSP_POS[1] - 1.7]} center distanceFactor={8}><div className="zonelabel">🏥 醫院</div></Html>
     </>
   );
 }
