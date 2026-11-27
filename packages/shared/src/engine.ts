@@ -176,6 +176,7 @@ function endTurn(c: Ctx) {
       log(c, 'release', { player: p.id });
     }
   }
+  macroNews(c);
   familyAI(c);
   s.step++;
   recordWealth(s);
@@ -198,6 +199,29 @@ function endTurn(c: Ctx) {
     setPhase(c, 'WAIT_ROLL');
     c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 });
   }
+}
+
+/**
+ * Market news: with probability game.macroChance a turn end draws the next item off the news pile
+ * (Config.macro, reshuffled when empty) and moves those sectors on the spot. The fx carries the
+ * character's name and emoji so the screen needs no extra config.
+ */
+function macroNews(c: Ctx) {
+  const { s, g } = c;
+  const list = c.cfg.macro ?? [];
+  // no rng draw when news is off: seeded games without news replay exactly as before
+  if (!list.length || !g.macroChance || c.rng.next() >= g.macroChance) return;
+  if (!s.deckMacro?.length) s.deckMacro = c.rng.shuffle(list.map(m => m.id));
+  const id = s.deckMacro.shift()!;
+  const ev = list.find(m => m.id === id) ?? list[0];
+  const moves = ev.effects.map(e => {
+    const before = s.stocks[e.sector].price;
+    applyShock(s, g, e.sector, e.pct); touchHistory(s, e.sector);
+    return { sector: e.sector, pct: e.pct, before, after: s.stocks[e.sector].price };
+  });
+  const ch = c.cfg.characters?.find(x => x.id === ev.character);
+  log(c, 'macro', { macro: ev.id, title: ev.title, character: ev.character });
+  c.fx.push({ type: 'fx:macro', id: ev.id, title: ev.title, text: ev.text, character: ev.character, name: ch?.name ?? ev.character, emoji: ch?.emoji ?? '📰', moves, duration: 0 });
 }
 
 /** Unclaimed family characters make their (personality-driven) move once per step. */
@@ -286,7 +310,6 @@ function payRent(c: Ctx, tile: Tile) {
   waitEnd(c, { type: 'fx:rent', tile: tile.id, amount: total, share, payers: payers.map(p => p.id), gains, fromTeam: curTeam(s).id, toTeam: prop.teamId, duration: secs(3500) });
 }
 
-function hasStock(card: Card) { return card.effects.some(e => e.type === 'stock'); }
 
 /** Event tile: announce it and wait; the card is drawn only when someone presses 翻開. */
 function promptCard(c: Ctx) {
@@ -304,18 +327,16 @@ function drawCard(c: Ctx) {
   const good = c.rng.next() < pGood(k, g);
   const key = good ? 'deckGood' : 'deckOther';
   const tone = good ? (x: Card) => x.tone === 'good' : (x: Card) => x.tone !== 'good';
-  if (s[key].length === 0) {
-    s[key] = c.rng.shuffle(c.cfg.cards.filter(tone).map(x => x.id));
-  }
-  // stock side-effects only ~stockEventChance of draws: push a rejected stock card to the bottom
+  // ids left in a saved deck from an older cards.json are skipped; an empty pile is reshuffled
   let card: Card | undefined;
-  for (let i = 0; i < s[key].length; i++) {
+  while (!card) {
+    if (s[key].length === 0) {
+      const pool = c.cfg.cards.filter(tone);
+      s[key] = c.rng.shuffle((pool.length ? pool : c.cfg.cards).map(x => x.id));
+    }
     const id = s[key].shift()!;
-    const cand = c.cfg.cards.find(x => x.id === id)!;
-    if (hasStock(cand) && c.rng.next() >= g.stockEventChance && i < s[key].length) { s[key].push(id); continue; }
-    card = cand; break;
+    card = c.cfg.cards.find(x => x.id === id);
   }
-  if (!card) card = c.cfg.cards.find(x => x.id === s[key].shift()!)!;
   s.pending = { kind: 'card', cardId: card.id };
   s.lastCard = { cardId: card.id, rollerId: roller.id, effects: card.effects };
   const summary: Fx[] = [];
@@ -730,14 +751,14 @@ export function crowdHoldings(s: GameState): Record<Sector, { shares: number; pe
   return Object.fromEntries(SECTORS.map(x => [x, { shares: hs.reduce((a, p) => a + Math.max(0, p.shares[x]), 0), people: hs.filter(p => p.shares[x] > 0).length }])) as Record<Sector, { shares: number; people: number }>;
 }
 export function snapshotFor(state: GameState, viewer: string): any {
-  if (viewer === 'screen' || viewer === 'host') return { ...state, rngState: 0, deckGood: [], deckOther: [] };
+  if (viewer === 'screen' || viewer === 'host') return { ...state, rngState: 0, deckGood: [], deckOther: [], deckMacro: [] };
   const me = state.players[viewer];
   const players: Record<string, Player> = {};
   for (const [id, p] of Object.entries(state.players)) {
     players[id] = id === viewer ? p : { ...p, cash: 0, shares: zeroShares() };
   }
   return {
-    ...state, players, rngState: 0, deckGood: [], deckOther: [], log: [],
+    ...state, players, rngState: 0, deckGood: [], deckOther: [], deckMacro: [], log: [],
     // only your own wealth curve until the game is settled, then everyone's for the overview
     wealth: state.phase === 'SETTLEMENT' ? state.wealth : state.wealth?.map(w => ({ ...w, values: { [viewer]: w.values[viewer] } })),
     boss: me?.role === 'boss' ? state.boss : { lastTradeRound: state.boss.lastTradeRound, records: [], gifts: [] },

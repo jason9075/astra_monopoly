@@ -36,17 +36,23 @@ export type CardEffect =
   | { type: 'jail' | 'hospital'; target: 'roller' | 'team' | 'all' }
   | { type: 'move'; target: 'team'; steps: number }
   | { type: 'boss'; amount: number };
-export interface Card { id: string; title: string; text: string; tone: 'good' | 'bad' | 'neutral'; effects: CardEffect[] }
+/** 命運卡: drawn on a 命運 tile, affects only the player who landed there (cash, jail, hospital, a few steps). */
+export interface Card { id: string; title: string; text: string; tone: 'good' | 'bad'; effects: CardEffect[] }
+
+/** Market news starring one of the celebrity characters: breaks at random at a turn end and only moves stock prices. */
+export interface MacroEvent { id: string; character: string; title: string; text: string; effects: { sector: Sector; pct: number }[] }
 
 export interface PlayerConfig { id: string; name: string; role: 'staff' | 'boss'; avatar: string }
 /** AI trading personality for an unclaimed family character. */
-export type FamilyStyle = 'tariff' | 'momentum' | 'tech' | 'meme' | 'follower' | 'steady' | 'contrarian' | 'value';
+export type FamilyStyle = 'tariff' | 'momentum' | 'tech' | 'meme' | 'follower' | 'steady' | 'contrarian' | 'value' | 'inverse';
 /** Celebrity characters for employees' family: they only trade stocks; unclaimed ones are played by the AI. */
 export interface CharacterConfig { id: string; name: string; emoji: string; tagline: string; style: FamilyStyle; favorite: Sector[]; activity: number }
 
 export interface GameConfig {
   startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
-  stockEventChance: number; rentRate: number; rentMultiplier: number; maxLevel: number;
+  /** chance that market news (Config.macro) breaks at the end of a turn; 0 / unset = never */
+  macroChance?: number;
+  rentRate: number; rentMultiplier: number; maxLevel: number;
   upgradeCostRate: number; diceCount: number;
   /** minigame prize per person by grade; defaults to DEFAULT_MINI_PRIZE */
   minigamePrize?: Record<'S' | 'A' | 'B' | 'C', number>;
@@ -68,7 +74,7 @@ export interface GameConfig {
   };
   hostPin: string;
 }
-export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[]; characters?: CharacterConfig[] }
+export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[]; characters?: CharacterConfig[]; macro?: MacroEvent[] }
 
 export type MiniKind = 'catch' | 'whack' | 'rps' | 'clicker';
 export interface MiniState {
@@ -109,6 +115,8 @@ export interface GameState {
   /** history: one point per step; candles: daily OHLC (d < 0 = pre-game backstory, d = round) */
   stocks: Record<Sector, { price: number; history: number[]; candles?: Candle[] }>;
   deckGood: string[]; deckOther: string[];
+  /** market-news draw pile (MacroEvent ids); unset in old saves */
+  deckMacro?: string[];
   rngState: number;
   pending: Pending;
   minigame: MiniState | null;

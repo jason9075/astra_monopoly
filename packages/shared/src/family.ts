@@ -65,6 +65,12 @@ export function familyDecision(s: GameState, p: Player, ch: CharacterConfig, ope
       if (!last || last.round < s.round - 1) return rng.next() < 0.3 ? buy(pick(fav), 0.1) : null;
       return last.side === 'buy' ? buy(last.sector, 0.3) : sell(last.sector, 1);
     }
+    case 'inverse': { // the 反指標: always a day late — piles into today's top gainer, panic-dumps whatever dipped
+      const dipped = mine.find(x => lastMove(s, x) < 0);
+      if (dipped) return sell(dipped, 1);
+      const hot = [...SECTORS].sort((a, b) => lastMove(s, b) - lastMove(s, a))[0];
+      return lastMove(s, hot) > 0.01 ? buy(hot, 0.4) : null;
+    }
     case 'tariff': // loud and big: flip a favourite in or out
       if (mine.length && rng.next() < 0.5) return sell(pick(mine), 1);
       return buy(pick(fav), 0.35);

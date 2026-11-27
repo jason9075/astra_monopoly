@@ -192,11 +192,11 @@ function GameTab({ state, player }: { state: GameState; player: Player }) {
   if (phase === 'CARD' && state.pending.kind === 'cardReveal') {
     const r = state.rollerId ? state.players[state.rollerId] : null;
     return r?.id === player.id
-      ? <><div className="card"><h2>🃏 你踩到事件格!</h2><div className="mut">按下去揭曉這張事件卡(主持人也能在主畫面翻)</div></div>
-          <button className="big" onClick={() => send('card:reveal')}>🃏 翻開事件卡</button></>
-      : <div className="card"><h2>🃏 事件格</h2><div className="mut">等 {r?.name ?? '擲骰者'} 翻牌…看主畫面</div></div>;
+      ? <><div className="card"><h2>🔮 你踩到命運格!</h2><div className="mut">按下去揭曉這張命運卡(主持人也能在主畫面翻)</div></div>
+          <button className="big" onClick={() => send('card:reveal')}>🔮 翻開命運卡</button></>
+      : <div className="card"><h2>🔮 命運格</h2><div className="mut">等 {r?.name ?? '擲骰者'} 翻牌…看主畫面</div></div>;
   }
-  if (phase === 'CARD' && state.lastCard) return <div className="card"><h2>🃏 事件卡</h2><div className="mut">看主畫面</div></div>;
+  if (phase === 'CARD' && state.lastCard) return <div className="card"><h2>🔮 命運卡</h2><div className="mut">看主畫面</div></div>;
   return <div className="card"><h2>{team.name} 行動中</h2><div className="mut">看主畫面</div></div>;
 }
 

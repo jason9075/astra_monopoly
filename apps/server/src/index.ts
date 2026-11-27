@@ -48,7 +48,9 @@ app.use('/avatars', express.static(join(configDir, 'avatars')));
 app.use('/textures', express.static(join(configDir, 'textures')));
 app.use('/brand', express.static(join(configDir, 'brand')));
 app.use('/models', express.static(join(configDir, 'models')));
-app.get('/api/config', (_q, r) => void r.json({ testMode, publicUrl, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined } }));
+app.get('/api/config', (_q, r) => void r.json({ testMode, publicUrl, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined },
+  // test page 特殊一覽: full fate cards and market news (only in test mode; the deck order stays server-side)
+  ...(testMode ? { specials: { cards: cfg.cards, macro: cfg.macro ?? [] } } : {}) }));
 // who's still free to pick on the phone login (claimed characters show whose family they are)
 app.get('/api/characters', (_q, r) => void r.json((cfg.characters ?? []).map(ch => {
   const p = game.state.players[ch.id];

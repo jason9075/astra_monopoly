@@ -28,6 +28,7 @@ export function App() {
   const rumor = live(fx, 'fx:rumor', now, 3000);
   const gift = live(fx, 'fx:gift', now, 3000);
   const famJoin = live(fx, 'fx:familyJoin', now, 4000);
+  const news = live(fx, 'fx:macro', now, NEWS_MS);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
   const team = state.teams[state.currentTeam];
@@ -59,6 +60,7 @@ export function App() {
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🧧 Gary 發了紅包 <Gf v={gift.amount} />!</div>}
       {famJoin && <div className="toast big">{state.players[famJoin.player]?.emoji} {nameOf(famJoin.player)} 上線了!({nameOf(famJoin.familyOf)} 的家屬,AI 退場)</div>}
+      {news && <NewsFlash key={news.t0} news={news} />}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
       <HostPanel state={state} />
@@ -67,7 +69,7 @@ export function App() {
 }
 
 function TopBar({ state, teamName, color }: { state: GameState; teamName: string; color: string }) {
-  const label: Record<string, string> = { LOBBY: '等待玩家', TEAM_DRAW: '分組抽籤', WAIT_ROLL: '擲骰', MOVING: '移動中', BUY_DECISION: '決策中', CARD: '事件卡', MINIGAME: '小遊戲', END_TURN: '結算中', PAUSED: '暫停', SETTLEMENT: '結算' };
+  const label: Record<string, string> = { LOBBY: '等待玩家', TEAM_DRAW: '分組抽籤', WAIT_ROLL: '擲骰', MOVING: '移動中', BUY_DECISION: '決策中', CARD: '命運卡', MINIGAME: '小遊戲', END_TURN: '結算中', PAUSED: '暫停', SETTLEMENT: '結算' };
   return <div className="topbar"><img className="logoimg" src="/brand/astra_logo.svg" alt="astra" /><span className="logo">盛星大富翁</span><span>第 {state.round + 1} 天 · 步 {state.step}</span>
     {state.phase !== 'LOBBY' && state.phase !== 'SETTLEMENT' && <span style={{ color }}>● {teamName}</span>}<span className="pill">{label[state.phase]}</span></div>;
 }
@@ -187,6 +189,28 @@ function BuyInfo({ state, hostOk }: { state: GameState; hostOk: boolean }) {
 }
 
 /** The drawn card, open until the host presses 繼續 (drawn from state, so it survives a reload). */
+const NEWS_MS = 8000; // how long market news stays up (it never blocks the game)
+
+/** Market-news flash: a celebrity character moved the market at the end of the last turn. */
+function NewsFlash({ news }: { news: TimedFx }) {
+  const moves = news.moves as { sector: string; pct: number; before: number; after: number }[];
+  return (
+    <div className="news">
+      <div className="newstag">📰 市場快訊</div>
+      <div className="newsbody">
+        <div className="newswho"><span className="newsemoji">{news.emoji}</span>{news.name}</div>
+        <h2>{news.title}</h2>
+        <p>{news.text}</p>
+        <div className="newsmoves">{moves.map(m => (
+          <span key={m.sector} className={m.pct > 0 ? 'up' : 'down'}>
+            <b style={{ color: SECTOR_COLOR[m.sector] }}>{SECTOR_NAME[m.sector]}</b> {m.pct > 0 ? '▲' : '▼'}{Math.abs(m.pct)}% <small>{m.before.toFixed(1)} → {m.after.toFixed(1)}</small>
+          </span>
+        ))}</div>
+      </div>
+    </div>
+  );
+}
+
 function CardView({ state, hostOk, nameOf }: { state: GameState; hostOk: boolean; nameOf: (id: string) => string }) {
   const [msg, setMsg] = useState('');
   const lc = state.lastCard;
@@ -203,7 +227,7 @@ function CardView({ state, hostOk, nameOf }: { state: GameState; hostOk: boolean
     return '';
   });
   return (
-    <div className={'overlay cardv ' + c.tone}><div className="cardbox"><div className="mut">事件卡 · {lc.rollerId ? nameOf(lc.rollerId) : ''}</div><h1>{c.title}</h1><p>{c.text}</p>
+    <div className={'overlay cardv ' + c.tone}><div className="cardbox"><div className="mut">命運卡 · {lc.rollerId ? nameOf(lc.rollerId) : ''}</div><h1>{c.title}</h1><p>{c.text}</p>
       <ul>{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
       {hostOk ? <button className="startbtn" onClick={close}>繼續 ▶</button> : <div className="mut">等主持人按繼續…</div>}
       {msg && <div className="err">{msg}</div>}</div></div>
@@ -289,10 +313,10 @@ function CardPrompt({ state, hostOk, nameOf }: { state: GameState; hostOk: boole
   const flip = async () => { const r = await send('host:cardReveal'); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   return (
     <div className="overlay cardv prompt">
-      <div className="cardback"><div className="q">❓</div><div className="lbl">事件卡</div></div>
-      <h1><b style={{ color: team?.color }}>{state.rollerId ? nameOf(state.rollerId) : team?.name}</b> 踩到事件格!</h1>
+      <div className="cardback"><div className="q">🔮</div><div className="lbl">命運卡</div></div>
+      <h1><b style={{ color: team?.color }}>{state.rollerId ? nameOf(state.rollerId) : team?.name}</b> 踩到命運格!</h1>
       <div className="mut">會是好運還是厄運?</div>
-      {hostOk ? <button className="startbtn" onClick={flip}>翻開事件卡 ▶</button> : <div className="mut">等待翻牌…</div>}
+      {hostOk ? <button className="startbtn" onClick={flip}>翻開命運卡 ▶</button> : <div className="mut">等待翻牌…</div>}
       {state.rollerId && <div className="mut">{nameOf(state.rollerId)} 也可以在手機上翻牌</div>}
       {msg && <div className="err">{msg}</div>}
     </div>

@@ -4,7 +4,7 @@
   "salary": 1000,
   "hospitalFee": 500,
   "buyDecisionSeconds": 15,
-  "stockEventChance": 0.4,
+  "macroChance": 0.3,
   "rentRate": 0.4,
   "rentMultiplier": 2,
   "maxLevel": 2,

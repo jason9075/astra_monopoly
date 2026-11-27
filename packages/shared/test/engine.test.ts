@@ -27,8 +27,46 @@ describe('config', () => {
     expect(cfg.board).toHaveLength(50);
     const n = (t: string) => cfg.board.filter(x => x.type === t).length;
     expect([n('start'), n('land'), n('event'), n('game')]).toEqual([1, 35, 9, 5]);
-    expect(cfg.cards.length).toBeGreaterThanOrEqual(40);
+    expect(cfg.cards.length).toBeGreaterThanOrEqual(30);
     expect(cfg.players).toHaveLength(16);
+  });
+});
+
+describe('命運 cards and market news', () => {
+  const macro = rd('macro.json') as NonNullable<Config['macro']>;
+  it('命運 cards only touch the player who drew them', () => {
+    for (const c of cfg.cards) for (const e of c.effects) {
+      expect(e.type, c.id).not.toBe('stock');
+      if ('target' in e && e.type !== 'move') expect(e.target, c.id).toBe('roller');
+    }
+  });
+  it('market news stars a known character and only moves stocks', () => {
+    const ids = new Set(cfg.characters!.map(c => c.id));
+    expect(macro.length).toBeGreaterThanOrEqual(20);
+    for (const m of macro) {
+      expect(ids.has(m.character), m.id).toBe(true);
+      expect(m.effects.length, m.id).toBeGreaterThan(0);
+      for (const e of m.effects) expect(SECTORS).toContain(e.sector);
+    }
+  });
+  it('news breaks at a turn end with macroChance and moves its sectors', () => {
+    const news: Config = { ...cfg, macro, game: { ...cfg.game, macroChance: 1 } };
+    let s = initState(news, 5);
+    for (const a of [{ type: 'host:start' }, { type: 'host:drawTeams' }, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }] as Action[]) s = reduce(s, a, news).state;
+    const fx: any[] = [];
+    s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news).state;
+    let g = 0;
+    while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
+      const r = s.phase === 'BUY_DECISION' ? reduce(s, { type: 'land:timeout', step: s.step }, news)
+        : s.phase === 'MINIGAME' ? { state: tickMini(s, 100), fx: [] } : reduce(s, adv(s), news);
+      s = r.state; fx.push(...r.fx);
+    }
+    const f = fx.find(x => x.type === 'fx:macro');
+    expect(f).toBeTruthy();
+    const ev = macro.find(m => m.id === f.id)!;
+    expect(f.name).toBe(cfg.characters!.find(c => c.id === ev.character)!.name);
+    for (const m of f.moves) expect(Math.sign(m.after - m.before)).toBe(Math.sign(m.pct));
+    expect(s.log.some(e => e.kind === 'macro')).toBe(true);
   });
 });
 
@@ -366,7 +404,7 @@ describe('board representative (one model per team)', () => {
   it('hands over to the next active teammate when the rep is held; null when all are held', () => {
     const s = start(4);
     const team = s.teams[0];
-    const ms = Object.values(s.players).filter(p => p.teamId === team.id);
+    const ms = teamMembers(s, team.id); // seat (rotation) order, which ensureRep walks
     team.repId = ms[1].id;
     ms[1].status = 'jail'; ensureRep(s, team.id);
     expect(team.repId).toBe(ms[2].id);           // next in member order
@@ -685,5 +723,19 @@ describe('daily prices', () => {
     }
     expect(days).toBe(6);
     expect(moved).toBe(6);
+  });
+});
+
+describe('saved decks', () => {
+  it('skips card ids that are no longer in cards.json', () => {
+    let s = start(3);
+    s.deckGood = ['gone-1', 'gone-2']; s.deckOther = ['gone-3'];
+    const team = s.teams[s.currentTeam];
+    s.phase = 'MOVING'; s.rollerId = teamMembers(s, team.id)[0].id;
+    s.pending = { kind: 'land', tileId: cfg.board.find(t => t.type === 'event')!.id };
+    s = step(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }).state;
+    const r = step(s, { type: 'card:reveal' });
+    expect(r.error).toBeUndefined();
+    expect(cfg.cards.some(c => c.id === r.state.lastCard?.cardId)).toBe(true);
   });
 });

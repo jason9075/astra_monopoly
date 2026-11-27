@@ -102,7 +102,7 @@ function TileBase({ tile, owner }: { tile: Config['board'][number]; owner?: { co
         </RoundedBox>
       </group>
       {on('html') && <group position={[lx, 0.08, lz]}><Html zIndexRange={[0, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}>
-        <div className={'tilelabel ' + tile.type}>{tile.type === 'land' ? tile.name : tile.type === 'start' ? '🏁 ' + tile.name : tile.type === 'event' ? '❓ 事件' : '🎮 遊戲'}{tile.price ? <small><Gf v={tile.price} /></small> : null}</div>
+        <div className={'tilelabel ' + tile.type}>{tile.type === 'land' ? tile.name : tile.type === 'start' ? '🏁 ' + tile.name : tile.type === 'event' ? '🔮 命運' : '🎮 遊戲'}{tile.price ? <small><Gf v={tile.price} /></small> : null}</div>
       </Html></group>}
     </group>
   );

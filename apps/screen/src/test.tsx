@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { send, socket, useScreen } from './net';
+import { MINI_INFO, MINI_KINDS, type Card, type CardEffect, type MacroEvent } from '@astra/shared';
+import { SECTOR_NAME } from './layout';
 import { WealthTable } from './WealthTable';
 import './style.css';
 
@@ -33,6 +35,7 @@ function TestPage() {
   const [fast, setFast] = useState(false);
   const [days, setDays] = useState(5);
   const [table, setTable] = useState(false);
+  const [specials, setSpecials] = useState(false);
   useEffect(() => { const f = (st: any) => setAuto(st); socket.on('test:autoState', f); return () => { socket.off('test:autoState', f); }; }, []);
   const toggleAuto = () => socket.emit('test:auto', { on: !auto?.on, fast, days }, (r: any) => r && setAuto(r));
   if (!cfg) return <div style={{ padding: 20 }}>連線中…</div>;
@@ -63,6 +66,7 @@ function TestPage() {
           {auto?.last && <span className="autolast" title={auto.last}>{auto.last}</span>}
         </span>
         <button onClick={() => setTable(t => !t)}>{table ? '收起資產表' : '📊 資產一覽'}</button>
+        <button onClick={() => setSpecials(t => !t)}>{specials ? '收起特殊一覽' : '🎴 特殊一覽'}</button>
         <span className="err">{msg}</span>
         <span className="grow" />
         <span className="mut" title="0 天 = 不自動結算">不需 PIN · 手機視窗免登入</span>
@@ -73,6 +77,43 @@ function TestPage() {
         <Phone players={ps} value={b} onChange={setB} state={state} />
       </div>
       {table && state && <div className="tpanel"><WealthTable state={state} board={cfg.board} /></div>}
+      {specials && <div className="tpanel"><Specials cfg={cfg as any} /></div>}
+    </div>
+  );
+}
+
+const signed = (n: number) => (n > 0 ? '+' : '') + n.toLocaleString();
+/** One fate-card effect in words (they all hit the player who drew it). */
+function effectText(e: CardEffect): string {
+  switch (e.type) {
+    case 'cash': return `GF ${signed(e.amount)}`;
+    case 'jail': return '坐牢';
+    case 'hospital': return '住院';
+    case 'move': return e.steps > 0 ? `前進 ${e.steps} 格` : `後退 ${-e.steps} 格`;
+    case 'boss': return `Gary ${signed(e.amount)}`;
+    case 'stock': return `${SECTOR_NAME[e.sector]} ${signed(e.pct)}%`;
+  }
+}
+const TONE: Record<Card['tone'], string> = { good: '好', bad: '壞' };
+
+/** 特殊一覽: the minigames, the 命運 cards and the market news (事件) as configured right now. */
+function Specials({ cfg }: { cfg: { game?: { macroChance?: number }; characters?: { id: string; name: string; emoji: string }[]; specials?: { cards: Card[]; macro: MacroEvent[] } } }) {
+  const sp = cfg.specials ?? { cards: [], macro: [] };
+  const who = (id: string) => { const c = cfg.characters?.find(x => x.id === id); return c ? `${c.emoji} ${c.name}` : id; };
+  return (
+    <div className="specials">
+      <h3>🎮 遊戲({MINI_KINDS.length})</h3>
+      <table><thead><tr><th>名稱</th><th>誰玩</th><th>玩法</th><th>獎勵</th></tr></thead><tbody>
+        {MINI_KINDS.map(k => { const m = MINI_INFO[k]; return <tr key={k}><td><b>{m.name}</b></td><td>{m.who}</td><td>{m.how}</td><td>{m.reward}</td></tr>; })}
+      </tbody></table>
+      <h3>🔮 命運({sp.cards.length})<small>踩到命運格的人抽一張,只影響自己</small></h3>
+      <table><thead><tr><th></th><th>標題</th><th>敘述</th><th>效果</th></tr></thead><tbody>
+        {sp.cards.map(c => <tr key={c.id} className={c.tone}><td>{TONE[c.tone]}</td><td><b>{c.title}</b></td><td>{c.text}</td><td>{c.effects.map(effectText).join('、')}</td></tr>)}
+      </tbody></table>
+      <h3>📰 事件({sp.macro.length})<small>每回合結束有 {Math.round((cfg.game?.macroChance ?? 0) * 100)}% 機率發生,只影響股價(game.json macroChance)</small></h3>
+      <table><thead><tr><th>角色</th><th>標題</th><th>敘述</th><th>股價</th></tr></thead><tbody>
+        {sp.macro.map(m => <tr key={m.id}><td>{who(m.character)}</td><td><b>{m.title}</b></td><td>{m.text}</td><td>{m.effects.map(e => `${SECTOR_NAME[e.sector]} ${signed(e.pct)}%`).join('、')}</td></tr>)}
+      </tbody></table>
     </div>
   );
 }

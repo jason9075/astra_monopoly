@@ -29,7 +29,7 @@ html,body,#root{margin:0;height:100%;background:#1a1a1a;overflow:hidden;font-fam
 .toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);background:#fffffff5;color:var(--fg);border-radius:15px;box-shadow:0 5px 0 var(--acc) inset,0 4px 16px #0004;padding:12px 24px;font-size:26px;z-index:8}.toast.big{font-size:30px;top:120px}
 .rumor{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:64px;font-weight:900;color:var(--acc);text-shadow:0 0 20px var(--cta),0 3px 0 var(--fg);z-index:9;animation:blink .6s infinite alternate}@keyframes blink{to{opacity:.55}}
 .cardv{background:#141a33c4}.cardbox{background:#fff;color:var(--fg);border-radius:24px;padding:32px 48px;min-width:560px;max-width:760px;border-top:14px solid var(--acc);box-shadow:0 10px 40px #0005}.cardbox .mut{color:var(--mut)}
-.cardv.good .cardbox{border-color:var(--acc)}.cardv.bad .cardbox{border-color:var(--red)}.cardv.neutral .cardbox{border-color:var(--navy)}
+.cardv.good .cardbox{border-color:var(--acc)}.cardv.bad .cardbox{border-color:var(--red)}
 .cardbox h1{font-size:46px}.cardbox p{font-size:26px;margin:0}.cardbox ul{text-align:left;font-size:22px}
 button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12px;border:0;background:var(--navy);color:#fff;font-weight:600;cursor:pointer}button:hover{filter:brightness(1.08)}button.danger{background:var(--red)}
 .host{position:absolute;left:14px;bottom:12px;z-index:30}.hbtn{opacity:.45;background:#fff;color:var(--fg)}.hbtn:hover{opacity:1}
@@ -106,6 +106,10 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .wealth .ledger{max-height:240px;overflow:auto;display:grid;gap:2px;font-size:13px}
 .wealth .ledger div{display:grid;grid-template-columns:60px 1fr 90px;gap:8px}.wealth .ledger b{text-align:right}
 .tpanel{height:42vh;overflow:auto;background:var(--cream2);border-top:3px solid var(--acc);padding:10px 14px}
+.specials{color:#2b2b33}.specials h3{margin:10px 0 6px}.specials h3 small{font-weight:400;color:#777;margin-left:10px;font-size:13px}
+.specials table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:8px}
+.specials th,.specials td{border-bottom:1px solid #0001;padding:4px 8px;text-align:left;vertical-align:top}
+.specials tr.good td:first-child{color:var(--green,#2a9d5b)}.specials tr.bad td:first-child{color:var(--red)}
 .tbar .auto{display:flex;gap:6px;align-items:center;padding:2px 8px;border-radius:8px;background:var(--cream2);border:1px solid var(--line)}
 .tbar .auto.on{background:var(--cream);border-color:var(--acc)}
 .tbar .auto input[type=number]{width:52px;font-size:14px;padding:2px 4px}
@@ -157,3 +161,12 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 @keyframes cardin{from{transform:translateY(60px) rotate(-12deg) scale(.6);opacity:0}to{transform:none;opacity:1}}
 @keyframes wobble{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 .bk.static{position:static;transform:none;border:2px solid}
+/* market news flash (fx:macro) */
+.news{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:min(720px,80vw);z-index:9;border-radius:16px;overflow:hidden;box-shadow:0 8px 28px #0006;animation:newsin .45s cubic-bezier(.2,1.4,.4,1)}
+.newstag{background:var(--red);color:#fff;font-weight:900;font-size:20px;padding:6px 18px;letter-spacing:2px}
+.newsbody{background:#fffffff7;padding:12px 20px 16px}
+.newswho{font-weight:800;color:#555;font-size:18px}.newsemoji{font-size:30px;margin-right:8px;vertical-align:middle}
+.news h2{margin:4px 0;font-size:30px;color:var(--fg)}.news p{margin:0 0 8px;font-size:19px;color:#333}
+.newsmoves{display:flex;gap:18px;flex-wrap:wrap;font-size:20px;font-weight:800}
+.newsmoves .up{color:var(--red)}.newsmoves .down{color:#1e9e5a}.newsmoves small{color:#777;font-weight:500;font-size:14px}
+@keyframes newsin{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
