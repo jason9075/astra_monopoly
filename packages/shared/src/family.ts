@@ -10,8 +10,11 @@ import type { Rng } from './rng';
 export interface FamilyOrder { sector: Sector; qty: number }
 
 const ratio = (s: GameState, sec: Sector, open: number) => s.stocks[sec].price / open;
-/** last step's move, from the price history */
+/** today's move so far (prices update once a day), from the daily candle */
 const lastMove = (s: GameState, sec: Sector) => {
+  const cs = s.stocks[sec].candles;
+  const today = cs?.[cs.length - 1];
+  if (today) return today.c / today.o - 1;
   const h = s.stocks[sec].history;
   return h.length > 1 ? h[h.length - 1] / h[h.length - 2] - 1 : 0;
 };

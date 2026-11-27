@@ -176,12 +176,19 @@ function endTurn(c: Ctx) {
       log(c, 'release', { player: p.id });
     }
   }
-  fluctuate(s, g, c.rng);
   familyAI(c);
   s.step++;
   recordWealth(s);
   s.currentTeam = (s.currentTeam + 1) % s.teams.length;
-  if (s.currentTeam === 0) { s.round++; for (const sec of SECTORS) updateCandle(s, sec); } // a new day opens a fresh candle
+  if (s.currentTeam === 0) {
+    // a new day opens a fresh candle, then the market moves once for the whole day (one random step per team turn,
+    // batched) — prices stay put between rolls so nobody has to watch the board every turn. Cards and Gary still
+    // move prices on the spot.
+    s.round++;
+    for (const sec of SECTORS) updateCandle(s, sec);
+    for (let k = 0; k < s.teams.length; k++) fluctuate(s, g, c.rng);
+    c.fx.push({ type: 'fx:newDay', round: s.round, duration: 0 });
+  }
   s.rollerId = null; s.pending = { kind: 'none' }; s.minigame = null; s.lastCard = null;
   c.fx.push({ type: 'fx:stocks', duration: 0 });
   if (s.settleRequested) return settle(c);

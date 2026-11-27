@@ -651,3 +651,29 @@ describe('event card reveal', () => {
     expect(s.phase).not.toBe('CARD');
   });
 });
+
+describe('daily prices', () => {
+  it('prices only drift when a new day opens (cards and Gary aside)', () => {
+    const quiet: Config = { ...cfg, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
+    let s = initState(quiet, 31);
+    s = reduce(s, { type: 'host:start' }, quiet).state;
+    s = reduce(s, { type: 'host:drawTeams' }, quiet).state;
+    s = reduce(s, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }, quiet).state;
+    const snap = () => SECTORS.map(x => s.stocks[x].price).join();
+    let moved = 0, days = 0;
+    for (let t = 0; t < 18; t++) {
+      const before = snap(), round = s.round;
+      s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, quiet).state;
+      let g = 0;
+      while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
+        if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, quiet).state;
+        else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
+        else s = reduce(s, adv(s), quiet).state;
+      }
+      if (s.round === round) expect(snap()).toBe(before);      // same day: frozen
+      else { days++; if (snap() !== before) moved++; }          // new day: the market moved
+    }
+    expect(days).toBe(6);
+    expect(moved).toBe(6);
+  });
+});
