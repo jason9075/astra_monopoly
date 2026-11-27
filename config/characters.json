@@ -7,5 +7,6 @@
   { "id": "lisasu",  "name": "Lisa Su",         "emoji": "💎", "tagline": "晶片一顆一顆穩穩疊",             "style": "tech",       "favorite": ["TECH"],                  "activity": 0.3 },
   { "id": "cook",    "name": "Tim Cook",            "emoji": "🍎", "tagline": "穩健分散,慢慢存",                "style": "steady",     "favorite": ["TECH", "TOUR", "FIN"],   "activity": 0.3 },
   { "id": "zuck",    "name": "Mark Zuckerberg", "emoji": "🥽", "tagline": "大家在賣?我來接",                "style": "contrarian", "favorite": ["TECH", "TOUR"],          "activity": 0.4 },
+  { "id": "dario",   "name": "Dario Amodei",    "emoji": "🧠", "tagline": "安全第一,穩穩加碼",               "style": "steady",     "favorite": ["TECH", "FIN"],           "activity": 0.35 },
   { "id": "buffett", "name": "Warren Buffett",         "emoji": "🥤", "tagline": "別人恐懼時我貪婪",               "style": "value",      "favorite": ["FIN", "ENERGY"],         "activity": 0.25 }
 ]
