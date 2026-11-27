@@ -17,10 +17,16 @@ export const PROP_NAMES = [
   'car_taxi', 'car_white', 'car_blue',
   'bank', 'hospital_bed', 'jail_cell', 'lily_pad', 'duck', 'fountain', 'pier',
 ] as const;
-export type PropName = (typeof PROP_NAMES)[number];
+
+/** Players with a personal pawn: tools/blender/people/<id>.py → villager_<id>.glb. */
+export const PEOPLE: readonly string[] = [
+  'gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joe', 'max', 'li', 'liv', 'tim',
+];
+export type PropName = (typeof PROP_NAMES)[number] | `villager_${string}`;
 const url = (n: string) => `/models/props/${n}.glb`;
 // useDraco=false: our GLBs aren't Draco-compressed, so never reach out to a decoder CDN at the venue.
-export const preloadProps = () => PROP_NAMES.forEach(n => useGLTF.preload(url(n), false));
+export const preloadProps = () =>
+  [...PROP_NAMES, ...PEOPLE.map(id => `villager_${id}`)].forEach(n => useGLTF.preload(url(n), false));
 
 // ---- toon look: three flat bands of light, like a storybook / AC-style render
 const gradient = (() => {

@@ -368,7 +368,15 @@ def cloud():
 
 @asset
 def villager():
-    # little round villager: big head, tiny body, stubby feet
+    villager_base()
+
+
+def villager_base(hair=True, sprout=True):
+    """Little round villager: big head, tiny body, stubby feet.
+
+    Personal pawns (tools/blender/people/<id>.py) call this with hair=False / sprout=False and add their own
+    hair, glasses, beard ... on top. Head: sphere r=0.36 centred at (0, 0, 0.86), face toward -Y.
+    """
     for x in (-0.11, 0.11):
         sphere(0.08, (x, -0.02, 0.06), "Shoe", scale=(1, 1.3, 0.7))
     sphere(0.25, (0, 0, 0.32), "Body", scale=(1, 0.9, 1.05), name="Body")
@@ -376,13 +384,14 @@ def villager():
         sphere(0.08, (x, 0, 0.36), "Body", scale=(0.8, 0.8, 1.2))
     sphere(0.36, (0, 0, 0.86), "Skin", seg=24, rings=16)
     # hair is a slightly larger sphere pushed back/up: it meets the face in one clean round hairline
-    sphere(0.38, (0, 0.045, 0.93), "Hair", seg=24, rings=16, name="Hair")
+    if hair:
+        sphere(0.38, (0, 0.045, 0.93), "Hair", seg=24, rings=16, name="Hair")
     for x in (-0.12, 0.12):
         sphere(0.045, (x, -0.345, 0.84), "Eye", scale=(0.8, 0.5, 1.1), seg=10, rings=6)
         sphere(0.05, (x * 1.6, -0.3, 0.75), "Cheek", scale=(1, 0.4, 0.6), seg=10, rings=6)
-    # sprout on top, a little AC charm
-    cyl(0.012, 0.1, (0, 0.02, 1.32), "Stem", verts=6)
-    sphere(0.05, (0.04, 0.02, 1.38), "LeafLight", scale=(1.4, 0.5, 0.6), seg=8, rings=4)
+    if sprout:  # a little AC charm on top
+        cyl(0.012, 0.1, (0, 0.02, 1.32), "Stem", verts=6)
+        sphere(0.05, (0.04, 0.02, 1.38), "LeafLight", scale=(1.4, 0.5, 0.6), seg=8, rings=4)
 
 
 PAL.update({
@@ -1939,6 +1948,30 @@ def export(name):
     return path
 
 
+# ---------------------------------------------------------------- personal pawns
+# One file per player: tools/blender/people/<id>.py defines build() using the helpers above
+# (villager_base, sphere, cyl, box, torus, PAL, _lin ...) and is exported as villager_<id>.glb.
+# exec'd in this module's namespace so every helper is in scope without an import cycle.
+_HERE = os.path.dirname(os.path.abspath(sys.argv[sys.argv.index("-P") + 1] if "-P" in sys.argv else __file__))
+PEOPLE_DIR = os.path.join(_HERE, "people")
+
+
+def _load_people():
+    if not os.path.isdir(PEOPLE_DIR):
+        return
+    for f in sorted(os.listdir(PEOPLE_DIR)):
+        if not f.endswith(".py") or f.startswith("_"):
+            continue
+        path = os.path.join(PEOPLE_DIR, f)
+        ns = dict(globals())
+        with open(path, encoding="utf-8") as fh:
+            exec(compile(fh.read(), path, "exec"), ns)
+        ASSETS[f"villager_{f[:-3]}"] = ns["build"]
+
+
+_load_people()
+
+
 def main():
     reset_scene()
     layout = []
@@ -1950,7 +1983,7 @@ def main():
         fn()
         path = export(name)
         tris = sum(len(p.vertices) - 2 for o in _built if o.type == "MESH" for p in o.data.polygons)
-        print(f"[props] {name:14s} objects={len(_built):2d} ~tris={tris:5d} -> {os.path.relpath(path)}")
+        print(f"[props] {name:16s} objects={len(_built):2d} ~tris={tris:5d} -> {os.path.relpath(path)}")
         layout.append(list(_built))
     if PREVIEW:
         render_preview(layout)

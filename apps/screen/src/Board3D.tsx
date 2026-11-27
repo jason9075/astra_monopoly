@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Config, GameState, Player, Team } from '@astra/shared';
 import type { TimedFx } from './net';
 import { HOSP_POS, JAIL_POS, PATH, TILE, faceInward, tileHeading, tileNormal, tilePos } from './layout';
-import { Prop, PropBoundary, preloadProps, type PropName } from './scene/Prop';
+import { PEOPLE, Prop, PropBoundary, preloadProps, type PropName } from './scene/Prop';
 import { useOptTexture } from './scene/textures';
 import { Decor, LOGO_Z } from './scene/Decor';
 import { Bursts, Butterflies, Petals } from './scene/Particles';
@@ -18,6 +18,9 @@ preloadProps();
 const TILE_TEX: Record<string, string> = { start: 'tile_start', event: 'tile_event', game: 'tile_game' };
 const HAIR = ['#4a3426', '#2b211c', '#7a4a2a', '#c98b4a', '#e8c37a', '#9a5b8f', '#3f5d8f', '#d06a5a'];
 const hairOf = (id: string) => HAIR[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HAIR.length];
+/** Personal pawn keeps its modelled hair colour; only the shirt (Body) takes the team colour. */
+const pawnOf = (id: string, color: string): { name: PropName; tint: Record<string, string> } =>
+  PEOPLE.includes(id) ? { name: `villager_${id}`, tint: { Body: color } } : { name: 'villager', tint: { Body: color, Hair: hairOf(id) } };
 const TOP = 0.22; // tile top surface
 
 /** world point offset from a tile centre: `out` along the outward normal, `along` the road. */
@@ -129,7 +132,7 @@ function Villager({ player, color, pos, label = true, lie = false }: { player: P
   return (
     <group ref={g} position={pos}>
       <group ref={body} scale={0.9}>
-        <group ref={pose}><Prop name="villager" tint={{ Body: color, Hair: hairOf(player.id) }} /></group>
+        <group ref={pose}><Prop {...pawnOf(player.id, color)} /></group>
       </group>
       {label && (
         <Html zIndexRange={[0, 0]} position={[0, 1.55, 0]} center distanceFactor={12} style={{ pointerEvents: 'none' }}>
