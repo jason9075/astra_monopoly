@@ -120,3 +120,25 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .restartbtn{position:fixed;bottom:18px;right:22px;z-index:59;font-size:20px;padding:12px 22px;background:var(--cta);box-shadow:0 4px 0 var(--cta-d)}
 .overlay.confirm .cardbox p{margin-bottom:18px}
 .coin img.bill{width:78px;height:39px;transform:rotate(-8deg)}
+
+/* manual team line-up (TEAM_DRAW) */
+.overlay.setup{background:#141a33e0;overflow:auto;justify-content:flex-start;padding:28px 20px}
+.overlay.setup>.mut{max-width:900px}
+.setup .teams{gap:18px;flex-wrap:wrap;justify-content:center}
+.setup .tcol{background:#fff;color:var(--fg);min-height:260px;width:260px;cursor:pointer;text-align:left;border-width:4px;opacity:.85}
+.setup .tcol.target{opacity:1;box-shadow:0 0 0 4px var(--acc),0 8px 24px #0006}
+.setup .tcol.empty{opacity:.55}
+.setup .tcol .mut{color:var(--mut);text-align:center;margin-top:30px}
+.setup .thead{display:flex;align-items:center;gap:6px}.setup .thead h2{flex:1;text-align:center;margin:4px 0;font-size:22px}
+.setup .member{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line);font-size:18px}
+.setup .member .seat{width:24px;height:24px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-size:13px;font-weight:800}
+.setup .member .nm{flex:1}.setup .member .nm.on::after,.setup .pool .chip.on::before{content:'●';color:#30a46c;margin-left:4px;font-size:12px}
+.setup .pool .chip.on::before{margin:0 4px 0 0}
+.setup button.mini{padding:2px 8px;font-size:14px;border-radius:8px;background:#eef0f6;color:var(--fg)}.setup button.mini:disabled{opacity:.3}
+.setup button.mini.x{background:#fde8ea;color:var(--red)}
+.setup .pool{max-width:960px}.setup .pool .chip{cursor:pointer;font-family:var(--font);color:#fff}
+.setup .pool .chip.on{background:#ffffff20;border-color:#30a46c;color:#fff;font-weight:400}
+.setup .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+.setup .startbtn:disabled{opacity:.4}
+.setup button.link{background:none;color:#c9cbd6;text-decoration:underline;font-weight:400;font-size:15px}
+.latecomer{display:flex;gap:6px;align-items:center;width:100%;flex-wrap:wrap}.latecomer select{font-size:16px;padding:6px;border-radius:8px}

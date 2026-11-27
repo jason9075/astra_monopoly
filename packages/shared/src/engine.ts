@@ -48,9 +48,14 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
 }
 
 // ---------- helpers ----------
-const staff = (s: GameState) => Object.values(s.players).filter(p => p.role === 'staff');
+const allStaff = (s: GameState) => Object.values(s.players).filter(p => p.role === 'staff');
+/** Staff who are in this game (on a team). Anyone the host left out just watches. */
+const staff = (s: GameState) => allStaff(s).filter(p => p.teamId);
 const bossPlayer = (s: GameState) => Object.values(s.players).find(p => p.role === 'boss') ?? null;
-const members = (s: GameState, teamId: string) => staff(s).filter(p => p.teamId === teamId);
+/** A team's members in roll order (seat), the order the host lined them up in. */
+export const teamMembers = (s: GameState, teamId: string) =>
+  allStaff(s).filter(p => p.teamId === teamId).sort((a, b) => (a.seat ?? 1e9) - (b.seat ?? 1e9));
+const members = teamMembers;
 const active = (s: GameState, teamId: string) => members(s, teamId).filter(p => p.status === 'active');
 const curTeam = (s: GameState) => s.teams[s.currentTeam];
 const tileOf = (c: Ctx, id: number): Tile => c.cfg.board[id];
@@ -382,9 +387,9 @@ function run(c: Ctx, a: Action) {
       setPhase(c, 'TEAM_DRAW'); return;
     case 'host:drawTeams': {
       if (s.phase !== 'TEAM_DRAW') fail('not drawing');
-      if (staff(s).some(p => p.teamId)) fail('already drawn');
-      const order = c.rng.shuffle(staff(s).map(p => p.id));
-      order.forEach((id, i) => (s.players[id].teamId = s.teams[i % s.teams.length].id));
+      if (staff(s).length) fail('already drawn');
+      const order = c.rng.shuffle(allStaff(s).map(p => p.id));
+      order.forEach((id, i) => { s.players[id].teamId = s.teams[i % s.teams.length].id; s.players[id].seat = Math.floor(i / s.teams.length); });
       // each team starts with a random member standing on the board, and they roll first
       for (const t of s.teams) {
         const ms = members(s, t.id);
@@ -394,6 +399,48 @@ function run(c: Ctx, a: Action) {
       s.wealth = []; recordWealth(s);
       log(c, 'teamDraw', { teams: Object.fromEntries(s.teams.map(t => [t.id, members(s, t.id).map(p => p.id)])) });
       c.fx.push({ type: 'fx:teamDraw', order, duration: secs(6000), phase: 'TEAM_DRAW' });
+      return;
+    }
+    case 'host:setTeams': {
+      if (s.phase !== 'TEAM_DRAW') fail('not drawing');
+      if (staff(s).length) fail('already drawn');
+      const seen = new Set<string>();
+      const lineup = (a.teams ?? []).map(t => {
+        const team = s.teams.find(x => x.id === t.id);
+        if (!team) fail('unknown team');
+        for (const id of t.members) {
+          if (s.players[id]?.role !== 'staff') fail('not staff');
+          if (seen.has(id)) fail('listed twice');
+          seen.add(id);
+        }
+        return { team: team!, ids: t.members };
+      }).filter(x => x.ids.length);
+      if (!lineup.length) fail('empty line-up');
+      if (new Set(lineup.map(x => x.team.id)).size !== lineup.length) fail('team listed twice');
+      for (const p of allStaff(s)) { p.teamId = null; delete p.seat; }
+      for (const { team, ids } of lineup) ids.forEach((id, i) => { s.players[id].teamId = team.id; s.players[id].seat = i; });
+      // turn order follows the line-up; teams nobody joined sit this game out
+      s.teams = lineup.map(x => x.team);
+      s.currentTeam = 0;
+      for (const t of s.teams) { t.repId = members(s, t.id)[0].id; t.rollIdx = 0; } // first in line stands on the board and rolls first
+      s.wealth = []; recordWealth(s);
+      log(c, 'teamDraw', { manual: true, teams: Object.fromEntries(s.teams.map(t => [t.id, members(s, t.id).map(p => p.id)])) });
+      // reveal row by row (1st of every team, then 2nd, ...)
+      const longest = Math.max(...lineup.map(x => x.ids.length));
+      const order = Array.from({ length: longest }, (_, i) => lineup.map(x => x.ids[i]).filter(Boolean)).flat();
+      c.fx.push({ type: 'fx:teamDraw', order, duration: secs(Math.min(6000, 1500 + order.length * 250)), phase: 'TEAM_DRAW' });
+      return;
+    }
+    case 'host:assign': {
+      if (['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(s.phase)) fail('not now');
+      const p = s.players[a.playerId], team = s.teams.find(t => t.id === a.teamId);
+      if (!p || p.role !== 'staff') fail('not staff');
+      if (p.teamId) fail('already on a team');
+      if (!team) fail('unknown team');
+      const ms = members(s, team.id);
+      p.teamId = team.id; p.seat = ms.length ? (ms[ms.length - 1].seat ?? ms.length - 1) + 1 : 0;
+      if (!team.repId) ensureRep(s, team.id);
+      log(c, 'assign', { player: p.id, team: team.id });
       return;
     }
     case 'host:pause':
@@ -494,6 +541,7 @@ function run(c: Ctx, a: Action) {
       if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
       const p = s.players[a.playerId];
       if (!p || p.role !== 'staff') fail('not an employee');
+      if (!p.teamId) fail('not in this game');
       if (p.status === 'jail') fail('assets frozen');
       if (!Number.isInteger(a.qty) || a.qty === 0 || !SECTORS.includes(a.sector)) fail('bad order');
       const price = s.stocks[a.sector].price;
@@ -552,7 +600,7 @@ function run(c: Ctx, a: Action) {
       const amt = Math.floor(a.amount);
       if (!(amt > 0) || b.cash < amt) fail('bad amount');
       const team = s.teams.find(t => t.id === a.to);
-      const recv = team ? members(s, team.id) : [s.players[a.to]].filter(p => p && p.role === 'staff');
+      const recv = team ? members(s, team.id) : [s.players[a.to]].filter(p => p && p.role === 'staff' && p.teamId);
       if (!recv.length) fail('no recipient');
       const each = Math.floor(amt / recv.length);
       const got: Record<string, number> = {};

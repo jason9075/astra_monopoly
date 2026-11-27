@@ -11,6 +11,8 @@ export interface Player {
   status: 'active' | 'jail' | 'hospital';
   heldUntilStep?: number;
   connected: boolean;
+  /** position in the team's roll rotation (set by the draw or the host's manual line-up) */
+  seat?: number;
 }
 export interface Team {
   id: string; name: string; position: number; color: string;
@@ -113,6 +115,10 @@ export interface Fx { type: string; duration: number; [k: string]: any }
 export type Action =
   | { type: 'conn'; playerId: string; connected: boolean }
   | { type: 'host:start' } | { type: 'host:drawTeams' }
+  /** manual line-up: team order = turn order, member order = roll order; empty teams sit out, unlisted staff don't play */
+  | { type: 'host:setTeams'; teams: { id: string; members: string[] }[] }
+  /** add a latecomer without a team to the end of a team's rotation */
+  | { type: 'host:assign'; playerId: string; teamId: string }
   | { type: 'host:pause' } | { type: 'host:resume' } | { type: 'host:settle' }
   | { type: 'turn:roll'; playerId: string; step: number }
   | { type: 'anim:done'; step: number; phase: Phase }

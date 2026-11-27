@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS, landValue, netWorth, nextRoller } from '@astra/shared';
+import { SECTORS, landValue, netWorth, nextRoller, teamMembers } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
@@ -102,7 +102,7 @@ function BuyBox({ state, player }: { state: GameState; player: Player }) {
 
 /** The team's roll rotation, starting with whoever is up now. */
 function RollOrder({ state, teamId, me }: { state: GameState; teamId: string; me: string }) {
-  const ms = Object.values(state.players).filter(p => p.role === 'staff' && p.teamId === teamId);
+  const ms = teamMembers(state, teamId);
   const start = state.teams.find(t => t.id === teamId)?.rollIdx ?? 0;
   const order = ms.map((_, i) => ms[(start + i) % ms.length]);
   return (
@@ -125,7 +125,8 @@ function GameTab({ state, player }: { state: GameState; player: Player }) {
     return <div className="card"><h2>{player.status === 'jail' ? '🚔 你在監獄' : '🏥 你在醫院'}</h2><div className="mut">缺席一回合,本組下一回合結束後自動歸隊。{player.status === 'jail' ? '資產凍結,無法交易。' : '股票仍可交易。'}</div></div>;
   }
   if (phase === 'LOBBY') return <div className="card"><h2>等待開始</h2><div className="mut">主持人按下開始後會抽籤分組</div></div>;
-  if (phase === 'TEAM_DRAW') return <div className="card"><h2>🎲 分組抽籤中…</h2><div className="mut">看主畫面!</div></div>;
+  if (phase === 'TEAM_DRAW') return <div className="card"><h2>🎲 分組中…</h2><div className="mut">看主畫面!</div></div>;
+  if (!player.teamId && player.role === 'staff' && phase !== 'SETTLEMENT') return <div className="card"><h2>👀 這局你沒有分到隊伍</h2><div className="mut">想加入的話請找主持人,把你加到某一組的擲骰順序最後面。</div></div>;
   if (phase === 'PAUSED') return <div className="card"><h2>⏸ 暫停中</h2></div>;
   if (phase === 'SETTLEMENT') return <Result state={state} player={player} />;
   if (phase === 'WAIT_ROLL') {
@@ -200,6 +201,7 @@ function Result({ state, player }: { state: GameState; player: Player }) {
   if (player.role === 'boss') return <div className="card"><h2>遊戲結束</h2><div className="mut">看主畫面的主力紀錄</div></div>;
   const idx = r.individual.findIndex(i => i.id === player.id);
   const mine = r.individual[idx];
+  if (!mine) return <div className="card"><h2>遊戲結束</h2><div className="mut">這局你沒有上場,看主畫面的最終排名吧!</div></div>;
   return (
     <div className="card"><h2>🏆 你的成績單</h2>
       <div className="timer">第 {idx + 1} 名</div>

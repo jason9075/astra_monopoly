@@ -9,6 +9,7 @@ import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 import { MiniView } from './MiniView';
 import { Settlement } from './Settlement';
 import { Gf } from './Gf';
+import { TeamSetup } from './TeamSetup';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const net = netWorth; // GF + stocks + own land
@@ -42,6 +43,7 @@ export function App() {
       {!settled && <StockBoard state={state} />}
       {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
+      {state.phase === 'TEAM_DRAW' && !draw && hostOk && !Object.values(state.players).some(p => p.teamId) && <TeamSetup state={state} />}
       {state.phase === 'WAIT_ROLL' && (
         <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 請 <b>{nextRoller(state, team.id)?.name ?? '隊員'}</b> 用手機擲骰!
           {/* safety net for the host: roll for the team if phones misbehave */}
@@ -69,7 +71,7 @@ function TopBar({ state, teamName, color }: { state: GameState; teamName: string
 }
 
 function Scoreboard({ state }: { state: GameState }) {
-  const staff = Object.values(state.players).filter(p => p.role === 'staff');
+  const staff = Object.values(state.players).filter(p => p.role === 'staff' && p.teamId); // people left out just watch
   const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
   const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) })).sort((a, b) => b.v - a.v);
   return (
@@ -154,7 +156,7 @@ function Lobby({ state, compact }: { state: GameState; compact?: boolean }) {
 function TeamDraw({ fx, state, now }: { fx: TimedFx; state: GameState; now: number }) {
   const order: string[] = fx.order; const shown = Math.min(order.length, Math.floor(((now - fx.t0) / (fx.duration - 800)) * order.length) + 1);
   return (
-    <div className="overlay draw"><h1>分組抽籤!</h1>
+    <div className="overlay draw"><h1>分組結果!</h1>
       <div className="teams">{state.teams.map(t => <div key={t.id} className="tcol" style={{ borderColor: t.color }}><h2 style={{ color: t.color }}>{t.name}</h2>
         {order.slice(0, shown).filter(id => state.players[id].teamId === t.id).map(id => <div key={id} className="pop">{state.players[id].name}</div>)}</div>)}</div>
       <div className="mut">Gary 是主力,不分組 👔</div>
@@ -224,6 +226,7 @@ function HostPanel({ state }: { state: GameState }) {
             {p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
             {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
+            {!['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(p) && <AddLatecomer state={state} />}
           </>
           {msg && <div className="err">{msg}</div>}
         </div>
@@ -234,6 +237,23 @@ function HostPanel({ state }: { state: GameState }) {
         <button className="danger" onClick={() => { act('host:settle'); setConfirm(null); }}>確認結算</button> <button onClick={() => setConfirm(null)}>取消</button></div></div>}
       {confirm === 'restart' && <div className="overlay confirm"><div className="cardbox"><h1>重新開始一局?</h1><p>回到大廳、重新分組,所有人的 GF 幣、股票和地產歸零。手機不用重新掃碼;這一局的存檔會另外備份。</p>
         <button className="danger" onClick={() => { act('host:restart'); setConfirm(null); setOpen(false); }}>確認重新開始</button> <button onClick={() => setConfirm(null)}>取消</button></div></div>}
+    </div>
+  );
+}
+
+/** Someone who wasn't lined up (late, or left out) joins the end of a team's roll order. */
+function AddLatecomer({ state }: { state: GameState }) {
+  const free = Object.values(state.players).filter(p => p.role === 'staff' && !p.teamId);
+  const [pid, setPid] = useState(''); const [tid, setTid] = useState(state.teams[0]?.id ?? ''); const [msg, setMsg] = useState('');
+  if (!free.length) return null;
+  const go = async () => { const r = await send('host:assign', { playerId: pid || free[0].id, teamId: tid }); setMsg(r.ok ? '已加入' : r.error ?? '失敗'); setPid(''); };
+  return (
+    <div className="latecomer">
+      <span>➕ 加人:</span>
+      <select value={pid || free[0].id} onChange={e => setPid(e.target.value)}>{free.map(p => <option key={p.id} value={p.id}>{p.name}{p.connected ? ' ●' : ''}</option>)}</select>
+      <span>到</span>
+      <select value={tid} onChange={e => setTid(e.target.value)}>{state.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      <button onClick={go}>加入(排最後)</button>{msg && <span className="mut">{msg}</span>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, initMini, miniTick, miniPayouts, gradeOf, fluctuate } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniTick, miniPayouts, gradeOf, fluctuate } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -315,7 +315,7 @@ describe('roll rotation', () => {
   it('cycles through every teammate in order and skips held ones', () => {
     let s = start(12);
     const team = s.teams[0];
-    const ms = Object.values(s.players).filter(p => p.teamId === team.id).map(p => p.id);
+    const ms = teamMembers(s, team.id).map(p => p.id);
     const seen: string[] = [];
     for (let turn = 0; turn < ms.length * 3; turn++) {
       if (s.currentTeam === 0) seen.push(roller(s));
@@ -497,5 +497,51 @@ describe('host decides on behalf of a team', () => {
     const r = reduce(s, { type: 'host:pass' }, cfg);
     expect(r.error).toBeUndefined();
     expect(r.state.phase).toBe('WAIT_ROLL');
+  });
+});
+
+describe('manual teams', () => {
+  function manual(teams: { id: string; members: string[] }[]) {
+    let s = step(initState(cfg, 5), { type: 'host:start' }).state;
+    s = step(s, { type: 'host:setTeams', teams }).state;
+    return step(s, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }).state;
+  }
+  it('follows the host line-up: team order, roll order, empty teams and unlisted staff sit out', () => {
+    let s = manual([{ id: 'blue', members: ['ray', 'mei'] }, { id: 'red', members: ['jonas', 'marco', 'milo'] }, { id: 'green', members: [] }]);
+    expect(s.teams.map(t => t.id)).toEqual(['blue', 'red']);
+    expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['jonas', 'marco', 'milo']);
+    expect(s.players.kelly.teamId).toBeNull();
+    const rolls: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const who = nextRoller(s, s.teams[s.currentTeam].id)!.id;
+      rolls.push(who);
+      const r = step(s, { type: 'turn:roll', playerId: who, step: s.step });
+      expect(r.error).toBeUndefined();
+      s = r.state;
+      for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
+      let g = 0;
+      while (s.phase !== 'WAIT_ROLL' && s.phase !== 'SETTLEMENT' && g++ < 30) {
+        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = step(s, { type: 'anim:done', step: s.step, phase: s.phase }).state;
+        else if (s.phase === 'BUY_DECISION') s = step(s, { type: 'land:timeout', step: s.step }).state;
+        else if (s.phase === 'MINIGAME') s = tickMini(s, 60);
+        for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
+      }
+    }
+    expect(rolls).toEqual(['ray', 'jonas', 'mei', 'marco', 'ray', 'milo']);
+    // left-out staff aren't ranked and can't trade
+    expect(reduce(s, { type: 'stock:trade', playerId: 'kelly', sector: 'TECH', qty: 1 }, cfg).error).toBe('not in this game');
+    s = step(s, { type: 'host:settle' }).state;
+    expect(s.result!.individual.map(i => i.id).sort()).toEqual(['jonas', 'marco', 'mei', 'milo', 'ray']);
+    expect(s.result!.teams).toHaveLength(2);
+  });
+  it('rejects a bad line-up and lets a latecomer join the end of a rotation', () => {
+    let s = step(initState(cfg, 5), { type: 'host:start' }).state;
+    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: ['jonas', 'jonas'] }] }, cfg).error).toBe('listed twice');
+    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: [] }] }, cfg).error).toBe('empty line-up');
+    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: ['gary'] }] }, cfg).error).toBe('not staff');
+    s = manual([{ id: 'red', members: ['jonas'] }, { id: 'blue', members: ['ray'] }]);
+    s = step(s, { type: 'host:assign', playerId: 'kelly', teamId: 'red' }).state;
+    expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['jonas', 'kelly']);
+    expect(reduce(s, { type: 'host:assign', playerId: 'kelly', teamId: 'blue' }, cfg).error).toBe('already on a team');
   });
 });

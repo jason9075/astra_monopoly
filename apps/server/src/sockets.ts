@@ -92,6 +92,10 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       });
     hostAction('host:start', () => ({ type: 'host:start' }));
     hostAction('host:drawTeams', () => ({ type: 'host:drawTeams' }));
+    hostAction('host:setTeams', (m: { teams?: { id: string; members: string[] }[] }) =>
+      Array.isArray(m?.teams) ? { type: 'host:setTeams', teams: m.teams.map(t => ({ id: String(t.id), members: (t.members ?? []).map(String) })) } : null);
+    hostAction('host:assign', (m: { playerId?: string; teamId?: string }) =>
+      m?.playerId && m?.teamId ? { type: 'host:assign', playerId: m.playerId, teamId: m.teamId } : null);
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
     hostAction('host:buy', () => ({ type: 'host:buy' }));
     hostAction('host:pass', () => ({ type: 'host:pass' }));
