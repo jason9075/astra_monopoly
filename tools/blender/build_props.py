@@ -84,7 +84,7 @@ def mat(name):
         nt.links.new(bsdf.outputs[0], out.inputs[0])
     bsdf.inputs["Base Color"].default_value = col
     bsdf.inputs["Roughness"].default_value = 0.8
-    if name in ("Glow", "Bulb", "ScanLine"):
+    if name in ("Glow", "Bulb", "ScanLine", "SirenRed", "SirenBlue"):
         for key in ("Emission Color", "Emission"):
             if key in bsdf.inputs:
                 bsdf.inputs[key].default_value = col
@@ -378,10 +378,10 @@ def villager_base(hair=True, sprout=True):
     hair, glasses, beard ... on top. Head: sphere r=0.36 centred at (0, 0, 0.86), face toward -Y.
     """
     for x in (-0.11, 0.11):
-        sphere(0.08, (x, -0.02, 0.06), "Shoe", scale=(1, 1.3, 0.7))
+        sphere(0.08, (x, -0.02, 0.06), "Shoe", scale=(1, 1.3, 0.7), name="FootL" if x > 0 else "FootR")
     sphere(0.25, (0, 0, 0.32), "Body", scale=(1, 0.9, 1.05), name="Body")
     for x in (-0.25, 0.25):
-        sphere(0.08, (x, 0, 0.36), "Body", scale=(0.8, 0.8, 1.2))
+        sphere(0.08, (x, 0, 0.36), "Body", scale=(0.8, 0.8, 1.2), name="ArmL" if x > 0 else "ArmR")
     sphere(0.36, (0, 0, 0.86), "Skin", seg=24, rings=16)
     # hair is a slightly larger sphere pushed back/up: it meets the face in one clean round hairline
     if hair:
@@ -1353,6 +1353,48 @@ def car_blue():
     _car("CarBlue")
 
 
+PAL.update({
+    "VanWhite": _lin("#f7f5f0"), "PoliceBlue": _lin("#2f5fb8"), "AmbuRed": _lin("#e2483d"),
+    "SirenRed": _lin("#ff3b30"), "SirenBlue": _lin("#2f7bff"),
+})
+
+
+def _van(stripe, label, siren=("SirenRed", "SirenBlue"), cross=False):
+    """Boxy emergency van, big enough to swallow a villager whole. Long axis Y, front at -Y."""
+    box((0.95, 1.9, 0.9), (0, 0, 0.6), "VanWhite", bevel=0.14)                       # body 0.15..1.05
+    box((0.82, 0.04, 0.34), (0, -0.95, 0.8), "CarGlass", bevel=0.02, rot=(-0.25, 0, 0))  # windscreen
+    for sx in (-1, 1):
+        box((0.03, 0.42, 0.28), (sx * 0.475, -0.6, 0.82), "CarGlass", bevel=0.01)   # cab windows
+        box((0.03, 1.66, 0.13), (sx * 0.48, 0.08, 0.56), stripe)                     # livery stripe
+        for y in (-0.6, 0.6):
+            cyl(0.2, 0.14, (sx * 0.46, y, 0.2), "Tyre", verts=16, rot=(0, math.pi / 2, 0), smooth=True)
+            cyl(0.09, 0.15, (sx * 0.46, y, 0.2), "ScootCream", verts=10, rot=(0, math.pi / 2, 0), smooth=True)
+        box((0.16, 0.04, 0.09), (sx * 0.3, -0.96, 0.4), "Headlight", bevel=0.015)
+        box((0.12, 0.04, 0.09), (sx * 0.34, 0.96, 0.45), "TailLight", bevel=0.015)
+        # side lettering, readable from either side
+        text_mesh(label, 0.12, 0.006, (sx * 0.49, -0.05, 0.8), "CarDark", rot=(math.pi / 2, 0, sx * math.pi / 2))
+        if cross:
+            box((0.03, 0.24, 0.08), (sx * 0.49, 0.66, 0.84), "AmbuRed")
+            box((0.03, 0.08, 0.24), (sx * 0.49, 0.66, 0.84), "AmbuRed")
+    for y in (-0.97, 0.97):
+        box((0.9, 0.08, 0.1), (0, y, 0.22), "CarDark", bevel=0.03)                   # bumpers
+    box((0.94, 0.06, 0.12), (0, -0.97, 0.56), stripe)                                # front band
+    # light bar
+    box((0.62, 0.22, 0.06), (0, -0.5, 1.08), "CarDark", bevel=0.02)
+    for x, m in zip((-0.17, 0.17), siren):
+        box((0.26, 0.18, 0.1), (x, -0.5, 1.15), m, bevel=0.03)
+
+
+@asset
+def police_car():
+    _van("PoliceBlue", "POLICE")
+
+
+@asset
+def ambulance():
+    _van("AmbuRed", "AMBULANCE", siren=("SirenRed", "SirenRed"), cross=True)
+
+
 @asset
 def mountain():
     """Soft green hills for the horizon (design/reference/yangmingshan.png)."""
@@ -1923,18 +1965,32 @@ def reset_scene():
     _mats.clear()
 
 
+# villager limbs stay separate nodes: the main screen swings them in a procedural walk cycle
+RIG_PARTS = ("FootL", "FootR", "ArmL", "ArmR")
+
+
 def merge_built(name):
-    """Bake modifiers and join all parts: three.js then gets one mesh per material, not per part."""
+    """Bake modifiers and join all parts: three.js then gets one mesh per material, not per part.
+
+    Rig parts (RIG_PARTS) are left out of the join; later assets reuse the names, so Blender suffixes
+    them (FootL.001) and three.js sees FootL001: the screen matches them by prefix.
+    """
+    limbs = [o for o in _built if o.name.split(".")[0] in RIG_PARTS]
+    rest = [o for o in _built if o not in limbs]
     bpy.ops.object.select_all(action="DESELECT")
     for o in _built:
         o.select_set(True)
-    bpy.context.view_layer.objects.active = _built[0]
+    bpy.context.view_layer.objects.active = rest[0]
     bpy.ops.object.convert(target="MESH")
-    if len(_built) > 1:
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in rest:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = rest[0]
+    if len(rest) > 1:
         bpy.ops.object.join()
     o = bpy.context.view_layer.objects.active
     o.name = name
-    _built[:] = [o]
+    _built[:] = [o, *limbs]
 
 
 def export(name):

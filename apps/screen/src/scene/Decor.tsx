@@ -6,6 +6,7 @@ import { Rng } from '@astra/shared';
 import { HOSP_POS, JAIL_POS, PATH, distToPath, insideLoop } from '../layout';
 import { InstancedProp, Prop, type Placement, type PropName } from './Prop';
 import { useOptTexture } from './textures';
+import { findRig, poseWalk, type Rig } from './walk';
 
 export const LOGO_Z = -3.4;
 const POND: [number, number] = [0, 3.4];
@@ -480,10 +481,14 @@ function Pedestrians({ cells }: { cells: [number, number][] }) {
     return pick.map((c, i) => ({ c, ph: rng.next() * 4, v: 0.05 + rng.next() * 0.04, dir: rng.next() < 0.5 ? 1 : -1, body: NPC_BODY[i % NPC_BODY.length], hair: ['#4a3426', '#2b211c', '#c98b4a', '#7a4a2a'][i % 4] }));
   }, [cells]);
   const refs = useRef<(THREE.Group | null)[]>([]);
+  const rigs = useRef<(Rig | null)[]>([]);
   useFrame(({ clock }) => {
     const h = BLOCK / 2 + 0.35;
     people.forEach((p, i) => {
       const g = refs.current[i]; if (!g) return;
+      rigs.current[i] ??= findRig(g); // null until the GLB has loaded
+      const rig = rigs.current[i];
+      if (rig) poseWalk(rig, clock.elapsedTime * 8 + i, 1);
       const u = (((p.ph + clock.elapsedTime * p.v * p.dir) % 4) + 4) % 4, side = Math.floor(u), f = u - side;
       // walk the square round the block: side 0 →x, 1 →z, 2 ←x, 3 ←z
       const pts: [number, number][] = [[-h, -h], [h, -h], [h, h], [-h, h]];

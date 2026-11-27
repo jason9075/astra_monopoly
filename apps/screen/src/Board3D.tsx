@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
@@ -11,6 +11,7 @@ import { Decor, LOGO_Z } from './scene/Decor';
 import { Bursts, Butterflies, Petals } from './scene/Particles';
 import { Dice3D, diceCentre } from './scene/Dice3D';
 import { Gf } from './Gf';
+import { findRig, poseWalk, type Rig } from './scene/walk';
 
 type Cfg = { board: Config['board']; players: Config['players'] };
 preloadProps();
@@ -111,6 +112,8 @@ function Villager({ player, color, pos, label = true, lie = false }: { player: P
   const body = useRef<THREE.Group>(null!);
   const pose = useRef<THREE.Group>(null!);
   const bob = useRef(Math.random() * 6);
+  const rig = useRef<Rig | null>(null);
+  const walk = useRef({ phase: 0, amt: 0 });
   useFrame(({ clock }, dt) => {
     const k = 1 - Math.pow(0.001, dt);
     const dx = pos[0] - g.current.position.x, dz = pos[2] - g.current.position.z;
@@ -118,10 +121,16 @@ function Villager({ player, color, pos, label = true, lie = false }: { player: P
     g.current.position.z += dz * k;
     const moving = Math.hypot(dx, dz) > 0.06;
     const t = clock.elapsedTime;
-    // hop while travelling, gentle idle bounce otherwise; face the direction of travel
-    // a patient lies down in bed once they've arrived (hops there standing up, at ground level)
+    // walk cycle while travelling (feet/arms from the GLB rig, a small bob per step), gentle idle bounce
+    // otherwise; face the direction of travel. A patient lies down in bed once they've arrived.
     const lying = lie && !moving;
-    g.current.position.y = (lie && moving ? 0.12 : pos[1]) + (moving ? Math.abs(Math.sin(t * 12 + bob.current)) * 0.35 : lying ? 0 : Math.abs(Math.sin(t * 3 + bob.current)) * 0.04);
+    const w = walk.current;
+    w.amt += ((moving ? 1 : 0) - w.amt) * (1 - Math.pow(0.002, dt));
+    w.phase += dt * 14 * w.amt;
+    rig.current ??= findRig(pose.current); // null until the GLB has loaded
+    if (rig.current) poseWalk(rig.current, w.phase, w.amt);
+    g.current.position.y = (lie && moving ? 0.12 : pos[1])
+      + (lying ? 0 : Math.abs(Math.sin(w.phase)) * 0.07 * w.amt + Math.abs(Math.sin(t * 3 + bob.current)) * 0.04 * (1 - w.amt));
     if (moving) body.current.rotation.y = Math.atan2(dx, dz);
     else body.current.rotation.y += (0 - body.current.rotation.y) * k * 0.3; // turn back toward the camera
     const ka = 1 - Math.pow(0.02, dt);
@@ -175,6 +184,58 @@ export function useMoveAnim(fx: TimedFx[]) {
   };
 }
 
+// ---------------------------------------------------------------- jail / hospital arrest scene
+/** After a jail / hospital card closes, a police car / ambulance drives in from the left, swallows the
+ *  player, drives off to the right, and the camera then shows them in their cell or ward bed. */
+const ARREST = { drive: 1500, stop: 900, leave: 1400, show: 2200 };
+const ARREST_GONE = ARREST.drive + ARREST.stop + ARREST.leave; // van off screen: player appears in the yard
+const ARREST_MS = ARREST_GONE + ARREST.show;
+const VAN_OFF = 12; // where the van enters / exits, off screen at the close-up zoom
+export interface Arrest { key: string; player: string; team: string; kind: 'jail' | 'hospital'; start: number; pos: [number, number, number] }
+
+/** Picks arrests out of the card fx once (the fx list forgets old effects) and keeps them until done. */
+function useArrests(state: GameState, fx: TimedFx[], out: MutableRefObject<Arrest[]>) {
+  const now = Date.now();
+  const seen = out.current.map(a => a.key);
+  for (const f of fx) {
+    if (f.type !== 'fx:card') continue;
+    for (const e of f.effects as { type: string; players?: string[] }[]) {
+      if (e.type !== 'jail' && e.type !== 'hospital') continue;
+      for (const id of e.players ?? []) {
+        const key = `${f.t0}-${id}`, p = state.players[id];
+        const ti = state.teams.findIndex(t => t.id === p?.teamId);
+        if (seen.includes(key) || ti < 0) continue;
+        // the card overlay covers the board until it closes; the van comes right after
+        out.current.push({ key, player: id, team: p.teamId!, kind: e.type as Arrest['kind'], start: f.t0 + f.duration, pos: onTile(state.teams[ti].position, -0.28, (ti - 1) * 0.5) });
+      }
+    }
+  }
+  out.current = out.current.filter(a => now < a.start + ARREST_MS);
+  return out.current;
+}
+
+const ease = (u: number) => u * u * (3 - 2 * u);
+function ArrestVan({ a }: { a: Arrest }) {
+  const g = useRef<THREE.Group>(null!);
+  useFrame(() => {
+    const t = Date.now() - a.start;
+    g.current.visible = t >= 0 && t < ARREST_GONE;
+    const dx = t < ARREST.drive ? -VAN_OFF * (1 - Math.sin((t / ARREST.drive) * Math.PI / 2)) // brake into the stop
+      : t < ARREST.drive + ARREST.stop ? 0
+        : VAN_OFF * ease(Math.min(1, (t - ARREST.drive - ARREST.stop) / ARREST.leave));
+    g.current.position.set(a.pos[0] + dx, 0.12, a.pos[2]);
+    // siren: the two light-bar halves take turns
+    const on = Math.floor(Date.now() / 180) % 2 === 0;
+    g.current.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.MeshToonMaterial | undefined;
+      if (m?.name === 'SirenRed') m.emissiveIntensity = a.kind === 'hospital' || on ? 2 : 0.2;
+      if (m?.name === 'SirenBlue') m.emissiveIntensity = on ? 0.2 : 2;
+    });
+  });
+  // front (+Z in the GLB) faces +X: drives left → right across the screen
+  return <group ref={g} visible={false}><Prop name={a.kind === 'jail' ? 'police_car' : 'ambulance'} rotation={[0, Math.PI / 2, 0]} scale={1.3} /></group>;
+}
+
 /** Fallback for older saves that predate team.repId: first active member. */
 function repOf(state: GameState, team: Team): Player | null {
   const ms = Object.values(state.players).filter(p => p.teamId === team.id);
@@ -183,12 +244,22 @@ function repOf(state: GameState, team: Team): Player | null {
   return ms.find(p => p.status === 'active') ?? null;
 }
 
-function Pieces({ state, fx }: { state: GameState; fx: TimedFx[] }) {
+function Pieces({ state, fx, arrestsRef }: { state: GameState; fx: TimedFx[]; arrestsRef: MutableRefObject<Arrest[]> }) {
   const tileFor = useMoveAnim(fx);
   const out: JSX.Element[] = [];
+  const now = Date.now();
+  const arrests = useArrests(state, fx, arrestsRef);
+  // until the van has gone, the arrested player still stands on the road and their team's next rep waits
+  const busy = arrests.filter(a => now - a.start < ARREST_GONE);
+  for (const a of busy) {
+    const team = state.teams.find(t => t.id === a.team)!;
+    if (now - a.start < ARREST.drive) out.push(<Villager key={`ghost-${a.key}`} player={state.players[a.player]} color={team.color} pos={a.pos} />);
+    if (now >= a.start) out.push(<ArrestVan key={`van-${a.key}`} a={a} />);
+  }
   // one model per team on the road: whoever rolled last, or the next active teammate
   state.teams.forEach((team, ti) => {
     if (!Object.values(state.players).some(p => p.teamId === team.id)) return;
+    if (busy.some(a => a.team === team.id)) return;
     const idx = tileFor(team.id, team.position);
     // teams sharing a tile stand side by side along the road, on the park side of the tile
     const pos = onTile(idx, -0.28, (ti - 1) * 0.5);
@@ -198,7 +269,7 @@ function Pieces({ state, fx }: { state: GameState; fx: TimedFx[] }) {
   });
   // held players wait in the jail / hospital yards: each gets a cell or a ward bed out front
   const yard = (status: 'jail' | 'hospital', [cx, cz]: [number, number]) =>
-    Object.values(state.players).filter(p => p.status === status && p.teamId).forEach((p, i) => {
+    Object.values(state.players).filter(p => p.status === status && p.teamId && !busy.some(a => a.player === p.id)).forEach((p, i) => {
       const team = state.teams.find(t => t.id === p.teamId)!;
       const x = cx - 0.95 + (i % 3) * 0.95, z = cz + 0.75 + Math.floor(i / 3) * 1.0;
       if (status === 'jail') {
@@ -236,7 +307,7 @@ const CLOSE = new THREE.Vector3(0, 9.5, 8.5); // camera offset from a focus poin
 
 /** Moves the camera to whatever is happening: dice → moving piece → landing tile → back to the overview.
  *  Anyone dragging the view takes over for a few seconds. */
-function CameraDirector({ state, fx, overview }: { state: GameState; fx: TimedFx[]; overview: { pos: THREE.Vector3; target: THREE.Vector3 } }) {
+function CameraDirector({ state, fx, overview, arrestsRef }: { state: GameState; fx: TimedFx[]; overview: { pos: THREE.Vector3; target: THREE.Vector3 }; arrestsRef: MutableRefObject<Arrest[]> }) {
   const { camera, controls } = useThree() as unknown as { camera: THREE.Camera; controls: { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void } | null };
   const lastUser = useRef(0);
   const lastTrigger = useRef(0); // remembered: the fx list forgets old effects after a few seconds
@@ -256,14 +327,20 @@ function CameraDirector({ state, fx, overview }: { state: GameState; fx: TimedFx
     const { state: s, fx: list } = live.current;
     // each roll (and each new turn) starts one round of tracking; if the host pans/zooms after that,
     // leave the camera where they put it until the next roll
-    lastTrigger.current = list.reduce((t, f) => (f.type === 'fx:dice' || f.type === 'fx:turn' ? Math.max(t, f.t0) : t), lastTrigger.current);
-    if (lastUser.current > lastTrigger.current) return;
     const now = Date.now();
+    const arrest = arrestsRef.current.find(a => now >= a.start && now - a.start < ARREST_MS);
+    lastTrigger.current = list.reduce((t, f) => (f.type === 'fx:dice' || f.type === 'fx:turn' ? Math.max(t, f.t0) : t), lastTrigger.current);
+    if (arrest) lastTrigger.current = Math.max(lastTrigger.current, arrest.start);
+    if (lastUser.current > lastTrigger.current) return;
     const team = s.teams[s.currentTeam];
     const roll = [...list].reverse().find(f => f.type === 'fx:dice');
     const move = [...list].reverse().find(f => f.type === 'fx:move');
     let focus: [number, number, number] | null = null;
-    if (roll && move && now - roll.t0 < 2300) focus = diceCentre(onTile, move.from);                 // watch the dice
+    // an arrest takes the camera: the van scene, then the cell / ward where the player ends up
+    if (arrest) {
+      const [cx, cz] = arrest.kind === 'jail' ? JAIL_POS : HOSP_POS;
+      focus = now - arrest.start < ARREST_GONE ? arrest.pos : [cx, 0, cz + 1.2];
+    } else if (roll && move && now - roll.t0 < 2300) focus = diceCentre(onTile, move.from);                 // watch the dice
     else if (move && now - move.t0 < 2200 + move.steps * 350 + 600) {                                // follow the walk
       const t = s.teams.find(x => x.id === move.team) ?? team;
       focus = onTile(tileForRef.current(t.id, t.position), -0.3);
@@ -289,6 +366,7 @@ const camParam = (() => {
 const OVERVIEW = { pos: new THREE.Vector3(...(camParam?.pos ?? [0, 33, 25])), target: camParam ? new THREE.Vector3(...camParam.target) : OVERVIEW_T };
 
 export function Board3D({ state, fx, cfg }: { state: GameState; fx: TimedFx[]; cfg: Cfg }) {
+  const arrestsRef = useRef<Arrest[]>([]);
   const owners = useMemo(() => Object.fromEntries(state.properties.filter(p => p.teamId).map(p => [p.tileId, state.teams.find(t => t.id === p.teamId)!])), [state.properties, state.teams]);
   return (
     <Canvas flat shadows camera={{ position: camParam?.pos ?? [0, 33, 25], fov: 45, far: 260 }} dpr={[1, 1.75]}>
@@ -305,14 +383,14 @@ export function Board3D({ state, fx, cfg }: { state: GameState; fx: TimedFx[]; c
         <Suspense fallback={null}>
           <Decor />
           <TileProps cfg={cfg} state={state} />
-          <Pieces state={state} fx={fx} />
+          <Pieces state={state} fx={fx} arrestsRef={arrestsRef} />
         </Suspense>
       </PropBoundary>
       <Petals />
       <Butterflies count={7} />
       <Bursts fx={fx} state={state} logoZ={LOGO_Z} />
       <Dice3D fx={fx} centreFor={(_team, from) => diceCentre(onTile, from)} />
-      <CameraDirector state={state} fx={fx} overview={OVERVIEW} />
+      <CameraDirector state={state} fx={fx} overview={OVERVIEW} arrestsRef={arrestsRef} />
       <OrbitControls enablePan screenSpacePanning={false} maxPolarAngle={1.25} minDistance={12} maxDistance={70} target={camParam?.target ?? [0, 0, -1]} makeDefault />
     </Canvas>
   );

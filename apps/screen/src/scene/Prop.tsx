@@ -16,6 +16,7 @@ export const PROP_NAMES = [
   'gf_coin', 'gf_bill', // GF 幣 / 鈔票 for effects
   'car_taxi', 'car_white', 'car_blue',
   'bank', 'hospital_bed', 'jail_cell', 'lily_pad', 'duck', 'fountain', 'pier',
+  'police_car', 'ambulance', // jail / hospital arrest scene
 ] as const;
 
 /** Players with a personal pawn: tools/blender/people/<id>.py → villager_<id>.glb. */
