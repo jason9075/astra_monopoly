@@ -74,35 +74,32 @@ function TopBar({ state, teamName, color }: { state: GameState; teamName: string
 
 function Scoreboard({ state }: { state: GameState }) {
   const staff = Object.values(state.players).filter(p => p.role === 'staff' && p.teamId); // people left out just watch
-  const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
-  // family characters are ranked on their own and never count toward a team
-  const stars = Object.values(state.players).filter(p => p.role === 'family').map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
+  // personal ranking mixes employees with family who picked a character (AI-played ones never show); teams stay staff-only
+  const rows = [...staff, ...Object.values(state.players).filter(p => p.role === 'family' && !p.ai)]
+    .map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
   const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) })).sort((a, b) => b.v - a.v);
   return (
     <div className="panel left">
       <h3>🏆 組別</h3>{teams.map(({ t, v }) => <div key={t.id} className="line"><span style={{ color: t.color }}>● {t.name}</span><b><Gf v={v} /></b></div>)}
-      <h3>個人 Top 3</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}><Gf v={n} /></b></div>)}
-      {!!stars.length && <><h3>🌟 名人榜(家屬,單獨計分)</h3>{stars.map(({ p, n }) => <div key={p.id} className="line"><span>{p.emoji} {p.name}{p.ai ? <small className="mut"> AI</small> : ''}</span><b><Gf v={n} /></b></div>)}</>}
+      <h3>個人 Top 3</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.emoji ? p.emoji + ' ' : ''}{p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}><Gf v={n} /></b></div>)}
+
     </div>
   );
 }
 
-function Spark({ data, color }: { data: number[]; color: string }) {
-  const d = data.slice(-40); const mn = Math.min(...d), mx = Math.max(...d), r = mx - mn || 1;
-  const pts = d.map((v, i) => `${(i / Math.max(1, d.length - 1)) * 120},${34 - ((v - mn) / r) * 30}`).join(' ');
-  return <svg width="120" height="36"><polyline points={pts} fill="none" stroke={color} strokeWidth="2" /></svg>;
-}
+/** Today's prices only (no charts on the projector): price and change since the day's open. */
 function StockBoard({ state }: { state: GameState }) {
   return (
-    <div className="panel right"><h3>📈 股價看板</h3>
+    <div className="panel right"><h3>📈 今日股價 · 第 {state.round + 1} 天</h3>
       <FamilyFeed state={state} />
       {SECTORS.map(s => {
-        const h = state.stocks[s].history, p = state.stocks[s].price, prev = h.length > 1 ? h[h.length - 2] : p, chg = ((p - prev) / prev) * 100;
+        const st = state.stocks[s], p = st.price;
+        const open = st.candles?.[st.candles.length - 1]?.o ?? st.history[0];
+        const day = ((p - open) / open) * 100;                       // since today's open
         return (
           <div key={s} className="stock">
-            <div><b style={{ color: SECTOR_COLOR[s] }}>{SECTOR_NAME[s]}</b>{Math.abs(chg) >= 3 && <span className={'alert ' + (chg > 0 ? 'up' : 'down')}>{chg > 0 ? '本步大漲' : '本步大跌'}</span>}</div>
-            <div className="sline"><b>{p.toFixed(1)}</b><span className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{Math.abs(chg).toFixed(1)}%</span></div>
-            <Spark data={h} color={SECTOR_COLOR[s]} />
+            <div><b style={{ color: SECTOR_COLOR[s] }}>{SECTOR_NAME[s]}</b>{Math.abs(day) >= 5 && <span className={'alert ' + (day > 0 ? 'up' : 'down')}>{day > 0 ? '今日大漲' : '今日大跌'}</span>}</div>
+            <div className="sline"><b className="sprice">{p.toFixed(1)}</b><span className={day >= 0 ? 'up' : 'down'}>{day >= 0 ? '▲' : '▼'}{Math.abs(day).toFixed(1)}%</span></div>
           </div>
         );
       })}
@@ -264,9 +261,10 @@ function AddLatecomer({ state }: { state: GameState }) {
   );
 }
 
-/** Latest celebrity (family) trades, so the room sees the AI and the relatives moving the market. */
+/** Latest trades by family members who picked a character, so the room sees the relatives moving the market. */
 function FamilyFeed({ state }: { state: GameState }) {
-  const recent = state.log.filter(e => e.kind === 'trade' && state.players[e.player]?.role === 'family').slice(-3).reverse();
+  // only characters someone picked; the AI's background trades aren't shown
+  const recent = state.log.filter(e => e.kind === 'trade' && !e.ai && state.players[e.player]?.role === 'family' && !state.players[e.player].ai).slice(-3).reverse();
   if (!recent.length) return null;
   return (
     <div className="feed">{recent.map(e => {

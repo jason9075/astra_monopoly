@@ -149,3 +149,4 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .panel small.mut{font-size:11px;color:var(--mut)}
 .wealth tr.fam td{background:#fffbe8}
 .rank.stars .line{font-size:22px;padding:6px 18px}.rank.stars small{font-size:15px}
+.stock .sline{align-items:baseline}.stock .sprice{font-size:24px}

@@ -241,7 +241,7 @@ function FamilyGame({ state, player }: { state: GameState; player: Player }) {
       <div className="card fampick"><div className="big-emoji">{player.emoji}</div><h2>{player.name}</h2>
         <div className="mut">{rel?.name} 的家屬 · 名人角色</div></div>
       <div className="card"><h2>怎麼玩</h2>
-        <div className="mut">你不用擲骰,專心炒股!到「股票」分頁買賣,最後跟其他名人比總資產,登上主畫面的 🌟 名人榜(單獨計分,不算進隊伍)。家人那組踩到「接錢大作戰」或「打老闆地鼠」時,你也會一起上場拿獎金!
+        <div className="mut">你不用擲骰,專心炒股!到「股票」分頁買賣,最後和大家一起比總資產、搶個人排行(不算進隊伍分數)。家人那組踩到「接錢大作戰」或「打老闆地鼠」時,你也會一起上場拿獎金!
           小心 Gary 主力出手,你的持股也算在他看得到的持股人數裡。</div></div>
       {!['LOBBY', 'TEAM_DRAW'].includes(state.phase) && team && <div className="card"><div className="mut">現在輪到</div><h2 style={{ color: team.color }}>{team.name}</h2></div>}
     </>
@@ -251,10 +251,12 @@ function FamilyGame({ state, player }: { state: GameState; player: Player }) {
 function Result({ state, player }: { state: GameState; player: Player }) {
   const r = state.result; if (!r) return null;
   if (player.role === 'family') {
-    const fam = r.family ?? []; const k = fam.findIndex(f => f.id === player.id); const mine = fam[k];
-    return <div className="card"><h2>🌟 名人榜成績</h2><div className="timer">第 {k + 1} 名</div>
+    // ranked together with the employees (AI-played characters never count); never part of a team score
+    const all = [...r.individual, ...(r.family ?? []).filter(f => !f.ai)].sort((a, b) => b.net - a.net);
+    const k = all.findIndex(f => f.id === player.id); const mine = all[k];
+    return <div className="card"><h2>🏆 你的成績單</h2><div className="timer">第 {k + 1} 名</div>
       <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={mine?.net ?? 0} /></b></div>
-      <div className="mut" style={{ marginTop: 8 }}>共 {fam.length} 位名人(含 AI 代打)</div></div>;
+      <div className="mut" style={{ marginTop: 8 }}>和 {all.length - 1} 位員工、家屬一起排名(家屬不算進隊伍分數)</div></div>;
   }
   if (player.role === 'boss') return <div className="card"><h2>遊戲結束</h2><div className="mut">看主畫面的主力紀錄</div></div>;
   const idx = r.individual.findIndex(i => i.id === player.id);

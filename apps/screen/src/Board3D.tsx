@@ -261,7 +261,10 @@ function CameraDirector({ state, fx, overview }: { state: GameState; fx: TimedFx
     else if (move && now - move.t0 < 2200 + move.steps * 350 + 600) {                                // follow the walk
       const t = s.teams.find(x => x.id === move.team) ?? team;
       focus = onTile(tileForRef.current(t.id, t.position), -0.3);
-    } else if (['BUY_DECISION', 'CARD', 'END_TURN'].includes(s.phase) && team) focus = onTile(team.position, 0); // the landing
+    } else if (['WAIT_ROLL', 'BUY_DECISION', 'CARD', 'END_TURN'].includes(s.phase) && team) {
+      // lock onto whoever's up as soon as it's their turn (before the roll), then stay on the landing
+      focus = onTile(team.position, 0);
+    }
     if (focus) { goalT.set(focus[0], 0, focus[2]); goalP.copy(goalT).add(CLOSE); }
     else { goalT.copy(overview.target); goalP.copy(overview.pos); }
     const k = 1 - Math.exp(-dt * 2.2);

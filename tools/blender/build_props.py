@@ -178,6 +178,13 @@ def prism(points2d, depth, loc, material, rot=(0, 0, 0)):
     faces = [list(range(n))[::-1], list(range(n, 2 * n))]
     faces += [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
     me.from_pydata(verts, [], faces)
+    # the end caps' winding depends on the outline direction; make every face point outward,
+    # otherwise a cap is back-face culled and you see the coplanar wall-top / roof-bottom inside (z-fighting)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
     me.update()
     o = bpy.data.objects.new("prism", me)
     bpy.context.collection.objects.link(o)
