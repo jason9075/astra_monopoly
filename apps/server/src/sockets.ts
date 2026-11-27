@@ -6,7 +6,11 @@ import type { Game } from './game.js';
 
 type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
 
-export function attachSockets(io: Server, game: Game, cfg: Config, testMode = false) {
+/**
+ * Socket handlers. `bossPin`: when set, logging in as the boss (first time, or from a new device
+ * without its token) must also send it as `pin`.
+ */
+export function attachSockets(io: Server, game: Game, cfg: Config, testMode = false, bossPin?: string) {
   const auto = testMode ? new AutoPlay(game, cfg, st => io.emit('test:autoState', st)) : null;
   const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
   const isHost = (s: Socket) => s.data.host === true;
@@ -22,13 +26,16 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       ack?.({ ok: true });
     });
 
-    sock.on('player:join', (msg: { playerId?: string; token?: string; familyOf?: string }, ack?: Ack) => {
+    sock.on('player:join', (msg: { playerId?: string; token?: string; familyOf?: string; pin?: string }, ack?: Ack) => {
       const pid = msg?.playerId;
       const p = pid ? game.state.players[pid] : undefined;
       if (!pid || !p) return ack?.({ ok: false, error: 'unknown player' });
       const known = game.tokens[pid];
       const tokenOk = !!msg.token && msg.token === known;
       if (known && !tokenOk && p.connected) return ack?.({ ok: false, error: 'taken' });
+      if (p.role === 'boss' && bossPin && !tokenOk && String(msg.pin ?? '').trim() !== bossPin) {
+        return ack?.({ ok: false, error: msg.pin ? 'bad boss pin' : 'boss pin required' });
+      }
       // a family member picks a celebrity character and says whose family they are; that takes it off the AI
       if (p.role === 'family' && p.ai) {
         const err = game.dispatch({ type: 'family:claim', playerId: pid, familyOf: String(msg.familyOf ?? '') });
@@ -108,6 +115,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       m?.playerId && m?.teamId ? { type: 'host:assign', playerId: m.playerId, teamId: m.teamId } : null);
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
     hostAction('host:cardReveal', () => ({ type: 'card:reveal' }));
+    hostAction('host:cardClose', () => ({ type: 'host:cardClose' }));
     hostAction('host:buy', () => ({ type: 'host:buy' }));
     hostAction('host:pass', () => ({ type: 'host:pass' }));
     hostAction('host:upgrade', () => ({ type: 'host:upgrade' }));

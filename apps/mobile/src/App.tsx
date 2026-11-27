@@ -23,18 +23,32 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
   const [chars, setChars] = useState<Character[]>([]);
   const [pick, setPick] = useState<Character | null>(null); // family: chosen character, now choosing whose family
   const [err, setErr] = useState('');
+  const [boss, setBoss] = useState<string | null>(null); // boss chosen: ask for the ID digits first
+  const [pin, setPin] = useState('');
   useEffect(() => {
     fetch('/api/config').then(r => r.json()).then(c => setPlayers(c.players));
     fetch('/api/characters').then(r => r.json()).then(setChars).catch(() => {});
   }, []);
-  const join = async (id: string, familyOf?: string) => {
+  const join = async (id: string, familyOf?: string, bossPin?: string) => {
     // iOS needs a user gesture to grant motion access (needed for the shake game later)
     try { const D: any = (window as any).DeviceMotionEvent; if (D?.requestPermission) await D.requestPermission(); } catch {}
-    socket.emit('player:join', { playerId: id, familyOf }, (r: any) => {
+    socket.emit('player:join', { playerId: id, familyOf, pin: bossPin }, (r: any) => {
       if (r.ok) { setToken(r.token); onJoined(id); }
-      else setErr(({ taken: '這個名字已有人登入', 'already claimed': '這個角色剛被別人選走了', 'game over': '遊戲已結束' } as any)[r.error] ?? r.error);
+      else if (r.error === 'boss pin required') { setBoss(id); setErr(''); }
+      else setErr(({ taken: '這個名字已有人登入', 'already claimed': '這個角色剛被別人選走了', 'game over': '遊戲已結束', 'bad boss pin': '末三碼不對,再試一次' } as any)[r.error] ?? r.error);
     });
   };
+  if (boss) return (
+    <main>
+      <div className="card fampick"><h2>👔 老闆登入</h2><div className="mut">請輸入身份證末三碼</div></div>
+      {err && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>{err}</div>}
+      <input className="pin" inputMode="numeric" autoComplete="off" maxLength={3} autoFocus value={pin}
+        onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
+        onKeyDown={e => { if (e.key === 'Enter' && pin.length === 3) join(boss, undefined, pin); }} />
+      <button className="b big" style={{ width: '100%', marginTop: 12 }} disabled={pin.length !== 3} onClick={() => join(boss, undefined, pin)}>登入</button>
+      <button className="b" style={{ width: '100%', marginTop: 12 }} onClick={() => { setBoss(null); setPin(''); setErr(''); }}>← 返回</button>
+    </main>
+  );
   if (pick) return (
     <main>
       <div className="card fampick"><h2>{pick.name}</h2><div className="mut">「{pick.tagline}」</div></div>

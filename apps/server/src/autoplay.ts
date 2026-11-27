@@ -69,7 +69,7 @@ export class AutoPlay {
       }
       case 'CARD':
         if (s.pending.kind === 'cardReveal') { if (waited(DECIDE_MS) && s.rollerId) this.do({ type: 'card:reveal', playerId: s.rollerId }, `${this.name(s.rollerId)} 翻開事件卡`); return; }
-        if (this.opts.fast) this.do({ type: 'anim:done', step: s.step, phase: s.phase });
+        if (this.opts.fast || waited(DECIDE_MS)) this.do({ type: 'host:cardClose' }, '主持人按繼續');
         return;
       case 'MOVING': case 'END_TURN':
         if (this.opts.fast) this.do({ type: 'anim:done', step: s.step, phase: s.phase });

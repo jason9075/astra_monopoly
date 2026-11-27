@@ -112,7 +112,9 @@ export interface GameState {
   rngState: number;
   pending: Pending;
   minigame: MiniState | null;
-  lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[] } | null;
+  /** `card` + `summary` (resolved effects: who paid, who went to jail…) let the screen redraw the
+   *  open card from state alone, e.g. after a reload while waiting for the host's 繼續 */
+  lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[]; card?: Card; summary?: Fx[] } | null;
   boss: { lastTradeRound: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
   wealth?: { step: number; round: number; values: Record<string, number> }[];
@@ -149,6 +151,8 @@ export type Action =
   | { type: 'host:miniStart' }
   /** flip the event card (host, or the roller from their phone) */
   | { type: 'card:reveal'; playerId?: string }
+  /** close the open event card (host's 繼續); the turn ends here */
+  | { type: 'host:cardClose' }
   | { type: 'host:buy' } | { type: 'host:pass' } | { type: 'host:upgrade' };
 
 export interface ReduceResult { state: GameState; fx: Fx[]; error?: string }

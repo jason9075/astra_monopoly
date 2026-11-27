@@ -7,8 +7,9 @@ const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`
 const cfg: Config = { game: rd('game.json'), board: rd('board.json'), cards: rd('cards.json'), players: rd('players.json'), characters: rd('characters.json') };
 
 /** next automatic action: flip a face-down event card, otherwise finish the animation */
-const adv = (s: GameState): Action => s.phase === 'CARD' && s.pending.kind === 'cardReveal'
-  ? { type: 'card:reveal' } : { type: 'anim:done', step: s.step, phase: s.phase };
+const adv = (s: GameState): Action => s.phase === 'CARD' && s.pending.kind === 'cardReveal' ? { type: 'card:reveal' }
+  : s.phase === 'CARD' && s.pending.kind === 'card' ? { type: 'host:cardClose' }
+  : { type: 'anim:done', step: s.step, phase: s.phase };
 function step(s: GameState, a: Action) {
   const r = reduce(s, a, cfg);
   return r;
@@ -650,8 +651,14 @@ describe('event card reveal', () => {
     expect(s.lastCard).not.toBeNull();
     expect(s.log.some(e => e.kind === 'card')).toBe(true);
     expect(reduce(s, { type: 'card:reveal' }, cfg).error).toBe('no card to reveal');
+    // face up: only the host's 繼續 closes it, a timer never does
     s = reduce(s, { type: 'anim:done', step: s.step, phase: 'CARD' }, cfg).state;
-    expect(s.phase).not.toBe('CARD');
+    expect(s.phase).toBe('CARD');
+    expect(s.lastCard?.card?.id).toBe(s.lastCard?.cardId);
+    const r = reduce(s, { type: 'host:cardClose' }, cfg);
+    expect(r.state.phase).not.toBe('CARD');
+    expect(r.fx.some(f => f.type === 'fx:cardClose')).toBe(true);
+    expect(reduce(r.state, { type: 'host:cardClose' }, cfg).error).toBe('no card open');
   });
 });
 

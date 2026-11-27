@@ -37,7 +37,10 @@ const game = new Game(cfg, store, {
   },
   broadcastFx: fx => io.emit('fx', fx),
 });
-attachSockets(io, game, cfg, testMode);
+// Gary's login check (ID card last digits); kept out of git, set in .env / the deploy environment
+const bossPin = process.env.BOSS_PIN?.trim() || undefined;
+if (!bossPin) console.warn('[astra] BOSS_PIN not set: anyone can log in as the boss');
+attachSockets(io, game, cfg, testMode, bossPin);
 if (testMode) console.log('[astra] TEST MODE: no host PIN, /test.html enabled');
 
 app.get('/healthz', (_q, r) => void r.send('ok'));

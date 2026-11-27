@@ -53,3 +53,4 @@ select, input { font-size:16px; padding:10px; border-radius:10px; border:1.5px s
 .famchar .e{font-size:30px}.famchar small{color:var(--mut);font-size:12px;font-weight:400}
 .famchar.taken{background:var(--cream) !important;border-color:var(--acc) !important}
 .fampick{text-align:center}.fampick .big-emoji{font-size:56px}.fampick h2::after{margin:6px auto 0}
+.pin{display:block;width:100%;box-sizing:border-box;font-size:40px;letter-spacing:.5em;text-align:center;padding:12px;border-radius:14px;border:2px solid #ccd;margin-top:10px}

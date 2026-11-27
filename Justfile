@@ -1,4 +1,6 @@
 set shell := ["bash", "-cu"]
+# .env (gitignored) holds local secrets such as BOSS_PIN
+set dotenv-load
 
 # 列出所有指令
 default:
@@ -78,5 +80,5 @@ logs:
 deploy-lan host ip dir="astra_monopoly" repo="https://github.com/jason9075/astra_monopoly.git":
     ssh {{host}} 'set -e; [ -d {{dir}}/.git ] || git clone {{repo}} {{dir}}; cd {{dir}}; \
       git fetch -q origin && git checkout -q main && git reset -q --hard origin/main; \
-      PUBLIC_URL=http://{{ip}}:3000 docker compose -p astra-monopoly \
+      PUBLIC_URL=http://{{ip}}:3000 BOSS_PIN={{env_var_or_default("BOSS_PIN", "")}} docker compose -p astra-monopoly \
       -f docker-compose.yml -f docker-compose.lan.yml up -d --build game; git log --oneline -1'

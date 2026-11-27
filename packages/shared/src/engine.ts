@@ -324,8 +324,10 @@ function drawCard(c: Ctx) {
   const cash: Record<string, number> = {};
   for (const p of Object.values(s.players)) if (p.cash !== before[p.id]) cash[p.id] = p.cash - before[p.id];
   log(c, 'card', { card: card.id, title: card.title, roller: roller.id, cash });
+  s.lastCard.card = card; s.lastCard.summary = summary;
   setPhase(c, 'CARD');
-  c.fx.push({ type: 'fx:card', card, roller: roller.id, effects: summary, duration: secs(6000), phase: 'CARD' });
+  // no phase: the card stays up until the host presses 繼續 (host:cardClose)
+  c.fx.push({ type: 'fx:card', card, roller: roller.id, effects: summary, duration: 0 });
 }
 
 function targets(c: Ctx, e: { target: 'roller' | 'team' | 'all'; includeHeld?: boolean }, roller: Player): Player[] {
@@ -546,6 +548,7 @@ function run(c: Ctx, a: Action) {
       if (s.phase === 'TEAM_DRAW') { setPhase(c, 'WAIT_ROLL'); c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 }); }
       else if (s.phase === 'MOVING') resolveLanding(c);
       else if (s.phase === 'CARD' && s.pending.kind === 'cardReveal') return; // still face down: wait for 翻開
+      else if (s.phase === 'CARD' && s.pending.kind === 'card') return; // face up: wait for the host's 繼續
       else if (s.phase === 'CARD' || s.phase === 'END_TURN') endTurn(c);
       return;
     }
@@ -688,6 +691,13 @@ function run(c: Ctx, a: Action) {
       if (s.phase !== 'MINIGAME' || !s.minigame) return;
       miniInput(s.minigame, a.playerId, a.data, bossPlayer(s)?.id ?? null);
       if (s.minigame.finished) finishMini(c);
+      return;
+    }
+    case 'host:cardClose': {
+      if (s.phase !== 'CARD' || s.pending.kind !== 'card') fail('no card open');
+      // arrest scenes etc. start from this moment, once the overlay is gone
+      c.fx.push({ type: 'fx:cardClose', effects: s.lastCard?.summary ?? [], duration: 0 });
+      endTurn(c);
       return;
     }
     case 'card:reveal': {
