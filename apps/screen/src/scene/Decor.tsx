@@ -391,38 +391,17 @@ function Pond() {
   );
 }
 
-/** Tilted elliptical orbit round the wordmark (world units, relative to the logo group). */
-const ORBIT = { cy: 2.15, rx: 4.1, rz: 1.25, tilt: 0.2 };
-const orbitPoint = (t: number) => {
-  const x = Math.cos(t) * ORBIT.rx, z = Math.sin(t) * ORBIT.rz;
-  return new THREE.Vector3(x, ORBIT.cy - z * Math.sin(ORBIT.tilt), z * Math.cos(ORBIT.tilt));
-};
-
-/** The astra wordmark hovering over its stage, with a gold orbit ring, little stars riding it, and sparkles. */
+/** The astra wordmark hovering over its stage, with brand-coloured sparkles. */
 function BrandCentre() {
   const g = useRef<THREE.Group>(null!);
-  const stars = useRef<THREE.Group[]>([]);
-  const ring = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 64 }, (_, i) => orbitPoint((i / 64) * Math.PI * 2)), true), 160, 0.035, 8, true), []);
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    g.current.position.y = 0.12 + Math.sin(t * 0.8) * 0.06;
-    stars.current.forEach((s, i) => {
-      if (!s) return;
-      s.position.copy(orbitPoint(t * 0.35 + (i * Math.PI * 2) / 3));
-      s.rotation.y = t * 2 + i;
-    });
+    g.current.position.y = 0.12 + Math.sin(clock.elapsedTime * 0.8) * 0.06;
   });
   return (
     <group position={[0, 0, LOGO_Z]}>
       <Prop name="astra_stage" scale={2.0} />
       <group ref={g}>
         <Prop name="astra_logo" scale={2.0} />
-        <mesh geometry={ring}><meshToonMaterial color="#ffd34d" emissive="#a87a00" emissiveIntensity={0.25} /></mesh>
-        {[0, 1, 2].map(i => (
-          <group key={i} ref={el => { if (el) stars.current[i] = el; }} scale={i === 0 ? 1.3 : 0.95}>
-            <group position={[0, -0.55, 0]}><Prop name="game_star" /></group>
-          </group>
-        ))}
       </group>
       <Sparkles count={45} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={7} speed={0.35} color="#8b74ff" />
       <Sparkles count={25} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={5} speed={0.25} color="#ffd34d" />

@@ -642,7 +642,7 @@ def logo_curve(height, depth, loc, material):
 @asset
 def astra_logo():
     """Brand centrepiece: just the astra wordmark (it floats above astra_stage on the main screen)."""
-    logo_curve(1.0, 0.22, (0, 0, 0.55), "Brand")
+    logo_curve(1.0, 0.09, (0, 0, 0.55), "Brand")
 
 
 PAL.update({"BrandLight": _lin("#8b74ff"), "BrandPale": _lin("#d9d2ff"), "StageStone": _lin("#e6e0d6")})
