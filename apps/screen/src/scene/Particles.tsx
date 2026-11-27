@@ -72,7 +72,7 @@ function Butterfly({ seed }: { seed: number }) {
     l.current.rotation.z = flap; rgt.current.rotation.z = -flap;
   });
   return (
-    <group ref={g} scale={1.6}>
+    <group ref={g} scale={0.8}>
       <group rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
         <mesh ref={l} geometry={wing}><meshBasicMaterial color={cfg.col} side={THREE.DoubleSide} /></mesh>
         <mesh ref={rgt} geometry={wing} scale={[-1, 1, 1]}><meshBasicMaterial color={cfg.col} side={THREE.DoubleSide} /></mesh>

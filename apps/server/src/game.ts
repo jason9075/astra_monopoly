@@ -87,11 +87,17 @@ export class Game {
     this.store.save({ state: this.state, tokens: this.tokens, savedAt: Date.now() });
   }
 
-  /** test mode: start a brand-new game (fresh seed), keep connections. */
+  /**
+   * Start a brand-new game (fresh seed) back in the lobby. Phones keep their tokens and stay
+   * connected, so nobody has to rescan; the previous save is archived first.
+   */
   reset() {
     this.timers.forEach(clearTimeout); this.timers.clear();
+    const archived = this.store.archive();
+    if (archived) console.log(`[game] restart: previous game archived to ${archived}`);
+    const prev = this.state.players;
     this.state = initState(this.cfg);
-    for (const p of Object.values(this.state.players)) p.connected = false;
+    for (const p of Object.values(this.state.players)) p.connected = prev[p.id]?.connected ?? false;
     this.persist();
     this.out.broadcastState(v => snapshotFor(this.state, v));
   }

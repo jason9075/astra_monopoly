@@ -85,6 +85,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       sock.on(ev, (msg: any, ack?: Ack) => {
         if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
         if (ev === 'host:restore') return ack?.({ ok: game.restoreFromDisk() });
+        if (ev === 'host:restart') { auto?.stop(); game.reset(); return ack?.({ ok: true }); }
         const a = build(msg); if (!a) return ack?.({ ok: false, error: 'bad request' });
         const err = game.dispatch(a);
         ack?.(err ? { ok: false, error: err } : { ok: true });
@@ -106,6 +107,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
       return who ? { type: 'turn:roll', playerId: who.id, step: s.step } : null;
     });
     hostAction('host:restore', () => null);
+    hostAction('host:restart', () => null); // new game back to the lobby (old save archived)
 
     // --- player actions: identity always comes from the socket, never from the payload ---
     const playerAction = (ev: string, build: (pid: string, msg: any) => Action) =>

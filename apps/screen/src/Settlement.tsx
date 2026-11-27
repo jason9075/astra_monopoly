@@ -9,10 +9,15 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
 export function Settlement({ state, board }: { state: GameState; board?: Tile[] }) {
   const r = state.result!;
   const [table, setTable] = useState(false);
-  const n = r.individual.length;
-  const [shown, setShown] = useState(0); // reveal from last place upward, then the champion team
-  useEffect(() => { const i = setInterval(() => setShown(s => Math.min(s + 1, n + 2)), 2200); return () => clearInterval(i); }, [n]);
-  const revealed = r.individual.slice(n - Math.min(shown, n)).reverse().reverse();
+  // reveal order: teams from last to champion, then the top 5 players from 5th up, then Gary's review
+  const nt = r.teams.length;
+  const top = r.individual.slice(0, 5);
+  const total = nt + top.length + 1;
+  const [shown, setShown] = useState(0);
+  useEffect(() => { const i = setInterval(() => setShown(s => Math.min(s + 1, total)), 2200); return () => clearInterval(i); }, [total]);
+  const teamsShown = r.teams.slice(nt - Math.min(shown, nt));
+  const topShown = top.slice(top.length - Math.min(Math.max(shown - nt, 0), top.length));
+  const teamColor = (id: string) => state.teams.find(t => t.id === id)?.color;
   const boss = Object.values(state.players).find(p => p.role === 'boss')!;
   const bossNet = Math.round(netWorth(state, boss));
   const startChips = state.wealth?.[0]?.values[boss.id] ?? 100000;
@@ -25,10 +30,16 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
       {table && <div className="wealthwrap"><WealthTable state={state} board={board} onClose={() => setTable(false)} /></div>}
       <button className="wbtn" onClick={() => setTable(true)}>📊 資產一覽</button>
       <h1>🏁 最終排名</h1>
-      <div className="rank">{revealed.map(i => { const place = r.individual.indexOf(i) + 1; return <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>第 {place} 名 · {i.name}</span><b><Gf v={i.net} /></b></div>; })}</div>
-      {shown > n && <div className="champ">🏆 冠軍組:<b style={{ color: state.teams.find(t => t.id === r.teams[0].id)?.color }}>{r.teams[0].name}</b> <Gf v={r.teams[0].total} />
-        <div className="mut">{r.teams.map((t, i) => <span key={t.id}>{i ? ' · ' : ''}{t.name} <Gf v={t.total} /></span>)}</div></div>}
-      {shown > n + 1 && (
+      <h2 className="stitle">組別排名</h2>
+      <div className="rank teams">{teamsShown.map(t => { const place = r.teams.indexOf(t) + 1; return (
+        <div key={t.id} className={'line pop ' + (place === 1 ? 'top first' : '')} style={{ borderLeftColor: teamColor(t.id) }}>
+          <span>{place === 1 ? '🏆 冠軍' : `第 ${place} 名`} · <b style={{ color: teamColor(t.id) }}>{t.name}</b></span><b><Gf v={t.total} /></b></div>); })}</div>
+      {shown > nt && <>
+        <h2 className="stitle">個人 Top {top.length}</h2>
+        <div className="rank">{topShown.map(i => { const place = r.individual.indexOf(i) + 1; return (
+          <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>{['🥇', '🥈', '🥉'][place - 1] ?? `第 ${place} 名`} {i.name}</span><b><Gf v={i.net} /></b></div>); })}</div>
+      </>}
+      {shown >= total && (
         <div className="review"><h2>👔 Gary 的主力紀錄</h2>
           {/* net worth, not cash: open shorts are a debt and holdings are worth their market price */}
           <div className="line"><span>主力淨值(籌碼 + 持股 − 空單)</span><b><Gf v={bossNet} /> ({bossNet - startChips >= 0 ? '+' : ''}{fmt(bossNet - startChips)})</b></div>

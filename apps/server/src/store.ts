@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { GameState } from '@astra/shared';
 
@@ -14,6 +14,13 @@ export class Store {
   load(): SaveFile | null {
     if (!existsSync(this.file)) return null;
     try { return JSON.parse(readFileSync(this.file, 'utf8')); } catch { return null; }
+  }
+  /** Keep the finished/abandoned game as save-<time>.json before a restart overwrites save.json. */
+  archive(): string | null {
+    if (!existsSync(this.file)) return null;
+    const to = join(dirname(this.file), `save-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    copyFileSync(this.file, to);
+    return to;
   }
   save(data: SaveFile) {
     // write-then-rename so a crash mid-write never corrupts the last good save

@@ -64,7 +64,7 @@ export function App() {
 
 function TopBar({ state, teamName, color }: { state: GameState; teamName: string; color: string }) {
   const label: Record<string, string> = { LOBBY: '等待玩家', TEAM_DRAW: '分組抽籤', WAIT_ROLL: '擲骰', MOVING: '移動中', BUY_DECISION: '決策中', CARD: '事件卡', MINIGAME: '小遊戲', END_TURN: '結算中', PAUSED: '暫停', SETTLEMENT: '結算' };
-  return <div className="topbar"><img className="logoimg" src="/brand/astra_logo_white.svg" alt="astra" /><span className="logo">盛星大富翁</span><span>第 {state.round + 1} 天 · 步 {state.step}</span>
+  return <div className="topbar"><img className="logoimg" src="/brand/astra_logo.svg" alt="astra" /><span className="logo">盛星大富翁</span><span>第 {state.round + 1} 天 · 步 {state.step}</span>
     {state.phase !== 'LOBBY' && state.phase !== 'SETTLEMENT' && <span style={{ color }}>● {teamName}</span>}<span className="pill">{label[state.phase]}</span></div>;
 }
 
@@ -108,7 +108,7 @@ function PinGate({ auth }: { auth: (p: string) => Promise<boolean> }) {
   const go = async () => setMsg((await auth(pin)) ? '' : '密碼錯誤');
   return (
     <div className="pingate">
-      <img src="/brand/astra_logo_white.svg" alt="astra" />
+      <img src="/brand/astra_logo.svg" alt="astra" />
       <h1>盛星大富翁 · 主畫面</h1>
       <input autoFocus type="password" placeholder="主持人密碼" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} />
       <button className="startbtn" onClick={go}>進入</button>
@@ -203,7 +203,7 @@ function PauseCover({ state }: { state: GameState }) {
 }
 
 function HostPanel({ state }: { state: GameState }) {
-  const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState(false);
+  const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState<'settle' | 'restart' | null>(null);
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   const p = state.phase;
   return (
@@ -220,15 +220,20 @@ function HostPanel({ state }: { state: GameState }) {
               : <><button onClick={() => act('host:buy')}>🏠 代為買地</button><button onClick={() => act('host:pass')}>放棄</button></>)}
             {p === 'MINIGAME' && state.minigame?.started === false && <button onClick={() => act('host:miniStart')}>🎮 開始小遊戲</button>}
             {p === 'PAUSED' ? <button onClick={() => act('host:resume')}>▶ 恢復</button> : !['LOBBY', 'SETTLEMENT'].includes(p) && <button onClick={() => act('host:pause')}>⏸ 暫停</button>}
-            {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm(true)}>🏁 結算</button>}
+            {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('settle')}>🏁 結算</button>}
+            {p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
             {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
           </>
           {msg && <div className="err">{msg}</div>}
         </div>
       )}
-      {confirm && <div className="overlay confirm"><div className="cardbox"><h1>確定要結算嗎?</h1><p>將鎖定所有交易並公布排名,無法復原。</p>
-        <button className="danger" onClick={() => { act('host:settle'); setConfirm(false); }}>確認結算</button> <button onClick={() => setConfirm(false)}>取消</button></div></div>}
+      {/* at the end of the night the host shouldn't have to dig into the panel to start another round */}
+      {p === 'SETTLEMENT' && <button className="restartbtn" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
+      {confirm === 'settle' && <div className="overlay confirm"><div className="cardbox"><h1>確定要結算嗎?</h1><p>將鎖定所有交易並公布排名,無法復原。</p>
+        <button className="danger" onClick={() => { act('host:settle'); setConfirm(null); }}>確認結算</button> <button onClick={() => setConfirm(null)}>取消</button></div></div>}
+      {confirm === 'restart' && <div className="overlay confirm"><div className="cardbox"><h1>重新開始一局?</h1><p>回到大廳、重新分組,所有人的 GF 幣、股票和地產歸零。手機不用重新掃碼;這一局的存檔會另外備份。</p>
+        <button className="danger" onClick={() => { act('host:restart'); setConfirm(null); setOpen(false); }}>確認重新開始</button> <button onClick={() => setConfirm(null)}>取消</button></div></div>}
     </div>
   );
 }

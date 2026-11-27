@@ -40,7 +40,7 @@ function Spark({ values, color, w = 150, h = 34 }: { values: number[]; color: st
   const base = y(values[0]);
   return (
     <svg width={w} height={h} className="spark">
-      <line x1={2} x2={w - 2} y1={base} y2={base} stroke="#ffffff30" strokeDasharray="2 3" />
+      <line x1={2} x2={w - 2} y1={base} y2={base} stroke="#00000025" strokeDasharray="2 3" />
       <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
       <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.6} fill={color} />
     </svg>
@@ -104,7 +104,7 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
                   <td className={'num ' + (r.delta >= 0 ? 'pos' : 'neg')}>{sign(r.delta)}</td>
                   <td className="num" title={stepLabel(r.peakAt)}>{fmt(r.peak)}</td>
                   <td className="num" title={stepLabel(r.lowAt)}>{fmt(r.low)}</td>
-                  <td><Spark values={r.series} color={r.team?.color ?? '#ffcc33'} /></td>
+                  <td><Spark values={r.series} color={r.team?.color ?? '#ff8901'} /></td>
                   <td className={'num' + (r.p.cash < 0 ? ' neg' : '')}>{fmt(r.p.cash)}</td>
                   <td className="num">{fmt(r.stockVal)}</td>
                   <td className="num">{r.props ? <>{fmt(r.landVal)} <span className="mut">({r.props} 塊)</span></> : ''}</td>

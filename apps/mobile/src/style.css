@@ -5,7 +5,7 @@
   --up:#e5484d; --down:#1f9d55; --bad:#e5484d;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html,body,#root { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family: system-ui, "Noto Sans TC", sans-serif; touch-action: manipulation; user-select:none; }
+html,body,#root { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family: "Poppins", "Noto Sans TC", system-ui, sans-serif; touch-action: manipulation; user-select:none; }
 .app { display:flex; flex-direction:column; height:100%; max-width:520px; margin:0 auto; background:
   radial-gradient(circle at 105% 18%, var(--cream) 0 90px, transparent 91px),
   radial-gradient(circle at -10% 85%, var(--cream) 0 110px, transparent 111px), var(--bg); }
