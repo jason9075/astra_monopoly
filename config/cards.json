@@ -31,6 +31,5 @@
   { "id": "server-down", "title": "半夜被叫起來修伺服器", "text": "叫了計程車衝回公司,車資自付", "tone": "bad", "effects": [{ "type": "cash", "target": "roller", "amount": -400 }] },
   { "id": "boss-caught", "title": "上班打電動被抓", "text": "Gary 剛好走過你後面,扣獎金", "tone": "bad", "effects": [{ "type": "cash", "target": "roller", "amount": -300 }] },
   { "id": "fridge-dead", "title": "冰箱壞了", "text": "一整冰箱的食物全壞,只好重買", "tone": "bad", "effects": [{ "type": "cash", "target": "roller", "amount": -300 }] },
-  { "id": "wrong-gate", "title": "站錯閘門", "text": "趕著進公司卻站在別人的閘門前,遲到扣錢", "tone": "bad", "effects": [{ "type": "cash", "target": "roller", "amount": -300 }] },
-  { "id": "traffic", "title": "國道大塞車", "text": "卡在車陣動彈不得,後退 3 格", "tone": "bad", "effects": [{ "type": "move", "target": "team", "steps": -3 }] }
+  { "id": "wrong-gate", "title": "站錯閘門", "text": "趕著進公司卻站在別人的閘門前,遲到扣錢", "tone": "bad", "effects": [{ "type": "cash", "target": "roller", "amount": -300 }] }
 ]
