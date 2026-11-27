@@ -103,9 +103,10 @@ function TileProps({ cfg, state }: { cfg: Cfg; state: GameState }) {
 }
 
 // ---------------------------------------------------------------- pieces
-function Villager({ player, color, pos, label = true }: { player: Player; color: string; pos: [number, number, number]; label?: boolean }) {
+function Villager({ player, color, pos, label = true, lie = false }: { player: Player; color: string; pos: [number, number, number]; label?: boolean; lie?: boolean }) {
   const g = useRef<THREE.Group>(null!);
   const body = useRef<THREE.Group>(null!);
+  const pose = useRef<THREE.Group>(null!);
   const bob = useRef(Math.random() * 6);
   useFrame(({ clock }, dt) => {
     const k = 1 - Math.pow(0.001, dt);
@@ -115,14 +116,20 @@ function Villager({ player, color, pos, label = true }: { player: Player; color:
     const moving = Math.hypot(dx, dz) > 0.06;
     const t = clock.elapsedTime;
     // hop while travelling, gentle idle bounce otherwise; face the direction of travel
-    g.current.position.y = pos[1] + (moving ? Math.abs(Math.sin(t * 12 + bob.current)) * 0.35 : Math.abs(Math.sin(t * 3 + bob.current)) * 0.04);
+    // a patient lies down in bed once they've arrived (hops there standing up, at ground level)
+    const lying = lie && !moving;
+    g.current.position.y = (lie && moving ? 0.12 : pos[1]) + (moving ? Math.abs(Math.sin(t * 12 + bob.current)) * 0.35 : lying ? 0 : Math.abs(Math.sin(t * 3 + bob.current)) * 0.04);
     if (moving) body.current.rotation.y = Math.atan2(dx, dz);
     else body.current.rotation.y += (0 - body.current.rotation.y) * k * 0.3; // turn back toward the camera
+    const ka = 1 - Math.pow(0.02, dt);
+    pose.current.rotation.x += ((lying ? -Math.PI / 2 : 0) - pose.current.rotation.x) * ka;
+    pose.current.scale.setScalar(pose.current.scale.x + ((lying ? 0.7 : 1) - pose.current.scale.x) * ka);
+    pose.current.position.z += ((lying ? 0.33 : 0) - pose.current.position.z) * ka;
   });
   return (
     <group ref={g} position={pos}>
       <group ref={body} scale={0.9}>
-        <Prop name="villager" tint={{ Body: color, Hair: hairOf(player.id) }} />
+        <group ref={pose}><Prop name="villager" tint={{ Body: color, Hair: hairOf(player.id) }} /></group>
       </group>
       {label && (
         <Html zIndexRange={[0, 0]} position={[0, 1.55, 0]} center distanceFactor={12} style={{ pointerEvents: 'none' }}>
@@ -186,11 +193,19 @@ function Pieces({ state, fx }: { state: GameState; fx: TimedFx[] }) {
     if (rep) out.push(<Villager key={`rep-${team.id}-${rep.id}`} player={rep} color={team.color} pos={pos} />);
     else out.push(<TeamFlag key={`flag-${team.id}`} team={team} pos={pos} />);
   });
-  // held players wait in the jail / hospital yards
+  // held players wait in the jail / hospital yards: each gets a cell or a ward bed out front
   const yard = (status: 'jail' | 'hospital', [cx, cz]: [number, number]) =>
     Object.values(state.players).filter(p => p.status === status && p.teamId).forEach((p, i) => {
       const team = state.teams.find(t => t.id === p.teamId)!;
-      out.push(<Villager key={`held-${p.id}`} player={p} color={team.color} pos={[cx - 0.9 + (i % 3) * 0.9, 0.12, cz + 0.9 + Math.floor(i / 3) * 0.95]} />);
+      const x = cx - 0.95 + (i % 3) * 0.95, z = cz + 0.75 + Math.floor(i / 3) * 1.0;
+      if (status === 'jail') {
+        out.push(<Prop key={`cell-${p.id}`} name="jail_cell" position={[x, 0.11, z]} scale={1.05} />);
+        out.push(<Villager key={`held-${p.id}`} player={p} color={team.color} pos={[x + 0.08, 0.16, z - 0.05]} />);
+      } else {
+        out.push(<Prop key={`bed-${p.id}`} name="hospital_bed" position={[x, 0.11, z]} scale={1.1} />);
+        out.push(<Villager key={`held-${p.id}`} player={p} color={team.color} pos={[x, 0.6, z]} lie />);
+        out.push(<RoundedBox key={`blanket-${p.id}`} args={[0.5, 0.12, 0.42]} radius={0.05} position={[x, 0.58, z + 0.12]} castShadow><meshToonMaterial color="#9fe0cf" /></RoundedBox>);
+      }
     });
   yard('jail', JAIL_POS);
   yard('hospital', HOSP_POS);
@@ -205,11 +220,11 @@ function Zones() {
       <RoundedBox args={[3.2, 0.1, 3.4]} radius={0.04} position={[JAIL_POS[0], 0.06, JAIL_POS[1] + 1.6]} receiveShadow>
         <meshToonMaterial key={j ? 'tex' : 'flat'} color={j ? '#fff' : '#9aa0ad'} map={j ?? undefined} />
       </RoundedBox>
-      <Html zIndexRange={[0, 0]} position={[JAIL_POS[0], 3.0, JAIL_POS[1] - 1.7]} center distanceFactor={8}><div className="zonelabel">🚔 監獄</div></Html>
+      <Html zIndexRange={[0, 0]} position={[JAIL_POS[0], 3.4, JAIL_POS[1] - 1.7]} center distanceFactor={8}><div className="zonelabel">🚔 監獄</div></Html>
       <RoundedBox args={[3.2, 0.1, 3.4]} radius={0.04} position={[HOSP_POS[0], 0.06, HOSP_POS[1] + 1.6]} receiveShadow>
         <meshToonMaterial key={h ? 'tex' : 'flat'} color={h ? '#fff' : '#d8eef2'} map={h ?? undefined} />
       </RoundedBox>
-      <Html zIndexRange={[0, 0]} position={[HOSP_POS[0], 3.0, HOSP_POS[1] - 1.7]} center distanceFactor={8}><div className="zonelabel">🏥 醫院</div></Html>
+      <Html zIndexRange={[0, 0]} position={[HOSP_POS[0], 3.4, HOSP_POS[1] - 1.7]} center distanceFactor={8}><div className="zonelabel">🏥 醫院</div></Html>
     </>
   );
 }

@@ -158,8 +158,8 @@ def box(size, loc, material, bevel=0.0, rot=(0, 0, 0), name=None):
     return o
 
 
-def torus(R, r, loc, material, rot=(0, 0, 0), arc_half=False):
-    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=24, minor_segments=8, location=loc, rotation=rot)
+def torus(R, r, loc, material, rot=(0, 0, 0), arc_half=False, seg=(24, 8)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=seg[0], minor_segments=seg[1], location=loc, rotation=rot)
     o = bpy.context.active_object
     if arc_half:  # keep only the upper half (an arch)
         bm = bmesh.new()
@@ -571,25 +571,6 @@ def event_block():
 def game_star():
     o = star_mesh(0.3, 0.13, 0.12, (0, 0, 0.55), "Star")
     o.rotation_euler = (math.pi / 2, 0, 0)
-
-
-@asset
-def jail():
-    box((1.1, 0.8, 0.7), (0, 0, 0.35), "Jail", bevel=0.05)
-    prism([(-0.65, 0), (0.65, 0), (0, 0.25)], 0.9, (0, 0, 0.7), "Bars")
-    box((0.5, 0.04, 0.35), (0, -0.41, 0.35), "Window", bevel=0.01)
-    for x in (-0.18, -0.06, 0.06, 0.18):
-        cyl(0.018, 0.36, (x, -0.44, 0.35), "Bars", verts=6)
-
-
-@asset
-def hospital():
-    box((1.1, 0.8, 0.8), (0, 0, 0.4), "Hosp", bevel=0.05)
-    box((0.3, 0.04, 0.1), (0, -0.42, 0.6), "Cross", bevel=0.01)
-    box((0.1, 0.04, 0.3), (0, -0.42, 0.6), "Cross", bevel=0.01)
-    box((0.25, 0.04, 0.3), (0, -0.42, 0.15), "Window", bevel=0.02)
-    for x in (-0.38, 0.38):
-        box((0.16, 0.04, 0.16), (x, -0.42, 0.5), "Window", bevel=0.01)
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1336,6 +1317,331 @@ def bus():
 
 
 # ---------------------------------------------------------------- build + export
+
+# ---------------------------------------------------------------- jail & hospital compounds, their yard furniture, pond life
+PAL.update({k: _lin(v) for k, v in {
+    "JailWall": "#a9afbb", "JailDark": "#6c7380", "JailTrim": "#d7dbe2", "JailRoof": "#4f5663", "Steel": "#3f444d",
+    "PoliceBlue": "#2f5fd0", "Siren": "#ff4a4a", "Wire": "#8d939c", "CellFloor": "#c9ccd2", "Blanket": "#e9a25a",
+    "HospWall": "#fbfdff", "HospMint": "#7fd3c0", "HospGlass": "#9fdcf5", "HospTrim": "#e4eef3", "Pad": "#5d6570",
+    "PadMark": "#fff4c2", "Sheet": "#ffffff", "BedMint": "#9fe0cf", "BedFrame": "#c8d3db", "IV": "#e6f6ff",
+    "Ambulance": "#ffffff", "AmbStripe": "#e5484d", "Planter": "#c9b79c",
+    "LilyPad": "#5fae5a", "LilyLight": "#7cc66f", "Lotus": "#ffb3c8", "Reed": "#6f9a4a", "Cattail": "#7a5233",
+    "Duck": "#fff6e0", "Beak": "#ffb02e", "DeckWood": "#b98a5e", "FountainStone": "#e6ded0", "Spray": "#d8f4ff",
+}.items()})
+
+
+def _barred_window(w=0.16, h=0.18, bars=3):
+    box((w, 0.02, h), (0, -0.006, 0), "JailDark")
+    box((w + 0.05, 0.04, 0.03), (0, -0.02, -h / 2 - 0.015), "JailTrim")
+    for k in range(bars):
+        x = -w / 2 + w * (k + 1) / (bars + 1)
+        cyl(0.009, h, (x, -0.02, 0), "Steel", verts=6)
+
+
+def _tower(x, y, h):
+    """Guard tower: stone shaft, look-out cabin with windows, hipped roof, searchlight."""
+    cyl(0.17, h, (x, y, h / 2), "JailWall", verts=8)
+    for z in (h * 0.33, h * 0.66):
+        cyl(0.18, 0.03, (x, y, z), "JailTrim", verts=8)
+    box((0.48, 0.48, 0.05), (x, y, h + 0.02), "JailTrim", bevel=0.01)
+    box((0.4, 0.4, 0.24), (x, y, h + 0.16), "JailWall", bevel=0.015)
+    for k in range(4):
+        a = k * math.pi / 2
+        _place(lambda: box((0.26, 0.02, 0.11), (0, -0.006, 0), "HospGlass"), (x + math.sin(a) * 0.2, y - math.cos(a) * 0.2, h + 0.18), a)
+    for dx in (-0.22, 0.22):                                                       # railing posts
+        for dy in (-0.22, 0.22):
+            cyl(0.012, 0.12, (x + dx, y + dy, h + 0.1), "Steel", verts=6)
+    cyl(0.36, 0.2, (x, y, h + 0.38), "JailRoof", verts=4, r2=0.04, rot=(0, 0, math.pi / 4))
+    cyl(0.05, 0.06, (x, y - 0.12, h + 0.52), "Steel", verts=10, rot=(math.radians(70), 0, 0))
+    sphere(0.035, (x, y - 0.16, h + 0.51), "Bulb", seg=8, rings=5)
+
+
+def _wire_wall(p0, p1, h=0.3):
+    """Low perimeter wall with a coil of razor wire on top."""
+    (x0, y0), (x1, y1) = p0, p1
+    L = math.hypot(x1 - x0, y1 - y0)
+    a = math.atan2(y1 - y0, x1 - x0)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    box((L, 0.08, h), (cx, cy, h / 2), "JailWall", rot=(0, 0, a))
+    box((L + 0.02, 0.1, 0.03), (cx, cy, h), "JailTrim", rot=(0, 0, a))
+    n = max(2, int(L / 0.15))
+    for k in range(n):
+        t = (k + 0.5) / n
+        torus(0.045, 0.006, (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, h + 0.05), "Wire", rot=(0, math.pi / 2, a), seg=(10, 3))
+
+
+@asset
+def jail():
+    """Grey cell block with guard towers, wire-topped walls and a police light; front (-Y) faces the yard."""
+    box((2.4, 1.5, 0.05), (0, 0, 0.025), "Stone", bevel=0.01)                      # compound slab
+    w, d, h = 1.3, 0.8, 0.9
+    y0 = 0.15
+    box((w, d, h), (0, y0, 0.05 + h / 2), "JailWall", bevel=0.02)
+    for z in (0.05 + h * 0.5, 0.05 + h):                                           # floor bands / parapet
+        box((w + 0.04, d + 0.04, 0.05), (0, y0, z), "JailTrim")
+    box((w - 0.1, d - 0.1, 0.04), (0, y0, 0.05 + h + 0.03), "JailRoof")
+    fy = y0 - d / 2
+    for row, z in enumerate((0.3, 0.75)):
+        for x in (-0.48, -0.26, 0.26, 0.48) if row == 0 else (-0.48, -0.26, 0, 0.26, 0.48):
+            _place(_barred_window, (x, fy, z))
+    for sx in (-1, 1):                                                             # side windows
+        for yy in (y0 - 0.2, y0 + 0.2):
+            for z in (0.3, 0.75):
+                _place(lambda: _barred_window(0.12, 0.16, 2), (sx * w / 2, yy, z), -sx * math.pi / 2)
+    # gatehouse: steel door, lintel, sign, lamps
+    box((0.44, 0.16, 0.52), (0, fy - 0.06, 0.31), "JailWall", bevel=0.015)
+    box((0.26, 0.03, 0.34), (0, fy - 0.15, 0.22), "Steel", bevel=0.01)
+    for k in range(4):
+        cyl(0.008, 0.32, (-0.09 + k * 0.06, fy - 0.17, 0.22), "JailTrim", verts=6)
+    box((0.5, 0.05, 0.12), (0, fy - 0.16, 0.5), "PoliceBlue", bevel=0.015)
+    text_mesh("JAIL", 0.085, 0.006, (0, fy - 0.19, 0.5), "Mark")
+    for x in (-0.25, 0.25):
+        cyl(0.025, 0.06, (x, fy - 0.17, 0.42), "Lamp", verts=8)
+        sphere(0.03, (x, fy - 0.17, 0.39), "Bulb", seg=8, rings=5)
+    # rooftop: police light bar, AC boxes, antenna
+    box((0.3, 0.1, 0.05), (0, y0 - 0.1, 0.05 + h + 0.08), "Steel", bevel=0.01)
+    sphere(0.045, (-0.08, y0 - 0.1, 0.05 + h + 0.13), "Siren", seg=10, rings=6)
+    sphere(0.045, (0.08, y0 - 0.1, 0.05 + h + 0.13), "PoliceBlue", seg=10, rings=6)
+    for x in (-0.4, 0.38):
+        box((0.18, 0.16, 0.1), (x, y0 + 0.15, 0.05 + h + 0.1), "JailTrim", bevel=0.015)
+        cyl(0.05, 0.02, (x, y0 + 0.15, 0.05 + h + 0.16), "Steel", verts=12)
+    cyl(0.008, 0.4, (0.5, y0 - 0.25, 0.05 + h + 0.25), "Steel", verts=6)
+    # guard towers at the back corners, wired walls round the sides and back
+    for sx in (-1, 1):
+        _tower(sx * 1.0, 0.5, 1.15)
+    _wire_wall((-1.15, 0.7), (1.15, 0.7))
+    for sx in (-1, 1):
+        _wire_wall((sx * 1.15, 0.7), (sx * 1.15, -0.65))
+    # flag pole and a police car out front
+    cyl(0.012, 1.0, (0.85, -0.5, 0.55), "Steel", verts=6)
+    prism([(0, 0), (0.26, 0.08), (0, 0.16)], 0.015, (0.86, -0.5, 0.86), "PoliceBlue")
+    sphere(0.02, (0.85, -0.5, 1.06), "Gold", seg=8, rings=5)
+    n = len(_built)
+    _car("CarWhite")
+    box((0.62, 0.5, 0.08), (0, 0.0, 0.42), "PoliceBlue")                          # blue door band
+    box((0.3, 0.1, 0.06), (0, 0.1, 0.78), "Steel", bevel=0.02)
+    sphere(0.04, (-0.08, 0.1, 0.82), "Siren", seg=8, rings=5)
+    sphere(0.04, (0.08, 0.1, 0.82), "PoliceBlue", seg=8, rings=5)
+    import mathutils
+    bpy.context.view_layer.update()
+    M = mathutils.Matrix.Translation((-0.82, -0.35, 0.05)) @ mathutils.Matrix.Rotation(math.radians(80), 4, "Z") @ mathutils.Matrix.Scale(0.42, 4)
+    for o in _built[n:]:
+        o.matrix_world = M @ o.matrix_world
+
+
+@asset
+def hospital():
+    """White hospital: main block with mint bands and a window grid, lower wing, glass entrance with a
+    canopy, rooftop red-cross sign and helipad, an ambulance at the door."""
+    box((2.4, 1.5, 0.05), (0, 0, 0.025), "Stone", bevel=0.01)
+    w, d, h = 1.2, 0.8, 1.15
+    x0, y0 = -0.25, 0.25
+    box((w, d, h), (x0, y0, 0.05 + h / 2), "HospWall", bevel=0.02)
+    for z in (0.05 + 0.38, 0.05 + 0.76):
+        box((w + 0.03, d + 0.03, 0.035), (x0, y0, z), "HospMint")
+    box((w + 0.05, d + 0.05, 0.05), (x0, y0, 0.05 + h), "HospTrim")
+    fy = y0 - d / 2
+    for z in (0.6, 0.97):                                                          # window grid, upper floors
+        for k in range(5):
+            x = x0 - 0.44 + k * 0.22
+            _place(lambda: (box((0.15, 0.02, 0.2), (0, -0.006, 0), "HospGlass"),
+                            box((0.17, 0.035, 0.025), (0, -0.015, -0.11), "HospTrim")), (x, fy, z))
+    for sx in (-1, 1):
+        for k in range(3):
+            for z in (0.6, 0.97):
+                _place(lambda: box((0.14, 0.02, 0.2), (0, -0.006, 0), "HospGlass"), (x0 + sx * w / 2, y0 - 0.25 + k * 0.25, z), -sx * math.pi / 2)
+    # ground floor: glass front, entrance canopy on pillars, sliding doors
+    box((w - 0.1, 0.02, 0.26), (x0, fy - 0.006, 0.2), "HospGlass")
+    for k in range(6):
+        box((0.02, 0.03, 0.27), (x0 - (w - 0.1) / 2 + k * (w - 0.1) / 5, fy - 0.012, 0.2), "HospTrim")
+    box((0.6, 0.36, 0.04), (x0, fy - 0.17, 0.4), "HospMint", bevel=0.01)
+    for x in (x0 - 0.26, x0 + 0.26):
+        cyl(0.02, 0.36, (x, fy - 0.32, 0.22), "HospTrim", verts=8)
+    box((0.3, 0.02, 0.3), (x0, fy - 0.02, 0.2), "IV")
+    box((0.01, 0.025, 0.3), (x0, fy - 0.03, 0.2), "HospTrim")
+    box((0.32, 0.04, 0.09), (x0, fy - 0.36, 0.48), "HospWall", bevel=0.01)       # sign on the canopy
+    box((0.06, 0.02, 0.02), (x0 - 0.1, fy - 0.385, 0.48), "Cross")
+    box((0.02, 0.02, 0.06), (x0 - 0.1, fy - 0.385, 0.48), "Cross")
+    text_mesh("ER", 0.06, 0.005, (x0 + 0.05, fy - 0.385, 0.48), "Cross")
+    # rooftop: big red-cross sign + helipad
+    ry = y0 + 0.05
+    box((0.06, 0.06, 0.18), (x0 - 0.35, ry, 0.05 + h + 0.1), "Steel")
+    box((0.34, 0.06, 0.34), (x0 - 0.35, ry, 0.05 + h + 0.36), "HospWall", bevel=0.02)
+    for yy in (ry - 0.035, ry + 0.035):
+        box((0.24, 0.02, 0.08), (x0 - 0.35, yy, 0.05 + h + 0.36), "Cross")
+        box((0.08, 0.02, 0.24), (x0 - 0.35, yy, 0.05 + h + 0.36), "Cross")
+    cyl(0.27, 0.03, (x0 + 0.22, y0 + 0.05, 0.05 + h + 0.04), "Pad", verts=24)
+    torus(0.23, 0.012, (x0 + 0.22, y0 + 0.05, 0.05 + h + 0.06), "PadMark")
+    text_mesh("H", 0.22, 0.008, (x0 + 0.22, y0 + 0.05, 0.05 + h + 0.06), "PadMark", rot=(0, 0, 0))
+    # lower wing on the right
+    wx, ww, wh = x0 + w / 2 + 0.3, 0.6, 0.55
+    box((ww, 0.65, wh), (wx, y0 + 0.08, 0.05 + wh / 2), "HospWall", bevel=0.02)
+    box((ww + 0.04, 0.69, 0.04), (wx, y0 + 0.08, 0.05 + wh), "HospMint")
+    for k in range(2):
+        _place(lambda: box((0.18, 0.02, 0.2), (0, -0.006, 0), "HospGlass"), (wx - 0.14 + k * 0.28, y0 + 0.08 - 0.325, 0.32))
+    for x in (wx - 0.15, wx + 0.15):                                               # roof garden boxes
+        box((0.2, 0.2, 0.06), (x, y0 + 0.1, 0.05 + wh + 0.05), "Planter", bevel=0.01)
+        ico(0.08, (x, y0 + 0.1, 0.05 + wh + 0.11), "Leaf", sub=1, jitter=0.1)
+    # planters by the door
+    for x in (x0 - 0.5, x0 + 0.5):
+        box((0.14, 0.14, 0.1), (x, fy - 0.1, 0.1), "Planter", bevel=0.01)
+        ico(0.09, (x, fy - 0.1, 0.2), "Leaf", sub=1, jitter=0.1)
+    # ambulance
+    n = len(_built)
+    box((0.62, 1.2, 0.5), (0, 0.12, 0.42), "Ambulance", bevel=0.08)             # box body
+    box((0.58, 0.45, 0.3), (0, -0.55, 0.33), "Ambulance", bevel=0.08)            # cab
+    box((0.5, 0.04, 0.18), (0, -0.74, 0.44), "CarGlass", bevel=0.02, rot=(-0.4, 0, 0))
+    for sx in (-1, 1):
+        box((0.02, 1.15, 0.07), (sx * 0.315, 0.1, 0.42), "AmbStripe")
+        box((0.02, 0.2, 0.2), (sx * 0.305, 0.25, 0.48), "AmbStripe")
+        box((0.02, 0.1, 0.1), (sx * 0.31, 0.25, 0.48), "Ambulance")
+        for y in (-0.5, 0.4):
+            cyl(0.13, 0.1, (sx * 0.29, y, 0.13), "Tyre", verts=14, rot=(0, math.pi / 2, 0), smooth=True)
+        box((0.1, 0.04, 0.06), (sx * 0.2, -0.78, 0.26), "Headlight", bevel=0.015)
+    box((0.4, 0.08, 0.06), (0, -0.25, 0.7), "Steel", bevel=0.02)
+    sphere(0.045, (-0.1, -0.25, 0.75), "Siren", seg=8, rings=5)
+    sphere(0.045, (0.1, -0.25, 0.75), "PoliceBlue", seg=8, rings=5)
+    import mathutils
+    bpy.context.view_layer.update()
+    M = mathutils.Matrix.Translation((0.72, -0.42, 0.05)) @ mathutils.Matrix.Rotation(math.radians(-75), 4, "Z") @ mathutils.Matrix.Scale(0.42, 4)
+    for o in _built[n:]:
+        o.matrix_world = M @ o.matrix_world
+
+
+@asset
+def hospital_bed():
+    """Ward bed for the hospital yard: head (+Y, away from the camera), mint blanket, pillow, IV stand."""
+    for x in (-0.24, 0.24):
+        for y in (-0.36, 0.36):
+            cyl(0.012, 0.2, (x, y, 0.12), "BedFrame", verts=6)
+            sphere(0.022, (x, y, 0.022), "Steel", seg=8, rings=5)
+    box((0.52, 0.82, 0.05), (0, 0, 0.22), "BedFrame", bevel=0.01)
+    box((0.48, 0.78, 0.08), (0, 0, 0.28), "Sheet", bevel=0.03)
+    box((0.5, 0.5, 0.04), (0, -0.13, 0.33), "BedMint", bevel=0.02)                 # blanket
+    box((0.52, 0.06, 0.04), (0, 0.11, 0.335), "Sheet", bevel=0.015)                # fold
+    box((0.32, 0.16, 0.07), (0, 0.29, 0.35), "Sheet", bevel=0.03)                  # pillow
+    box((0.52, 0.04, 0.3), (0, 0.41, 0.33), "BedFrame", bevel=0.015)               # headboard
+    box((0.52, 0.04, 0.16), (0, -0.41, 0.28), "BedFrame", bevel=0.015)             # footboard
+    box((0.12, 0.02, 0.08), (0, -0.43, 0.27), "IV")                                 # chart
+    # IV stand
+    cyl(0.008, 0.7, (0.33, 0.3, 0.37), "Steel", verts=6)
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        cyl(0.006, 0.1, (0.33 + math.cos(a) * 0.04, 0.3 + math.sin(a) * 0.04, 0.03), "Steel", verts=6, rot=(math.sin(a) * 1.2, -math.cos(a) * 1.2, 0))
+    box((0.1, 0.008, 0.008), (0.33, 0.3, 0.7), "Steel")
+    box((0.06, 0.03, 0.1), (0.3, 0.3, 0.63), "IV", bevel=0.01)
+    sphere(0.012, (0.3, 0.3, 0.56), "Cross", seg=6, rings=4)
+
+
+@asset
+def jail_cell():
+    """One open-top cell: concrete floor, back and side walls, a barred front with a door, a cot."""
+    W, D, H = 0.84, 0.86, 0.62
+    box((W, D, 0.05), (0, 0, 0.025), "CellFloor", bevel=0.008)
+    box((W, 0.06, H), (0, D / 2 - 0.03, H / 2), "JailWall", bevel=0.01)            # back wall
+    _place(lambda: _barred_window(0.18, 0.12, 3), (0, D / 2 - 0.06, 0.45))
+    for sx in (-1, 1):
+        box((0.05, D, H), (sx * (W / 2 - 0.025), 0, H / 2), "JailWall", bevel=0.01)
+        box((0.07, D + 0.02, 0.04), (sx * (W / 2 - 0.025), 0, H), "JailTrim")
+    box((W, 0.07, 0.04), (0, D / 2 - 0.03, H), "JailTrim")
+    # barred front: top rail, bottom rail, bars, a door frame with a lock
+    fy = -D / 2 + 0.02
+    box((W, 0.04, 0.04), (0, fy, H - 0.02), "Steel")
+    box((W, 0.04, 0.03), (0, fy, 0.06), "Steel")
+    n = 9
+    for k in range(n):
+        x = -W / 2 + 0.08 + k * (W - 0.16) / (n - 1)
+        cyl(0.011, H - 0.06, (x, fy, H / 2 + 0.02), "Steel", verts=6)
+    box((0.04, 0.05, H - 0.04), (0.1, fy, H / 2 + 0.01), "Steel")
+    box((0.06, 0.05, 0.08), (0.14, fy - 0.01, 0.32), "Gold", bevel=0.01)          # padlock
+    box((0.3, 0.03, 0.03), (-0.05, fy, 0.34), "Steel")
+    # cot along the left wall, a tiny stool and a number plate
+    box((0.24, 0.6, 0.05), (-W / 2 + 0.17, 0.08, 0.17), "Steel", bevel=0.01)
+    box((0.22, 0.56, 0.05), (-W / 2 + 0.17, 0.08, 0.215), "Blanket", bevel=0.02)
+    box((0.16, 0.1, 0.04), (-W / 2 + 0.17, 0.3, 0.255), "Sheet", bevel=0.015)
+    for y in (-0.18, 0.34):
+        box((0.03, 0.03, 0.15), (-W / 2 + 0.07, y, 0.09), "Steel")
+    cyl(0.06, 0.14, (W / 2 - 0.14, 0.2, 0.09), "Wood", verts=10)
+    box((0.14, 0.02, 0.07), (0, fy - 0.02, H + 0.06), "JailTrim", bevel=0.008)
+
+
+@asset
+def lily_pad():
+    pts = [(math.cos(a) * 0.3, math.sin(a) * 0.3) for a in [math.radians(20 + k * 340 / 18) for k in range(19)]] + [(0, 0)]
+    me = bpy.data.meshes.new("pad")
+    verts = [(x, y, 0.015) for x, y in pts]
+    me.from_pydata(verts, [], [list(range(len(pts)))])
+    o = bpy.data.objects.new("pad", me)
+    bpy.context.collection.objects.link(o)
+    sol = o.modifiers.new("Sol", "SOLIDIFY")
+    sol.thickness = 0.02
+    _finish(o, "LilyPad", False, None)
+    cyl(0.12, 0.012, (-0.08, 0.05, 0.03), "LilyLight", verts=12)
+    for k in range(6):                                                              # lotus flower
+        a = k * math.pi / 3
+        sphere(0.05, (0.06 + math.cos(a) * 0.045, -0.04 + math.sin(a) * 0.045, 0.06), "Lotus", scale=(1, 0.6, 1.3), seg=8, rings=6)
+    sphere(0.03, (0.06, -0.04, 0.08), "Center", seg=8, rings=5)
+
+
+@asset
+def reeds():
+    random.seed(11)
+    for k in range(9):
+        x, y = random.uniform(-0.18, 0.18), random.uniform(-0.12, 0.12)
+        h = random.uniform(0.45, 0.8)
+        lean = (random.uniform(-0.15, 0.15), random.uniform(-0.15, 0.15), 0)
+        cyl(0.012, h, (x, y, h / 2), "Reed", verts=5, rot=lean)
+        if k % 2 == 0:
+            cyl(0.03, 0.14, (x + math.sin(lean[1]) * h, y - math.sin(lean[0]) * h, h + 0.02), "Cattail", verts=8, rot=lean, smooth=True)
+    for k in range(6):                                                              # leaf blades
+        a = k * math.pi / 3
+        cone(0.04, 0.4, (math.cos(a) * 0.12, math.sin(a) * 0.1, 0.2), "Leaf", verts=4, rot=(math.sin(a) * 0.4, -math.cos(a) * 0.4, 0))
+
+
+@asset
+def duck():
+    sphere(0.16, (0, 0.03, 0.12), "Duck", scale=(0.8, 1.2, 0.7))
+    sphere(0.06, (0, 0.2, 0.18), "Duck", scale=(0.7, 1.3, 0.6))                    # tail, up at the back
+    sphere(0.1, (0, -0.13, 0.27), "Duck")                                          # head
+    box((0.07, 0.08, 0.03), (0, -0.24, 0.25), "Beak", bevel=0.012)
+    for x in (-0.05, 0.05):
+        sphere(0.016, (x, -0.21, 0.3), "Eye", seg=8, rings=5)
+    for x in (-0.11, 0.11):
+        sphere(0.07, (x, 0.04, 0.15), "Duck", scale=(0.4, 1.0, 0.6))              # wings
+
+
+@asset
+def fountain():
+    cyl(0.5, 0.16, (0, 0, 0.08), "FountainStone", verts=16)
+    cyl(0.42, 0.02, (0, 0, 0.16), "Spray", verts=16)
+    cyl(0.08, 0.4, (0, 0, 0.35), "FountainStone", verts=10)
+    cyl(0.26, 0.06, (0, 0, 0.55), "FountainStone", verts=14, r2=0.2)
+    cyl(0.18, 0.02, (0, 0, 0.58), "Spray", verts=14)
+    cyl(0.05, 0.22, (0, 0, 0.68), "FountainStone", verts=10)
+    sphere(0.07, (0, 0, 0.82), "Spray", seg=10, rings=6)
+    for k in range(8):                                                              # falling water
+        a = k * math.pi / 4
+        cyl(0.012, 0.36, (math.cos(a) * 0.23, math.sin(a) * 0.23, 0.38), "Spray", verts=5)
+
+
+@asset
+def pier():
+    """Wooden jetty sticking into the pond along -Y, with a lantern at the end."""
+    for k in range(9):
+        box((0.6, 0.15, 0.04), (0, -k * 0.17, 0.2), "DeckWood", bevel=0.01)
+    for sx in (-1, 1):
+        box((0.04, 1.55, 0.05), (sx * 0.26, -0.68, 0.16), "Wood")
+        for k in range(4):
+            cyl(0.035, 0.36, (sx * 0.27, -k * 0.45, 0.06), "Wood", verts=8)
+        for k in range(3):
+            cyl(0.015, 0.22, (sx * 0.28, -0.2 - k * 0.55, 0.32), "Wood", verts=6)
+        box((0.03, 1.2, 0.03), (sx * 0.28, -0.75, 0.43), "Wood")
+    cyl(0.015, 0.45, (0.25, -1.36, 0.44), "Lamp", verts=6)
+    box((0.08, 0.08, 0.1), (0.25, -1.36, 0.7), "Lamp", bevel=0.01)
+    sphere(0.035, (0.25, -1.36, 0.7), "Bulb", seg=8, rings=5)
+    cyl(0.06, 0.03, (0.25, -1.36, 0.76), "Lamp", verts=4, r2=0.01)
+
+
 def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _mats.clear()

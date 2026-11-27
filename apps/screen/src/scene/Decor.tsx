@@ -323,26 +323,73 @@ function parkScatter() {
   return out;
 }
 
+/** Ducks paddling slow loops round the fountain. */
+function Ducks() {
+  const refs = useRef<THREE.Group[]>([]);
+  const ducks = [{ a: 0, rx: 3.1, rz: 1.55, w: 0.12 }, { a: 0.35, rx: 3.1, rz: 1.55, w: 0.12 }, { a: 3.4, rx: 2.4, rz: 1.15, w: -0.16 }];
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    ducks.forEach((d, i) => {
+      const g = refs.current[i]; if (!g) return;
+      const a = d.a + t * d.w;
+      g.position.set(POND[0] + Math.cos(a) * d.rx, 0.05 + Math.sin(t * 2 + i) * 0.015, POND[1] + Math.sin(a) * d.rz);
+      // face along the path (tangent), model front is +Z
+      g.rotation.y = Math.atan2(-Math.sin(a) * d.rx * Math.sign(d.w), Math.cos(a) * d.rz * Math.sign(d.w));
+    });
+  });
+  return <>{ducks.map((d, i) => <group key={i} ref={el => { if (el) refs.current[i] = el; }} scale={i === 1 ? 0.6 : 0.85}><Prop name="duck" /></group>)}</>;
+}
+
 function Pond() {
   const water = useOptTexture('water');
   useFrame((_, dt) => { if (water) { water.offset.x += dt * 0.02; water.offset.y += dt * 0.012; } });
-  const rocks = useMemo<Placement[]>(() => {
+  const { rocks, pads, reeds } = useMemo(() => {
     const rng = new Rng(9);
-    return Array.from({ length: 16 }, (_, i) => {
+    const rocks: Placement[] = Array.from({ length: 16 }, (_, i) => {
       const a = (i / 16) * Math.PI * 2 + rng.next() * 0.2;
       return { p: [POND[0] + Math.cos(a) * 4.55, 0, POND[1] + Math.sin(a) * 2.6], r: rng.next() * 6, s: 0.8 + rng.next() * 0.6 };
     });
+    // lily pads in loose clusters on the water, clear of the fountain and the pier
+    const pads: Placement[] = [];
+    for (const [ca, cr] of [[2.6, 0.72], [4.1, 0.78], [5.6, 0.7], [0.9, 0.74]] as const) {
+      for (let k = 0; k < 5; k++) {
+        const a = ca + (rng.next() - 0.5) * 0.9, r = cr + (rng.next() - 0.5) * 0.3;
+        pads.push({ p: [POND[0] + Math.cos(a) * 4.2 * r, 0.06, POND[1] + Math.sin(a) * 2.3 * r], r: rng.next() * 6.28, s: 0.45 + rng.next() * 0.35 });
+      }
+    }
+    // reeds in the shallows along the shore (not at the front, where they'd hide the water)
+    const reeds: Placement[] = [];
+    for (const a0 of [Math.PI * 0.95, Math.PI * 1.1, Math.PI * 1.35, Math.PI * 1.75, Math.PI * 1.95, Math.PI * 0.05, -0.15]) {
+      for (let k = 0; k < 2; k++) {
+        const a = a0 + (rng.next() - 0.5) * 0.18, r = 0.9 + rng.next() * 0.08;
+        reeds.push({ p: [POND[0] + Math.cos(a) * 4.2 * r, 0.03, POND[1] + Math.sin(a) * 2.3 * r], r: rng.next() * 6.28, s: 1.0 + rng.next() * 0.5 });
+      }
+    }
+    return { rocks, pads, reeds };
   }, []);
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.03, POND[1]]} scale={[4.6, 2.65, 1]} receiveShadow>
         <circleGeometry args={[1, 48]} /><meshToonMaterial color="#f3e2b3" />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.05, POND[1]]} scale={[4.2, 2.3, 1]}>
+      {/* shallow rim, then the open water, then a deeper middle */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.045, POND[1]]} scale={[4.35, 2.42, 1]}>
+        <circleGeometry args={[1, 48]} /><meshToonMaterial color="#a8e3e6" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.05, POND[1]]} scale={[4.15, 2.25, 1]}>
         <circleGeometry args={[1, 48]} />
         <meshToonMaterial key={water ? 'tex' : 'flat'} color={water ? '#ffffff' : '#5fc8e8'} map={water ?? undefined} />
       </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.055, POND[1]]} scale={[2.9, 1.5, 1]}>
+        <circleGeometry args={[1, 48]} /><meshBasicMaterial color="#1f7fa8" transparent opacity={0.18} depthWrite={false} />
+      </mesh>
       <InstancedProp name="rock" items={rocks} />
+      <InstancedProp name="lily_pad" items={pads} />
+      <InstancedProp name="reeds" items={reeds} />
+      <Prop name="fountain" position={[POND[0], 0.02, POND[1]]} scale={1.3} />
+      <Sparkles count={24} scale={[0.6, 1.0, 0.6]} position={[POND[0], 1.15, POND[1]]} size={4} speed={0.8} color="#e8fbff" />
+      <Prop name="pier" position={[POND[0] + 2.4, 0, POND[1] - 2.1]} scale={1.1} />
+      <Ducks />
       <Sparkles count={30} scale={[7, 0.4, 3.6]} position={[POND[0], 0.25, POND[1]]} size={3} speed={0.3} color="#ffffff" opacity={0.9} />
     </group>
   );
