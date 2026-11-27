@@ -1,6 +1,6 @@
 # Astra 盛星大富翁 — 尾牙遊戲
 
-規格見 `Astra 盛星大富翁 — 尾牙遊戲專案規格.pdf`。
+規格見 `Astra 盛星大富翁 — 尾牙遊戲專案規格.pdf`，遊戲規則見 [`doc/rules.md`](doc/rules.md)。
 
 ## 開發
 ```
