@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MINI_INFO, type GameState, type Player } from '@astra/shared';
 import { send } from './socket';
+import { Gf } from './Gf';
 
 export function Minigame({ state, player }: { state: GameState; player: Player }) {
   const m = state.minigame!;
@@ -76,7 +77,7 @@ function Rps({ m, player }: { m: GameState['minigame'] & {}; player: Player }) {
   const chosen = d.choices[side];
   return (
     <div className="card"><h2>老闆猜拳(三戰兩勝)</h2>
-      <div className="mut">比數 擲骰者 {d.wins.roller} : {d.wins.boss} Gary · 賭注 ${d.stake}</div>
+      <div className="mut">比數 擲骰者 {d.wins.roller} : {d.wins.boss} Gary · 賭注 <Gf v={d.stake} /></div>
       <div className="row" style={{ marginTop: 12 }}>
         {([['rock', '✊'], ['paper', '✋'], ['scissors', '✌️']] as const).map(([c, e]) =>
           <button key={c} className="b" disabled={!!chosen} style={{ fontSize: 40, outline: chosen === c ? '3px solid var(--acc)' : 'none' }} onClick={() => send('mg:input', { choice: c })}>{e}</button>)}

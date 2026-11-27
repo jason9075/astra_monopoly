@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SECTORS } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { send } from './socket';
+import { Gf } from './Gf';
 
 const NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
 const f = (n: number) => Math.round(n).toLocaleString();
@@ -22,7 +23,7 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
   return (
     <>
       <div className="card"><h2>出手面板</h2>
-        <div className="mut">剩餘籌碼 ${f(player.cash)} · {cooling ? '今天已出手,明天再來(三組都擲完 = 過一天)' : '可出手'}</div>
+        <div className="mut">剩餘籌碼 <Gf v={player.cash} /> · {cooling ? '今天已出手,明天再來(三組都擲完 = 過一天)' : '可出手'}</div>
         <div className="row" style={{ margin: '10px 0' }}>
           <select value={sector} onChange={e => setSector(e.target.value as Sector)} style={{ padding: 10, fontSize: 16 }}>
             {SECTORS.map(s => <option key={s} value={s}>{NAME[s]} {state.stocks[s].price.toFixed(2)}</option>)}

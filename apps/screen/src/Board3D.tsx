@@ -10,6 +10,7 @@ import { useOptTexture } from './scene/textures';
 import { Decor, LOGO_Z } from './scene/Decor';
 import { Bursts, Butterflies, Petals } from './scene/Particles';
 import { Dice3D, diceCentre } from './scene/Dice3D';
+import { Gf } from './Gf';
 
 type Cfg = { board: Config['board']; players: Config['players'] };
 preloadProps();
@@ -70,7 +71,7 @@ function TileBase({ tile, owner }: { tile: Config['board'][number]; owner?: { co
         </mesh>
       )}
       <Html zIndexRange={[0, 0]} position={[x, 0.3, z]} center distanceFactor={14} style={{ pointerEvents: 'none' }}>
-        <div className={'tilelabel ' + tile.type}>{tile.type === 'land' ? tile.name : tile.type === 'start' ? '🏁 ' + tile.name : tile.type === 'event' ? '❓ 事件' : '🎮 遊戲'}{tile.price ? <small>${tile.price}</small> : null}</div>
+        <div className={'tilelabel ' + tile.type}>{tile.type === 'land' ? tile.name : tile.type === 'start' ? '🏁 ' + tile.name : tile.type === 'event' ? '❓ 事件' : '🎮 遊戲'}{tile.price ? <small><Gf v={tile.price} /></small> : null}</div>
       </Html>
     </group>
   );

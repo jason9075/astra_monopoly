@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { GameState, Tile } from '@astra/shared';
 import { WealthTable } from './WealthTable';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
+import { Gf } from './Gf';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 export function Settlement({ state, board }: { state: GameState; board?: Tile[] }) {
@@ -21,15 +22,15 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
       {table && <div className="wealthwrap"><WealthTable state={state} board={board} onClose={() => setTable(false)} /></div>}
       <button className="wbtn" onClick={() => setTable(true)}>📊 資產一覽</button>
       <h1>🏁 最終排名</h1>
-      <div className="rank">{revealed.map(i => { const place = r.individual.indexOf(i) + 1; return <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>第 {place} 名 · {i.name}</span><b>${fmt(i.net)}</b></div>; })}</div>
-      {shown > n && <div className="champ">🏆 冠軍組:<b style={{ color: state.teams.find(t => t.id === r.teams[0].id)?.color }}>{r.teams[0].name}</b> ${fmt(r.teams[0].total)}
-        <div className="mut">{r.teams.map(t => `${t.name} $${fmt(t.total)}`).join(' · ')}</div></div>}
+      <div className="rank">{revealed.map(i => { const place = r.individual.indexOf(i) + 1; return <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>第 {place} 名 · {i.name}</span><b><Gf v={i.net} /></b></div>; })}</div>
+      {shown > n && <div className="champ">🏆 冠軍組:<b style={{ color: state.teams.find(t => t.id === r.teams[0].id)?.color }}>{r.teams[0].name}</b> <Gf v={r.teams[0].total} />
+        <div className="mut">{r.teams.map((t, i) => <span key={t.id}>{i ? ' · ' : ''}{t.name} <Gf v={t.total} /></span>)}</div></div>}
       {shown > n + 1 && (
         <div className="review"><h2>👔 Gary 的主力紀錄</h2>
-          <div className="line"><span>剩餘籌碼</span><b>${fmt(boss.cash)} ({boss.cash - 100000 >= 0 ? '+' : ''}{fmt(boss.cash - 100000)})</b></div>
-          {worst && <div className="line"><span>最狠一刀:第 {worst.round + 1} 天 {worst.side === 'buy' ? '▲買' : '▼賣'}{SECTOR_NAME[worst.sector]} ${fmt(worst.amount)}</span><b className="neg">{worst.affected} 人受影響 · {fmt(worst.empDelta)}</b></div>}
-          {bigGift && <div className="line"><span>最佛心一次:紅包 ${fmt(bigGift.amount)} → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}
-          <div className="trades">{recs.map((x, i) => <span key={i} className="chip" style={{ borderColor: SECTOR_COLOR[x.sector] }}>D{x.round + 1} {x.side === 'buy' ? '▲' : '▼'}{SECTOR_NAME[x.sector]} ${fmt(x.amount)}</span>)}</div>
+          <div className="line"><span>剩餘籌碼</span><b><Gf v={boss.cash} /> ({boss.cash - 100000 >= 0 ? '+' : ''}{fmt(boss.cash - 100000)})</b></div>
+          {worst && <div className="line"><span>最狠一刀:第 {worst.round + 1} 天 {worst.side === 'buy' ? '▲買' : '▼賣'}{SECTOR_NAME[worst.sector]} <Gf v={worst.amount} /></span><b className="neg">{worst.affected} 人受影響 · {fmt(worst.empDelta)}</b></div>}
+          {bigGift && <div className="line"><span>最佛心一次:紅包 <Gf v={bigGift.amount} /> → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}
+          <div className="trades">{recs.map((x, i) => <span key={i} className="chip" style={{ borderColor: SECTOR_COLOR[x.sector] }}>D{x.round + 1} {x.side === 'buy' ? '▲' : '▼'}{SECTOR_NAME[x.sector]} <Gf v={x.amount} /></span>)}</div>
         </div>)}
     </div>
   );

@@ -38,7 +38,7 @@ button{font-size:18px;padding:10px 18px;border-radius:10px;border:0;background:#
 .sum{font-size:44px;font-weight:900;color:#ffcc33;text-shadow:0 2px 6px #000}
 .mini{background:#0009}.count{font-size:80px;font-weight:900}
 .field{position:relative;width:900px;height:480px;background:#252b55;border-radius:18px;overflow:hidden}
-.coin{position:absolute;font-size:40px;transform:translateX(-50%)}.bk{position:absolute;transform:translateX(-50%);background:#ffcc33;color:#222;font-weight:700;border-radius:10px;padding:2px 12px;font-size:16px;white-space:nowrap}
+.coin{position:absolute;font-size:40px;transform:translateX(-50%)}.coin img{width:44px;height:44px;display:block;filter:drop-shadow(0 3px 3px #0006)}.bk{position:absolute;transform:translateX(-50%);background:#ffcc33;color:#222;font-weight:700;border-radius:10px;padding:2px 12px;font-size:16px;white-space:nowrap}
 .holes{display:grid;grid-template-columns:repeat(3,150px);gap:14px}.hole{height:150px;background:#3a2a1a;border-radius:50%;font-size:90px;display:grid;place-items:center}
 .settle{overflow:auto;justify-content:flex-start;padding-top:40px;background:#050818f0}.rank{width:640px}.rank .line{font-size:26px;border-bottom:1px solid #fff2}.rank .top{color:#ffcc33;font-size:32px}
 .champ{font-size:40px}.review{width:760px;text-align:left}.trades{margin-top:10px}
@@ -98,3 +98,5 @@ button{font-size:18px;padding:10px 18px;border-radius:10px;border:0;background:#
 .tbar .auto.on{background:#2e7d4f}
 .tbar .auto input[type=number]{width:52px;font-size:14px;padding:2px 4px}
 .tbar .autolast{color:#ffcc33;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gf{display:inline-flex;align-items:center;gap:.2em;white-space:nowrap}.gf img{width:1.05em;height:1.05em;flex:none;filter:drop-shadow(0 1px 1px #0004)}
+.gf.unit{font-size:0;gap:0}.gf.unit img{width:16px;height:16px;vertical-align:-3px}

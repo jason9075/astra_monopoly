@@ -5,10 +5,10 @@ export const MINI_KINDS: MiniKind[] = ['catch', 'whack', 'rps', 'clicker'];
 
 /** Rules card shown on the main screen and phones before the host starts a minigame. */
 export const MINI_INFO: Record<MiniKind, { name: string; who: string; how: string; reward: string }> = {
-  catch: { name: '接錢大作戰', who: '全組在場組員', how: '鈔票從天而降!在手機上左右滑動自己的籃子接錢,共 20 秒。小心 Gary 丟下來的炸彈 💣', reward: '每接到一張 +$50,接到炸彈扣分' },
-  whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: '每打中一次,全組每人 +$100' },
-  rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary $1,000;輸了付給 Gary $1,000' },
-  clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多加班費越多', reward: '每點一下 +$20,上限 $3,000' },
+  catch: { name: '接錢大作戰', who: '全組在場組員', how: 'GF 幣從天而降!在手機上左右滑動自己的籃子接錢,共 20 秒。小心 Gary 丟下來的炸彈 💣', reward: '每接到一張 +50 GF 幣,接到炸彈扣分' },
+  whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: '每打中一次,全組每人 +100 GF 幣' },
+  rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary 1,000 GF 幣;輸了付給 Gary 1,000 GF 幣' },
+  clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多加班費越多', reward: '每點一下 +20 GF 幣,上限 3,000' },
 };
 const CELLS = 9;
 

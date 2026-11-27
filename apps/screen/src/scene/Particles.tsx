@@ -101,11 +101,20 @@ const starGeo = (() => {
 })();
 const GEO: Record<Kind, THREE.BufferGeometry> = {
   confetti: new THREE.PlaneGeometry(0.09, 0.15),
-  coins: (() => { const g = new THREE.CylinderGeometry(0.11, 0.11, 0.035, 16); g.rotateX(Math.PI / 2); return g; })(),
+  coins: (() => { const g = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 24); g.rotateX(Math.PI / 2); return g; })(),
   stars: starGeo,
   brandStars: starGeo,
   poof: new THREE.IcosahedronGeometry(0.2, 1),
 };
+// rent coins are little GF coins: gold edge, the smiling-G face on both sides
+let coinMats: THREE.Material[] | null = null;
+function coinMaterials() {
+  if (coinMats) return coinMats;
+  const tex = new THREE.TextureLoader().load('/brand/gf_coin.svg');
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+  return (coinMats = [new THREE.MeshBasicMaterial({ color: '#e59a00' }), face, face]);
+}
 const LIFE: Record<Kind, number> = { confetti: 2.2, coins: 1.8, stars: 1.6, brandStars: 2.4, poof: 0.9 };
 
 function Burst({ spec }: { spec: BurstSpec }) {
@@ -120,7 +129,7 @@ function Burst({ spec }: { spec: BurstSpec }) {
   useLayoutEffect(() => {
     const c = new THREE.Color(), r = rand(spec.n * 31 + (spec.start & 0xffff));
     for (let i = 0; i < spec.n; i++) {
-      const col = spec.kind === 'coins' ? '#ffcf3a' : spec.kind === 'poof' ? '#ffffff'
+      const col = spec.kind === 'coins' ? '#ffffff' : spec.kind === 'poof' ? '#ffffff'
         : spec.kind === 'brandStars' ? [BRAND, BRAND_LIGHT, GOFACE, '#ffd34d'][i % 4]
         : spec.kind === 'stars' ? ['#ffd34d', BRAND_LIGHT, '#ffffff'][i % 3] : PASTEL[Math.floor(r() * PASTEL.length)];
       ref.current.setColorAt(i, c.set(col));
@@ -150,8 +159,8 @@ function Burst({ spec }: { spec: BurstSpec }) {
     mesh.instanceMatrix.needsUpdate = true;
   });
   return (
-    <instancedMesh ref={ref} args={[GEO[spec.kind], undefined, spec.n]} frustumCulled={false}>
-      {spec.kind === 'poof'
+    <instancedMesh ref={ref} args={[GEO[spec.kind], spec.kind === 'coins' ? coinMaterials() : undefined, spec.n]} frustumCulled={false}>
+      {spec.kind === 'coins' ? null : spec.kind === 'poof'
         ? <meshBasicMaterial transparent opacity={0.85} />
         : <meshBasicMaterial side={THREE.DoubleSide} />}
     </instancedMesh>

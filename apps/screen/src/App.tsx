@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { SECTORS, nextRoller } from '@astra/shared';
 import type { GameState } from '@astra/shared';
 import QRCode from 'qrcode';
@@ -7,6 +8,7 @@ import { send, useScreen, type TimedFx } from './net';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 import { MiniView } from './MiniView';
 import { Settlement } from './Settlement';
+import { Gf } from './Gf';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const net = (s: GameState, p: GameState['players'][string]) => p.cash + SECTORS.reduce((a, k) => a + p.shares[k] * s.stocks[k].price, 0);
@@ -48,11 +50,11 @@ export function App() {
       )}
       {state.phase === 'BUY_DECISION' && <BuyInfo key={state.step} state={state} hostOk={hostOk} />}
       {card && <CardView fx={card} state={state} nameOf={nameOf} />}
-      {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 ${fmt(rent.amount)}(每人 ${fmt(rent.share)})→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
+      {rent && <div className="toast big">💸 {state.teams.find(t => t.id === rent.fromTeam)?.name} 付過路費 <Gf v={rent.amount} />(每人 <Gf v={rent.share} />)→ {state.teams.find(t => t.id === rent.toTeam)?.name}</div>}
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
-      {gift && <div className="toast">🧧 Gary 發了紅包 ${fmt(gift.amount)}!</div>}
+      {gift && <div className="toast">🧧 Gary 發了紅包 <Gf v={gift.amount} />!</div>}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
       <HostPanel state={state} />
@@ -72,8 +74,8 @@ function Scoreboard({ state }: { state: GameState }) {
   const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) + state.properties.filter(x => x.teamId === t.id).reduce((a, x) => a + x.invested, 0) })).sort((a, b) => b.v - a.v);
   return (
     <div className="panel left">
-      <h3>🏆 組別</h3>{teams.map(({ t, v }) => <div key={t.id} className="line"><span style={{ color: t.color }}>● {t.name}</span><b>${fmt(v)}</b></div>)}
-      <h3>個人 Top 3</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}>${fmt(n)}</b></div>)}
+      <h3>🏆 組別</h3>{teams.map(({ t, v }) => <div key={t.id} className="line"><span style={{ color: t.color }}>● {t.name}</span><b><Gf v={v} /></b></div>)}
+      <h3>個人 Top 3</h3>{rows.map(({ p, n }, i) => <div key={p.id} className="line"><span>{i + 1}. {p.name}{p.status === 'jail' ? '🚔' : p.status === 'hospital' ? '🏥' : ''}</span><b className={n < 0 ? 'neg' : ''}><Gf v={n} /></b></div>)}
     </div>
   );
 }
@@ -168,7 +170,7 @@ function BuyInfo({ state, hostOk }: { state: GameState; hostOk: boolean }) {
   const upgrade = pd.kind === 'upgrade';
   return (
     <div className="banner">
-      {upgrade ? `${state.players[pd.deciderId].name} 決定是否升級 ($${fmt(pd.cost)})` : `${roller.name} 決定是否買下 #${tile}($${fmt(pd.price)})${pd.allowProxy ? ' · 錢不夠,組員可代買' : ''}`}
+      {upgrade ? <>{state.players[pd.deciderId].name} 決定是否升級(<Gf v={pd.cost} />)</> : <>{roller.name} 決定是否買下 #{tile}(<Gf v={pd.price} />){pd.allowProxy ? ' · 錢不夠,組員可代買' : ''}</>}
       {/* host can decide for the team (phone lost, player away) */}
       {hostOk && (upgrade
         ? <><button className="hostroll" onClick={() => act('host:upgrade')}>⬆ 升級</button><button className="hostroll alt" onClick={() => act('host:pass')}>不升級</button></>
@@ -180,13 +182,13 @@ function BuyInfo({ state, hostOk }: { state: GameState; hostOk: boolean }) {
 
 function CardView({ fx, state, nameOf }: { fx: TimedFx; state: GameState; nameOf: (id: string) => string }) {
   const c = fx.card;
-  const lines: string[] = (fx.effects as any[]).map(e => {
-    if (e.type === 'cash') return `${e.amount >= 0 ? '+' : ''}${fmt(e.amount)} → ${e.players.map(nameOf).join('、') || '無人在場'}`;
+  const lines: ReactNode[] = (fx.effects as any[]).map(e => {
+    if (e.type === 'cash') return <><Gf v={e.amount} sign /> → {e.players.map(nameOf).join('、') || '無人在場'}</>;
     if (e.type === 'stock') return `${SECTOR_NAME[e.sector]}股 ${e.pct >= 0 ? '+' : ''}${e.pct}%`;
     if (e.type === 'jail') return `🚔 ${e.players.map(nameOf).join('、')} 進監獄`;
-    if (e.type === 'hospital') return `🏥 ${e.players.map(nameOf).join('、')} 進醫院(醫藥費 ${e.fee})`;
+    if (e.type === 'hospital') return `🏥 ${e.players.map(nameOf).join('、')} 進醫院(醫藥費 GF ${fmt(e.fee)})`;
     if (e.type === 'move') return `全組${e.steps > 0 ? '前進' : '後退'} ${Math.abs(e.steps)} 格`;
-    if (e.type === 'boss') return `Gary 籌碼 ${fmt(e.amount)}`;
+    if (e.type === 'boss') return <>Gary 籌碼 <Gf v={e.amount} sign /></>;
     return '';
   });
   return (

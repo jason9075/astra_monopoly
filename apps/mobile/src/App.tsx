@@ -5,6 +5,7 @@ import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
 import { KLine, candlesFromHistory } from './KLine';
 import { BossPanel } from './BossPanel';
+import { Gf } from './Gf';
 
 const SECTOR_NAME: Record<Sector, string> = { TECH: '科技', FIN: '金融', SHIP: '航運', BIO: '生技', TOUR: '觀光餐飲' };
 export const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -53,7 +54,7 @@ export function App() {
       <header className="top">
         <Avatar p={player} />
         <div className="grow"><b>{player.name}</b><div className="mut">{isBoss ? '老闆 · 籌碼' : state.teams.find(t => t.id === player.teamId)?.name ?? '尚未分組'}</div></div>
-        <div className={'cash' + (player.cash < 0 ? ' debt' : '')}>${fmt(player.cash)}</div>
+        <div className={'cash' + (player.cash < 0 ? ' debt' : '')}><Gf v={player.cash} /></div>
       </header>
       <main>
         {tab === 'game' && <GameTab state={state} player={player} />}
@@ -90,7 +91,7 @@ function BuyBox({ state, player }: { state: GameState; player: Player }) {
     <div className="card">
       <h2>{isUpgrade ? '升級這塊地?' : mine ? '要買這塊地嗎?' : `${roller.name} 錢不夠,你要代買嗎?`}</h2>
       <div className="timer">{left}</div>
-      <div className="mut" style={{ textAlign: 'center', marginBottom: 10 }}>格子 #{tile} · ${fmt(price)}{!afford && ' · 現金不足'}</div>
+      <div className="mut" style={{ textAlign: 'center', marginBottom: 10 }}>格子 #{tile} · <Gf v={price} />{!afford && ' · 現金不足'}</div>
       <div className="row">
         <button className="b g" disabled={!afford} onClick={() => send(isUpgrade ? 'land:upgrade' : 'land:buy', { step: state.step })}>{isUpgrade ? '升級' : '買下'}</button>
         {mine && <button className="b r" onClick={() => send('land:pass', { step: state.step })}>放棄</button>}
@@ -183,9 +184,9 @@ function MeTab({ state, player }: { state: GameState; player: Player }) {
   return (
     <>
       <div className="card"><h2>我的資產</h2>
-        <div className="row"><span>現金</span><b style={{ textAlign: 'right' }} className={player.cash < 0 ? 'debt' : ''}>${fmt(player.cash)}</b></div>
-        <div className="row"><span>股票市值</span><b style={{ textAlign: 'right' }}>${fmt(sv)}</b></div>
-        <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}>${fmt(netOf(state, player))}</b></div>
+        <div className="row"><span>GF 幣</span><b style={{ textAlign: 'right' }} className={player.cash < 0 ? 'debt' : ''}><Gf v={player.cash} /></b></div>
+        <div className="row"><span>股票市值</span><b style={{ textAlign: 'right' }}><Gf v={sv} /></b></div>
+        <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={netOf(state, player)} /></b></div>
       </div>
       <div className="card"><h2>持股</h2>{SECTORS.map(s => <div className="row" key={s}><span>{SECTOR_NAME[s]}</span><span style={{ textAlign: 'right' }}>{player.shares[s]} 股</span></div>)}</div>
       {!asPlayer && <button className="b" onClick={() => { setToken(null); location.reload(); }}>換人登入</button>}
@@ -201,9 +202,9 @@ function Result({ state, player }: { state: GameState; player: Player }) {
   return (
     <div className="card"><h2>🏆 你的成績單</h2>
       <div className="timer">第 {idx + 1} 名</div>
-      <div className="row"><span>現金</span><b style={{ textAlign: 'right' }}>${fmt(mine.cash)}</b></div>
-      <div className="row"><span>股票</span><b style={{ textAlign: 'right' }}>${fmt(mine.stockValue)}</b></div>
-      <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}>${fmt(mine.net)}</b></div>
+      <div className="row"><span>GF 幣</span><b style={{ textAlign: 'right' }}><Gf v={mine.cash} /></b></div>
+      <div className="row"><span>股票</span><b style={{ textAlign: 'right' }}><Gf v={mine.stockValue} /></b></div>
+      <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={mine.net} /></b></div>
       <div className="mut" style={{ marginTop: 8 }}>經歷事件:{state.log.length ? '' : '(詳細請看主畫面)'}</div>
     </div>
   );

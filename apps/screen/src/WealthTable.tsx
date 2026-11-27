@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
+import { Gf } from './Gf';
 import type { GameEvent, GameState, Tile } from '@astra/shared';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -84,12 +85,12 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
     <div className="wealth">
       <div className="whead">
         <h2>📊 資產一覽</h2>
-        <span className="mut">淨值 = 現金 + 股票市值 · 每回合記錄一次,共 {w.length} 筆 · 點一列看每日明細與異動</span>
+        <span className="mut">單位 <Gf v={0} className="unit" /> GF 幣 · 淨值 = 手上 GF 幣 + 股票市值 · 每回合記錄一次,共 {w.length} 筆 · 點一列看每日明細與異動</span>
         {onClose && <button className="wclose" onClick={onClose}>✕</button>}
       </div>
       {!w.length ? <div className="mut">還沒有紀錄(分組後開始記錄)</div> : (
         <table>
-          <thead><tr><th>#</th><th>姓名</th>{th('team', '隊伍')}<th>起始</th>{th('final', '目前 / 最終')}{th('delta', '變化')}{th('peak', '最高')}<th>最低</th><th>走勢</th><th>現金</th><th>股票</th><th>地</th></tr></thead>
+          <thead><tr><th>#</th><th>姓名</th>{th('team', '隊伍')}<th>起始</th>{th('final', '目前 / 最終')}{th('delta', '變化')}{th('peak', '最高')}<th>最低</th><th>走勢</th><th>GF 幣</th><th>股票</th><th>地</th></tr></thead>
           <tbody>
             {sorted.map((r, i) => (
               <Fragment key={r.p.id}>
