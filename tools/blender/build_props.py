@@ -294,9 +294,23 @@ def flower_blue():
     _flower("PetalBlue")
 
 
+PAL.update({"RockWarm": _lin("#b7b0a4"), "RockLight": _lin("#d6d0c5"), "RockDark": _lin("#9a9388"), "Moss": _lin("#8cc26a")})
+
+
 @asset
 def rock():
-    ico(0.25, (0, 0, 0.12), "Rock", sub=1, scale=(1.2, 1, 0.65), jitter=0.12, smooth=False)
+    """A little boulder group: one big rounded stone with a moss cap, a smaller one leaning on it, pebbles."""
+    random.seed(5)
+    ico(0.24, (0, 0, 0.13), "RockWarm", sub=2, scale=(1.25, 1.0, 0.72), jitter=0.06, smooth=True)
+    ico(0.17, (0.02, -0.02, 0.24), "RockLight", sub=2, scale=(1.05, 0.9, 0.45), jitter=0.05, smooth=True)   # sunlit top
+    ico(0.13, (-0.04, 0.05, 0.3), "Moss", sub=2, scale=(1.2, 1.0, 0.35), jitter=0.08, smooth=True)          # moss cap
+    ico(0.13, (0.27, -0.06, 0.07), "RockDark", sub=2, scale=(1.1, 0.95, 0.75), jitter=0.07, smooth=True)
+    ico(0.08, (0.29, -0.08, 0.13), "RockLight", sub=1, scale=(0.9, 0.8, 0.4), jitter=0.05, smooth=True)
+    for x, y, r in ((-0.3, -0.1, 0.05), (0.12, -0.25, 0.04), (-0.18, 0.2, 0.035)):
+        ico(r, (x, y, r * 0.5), "RockLight", sub=1, scale=(1.2, 1, 0.7), jitter=0.1, smooth=True)
+    for x, y in ((-0.25, 0.05), (0.15, 0.17)):                                      # grass tufts at the foot
+        for k in range(3):
+            cone(0.025, 0.12, (x + k * 0.025, y, 0.05), "Leaf", verts=4, rot=((k - 1) * 0.35, 0, 0))
 
 
 @asset
@@ -1209,15 +1223,71 @@ def bench():
         box((0.05, 0.04, 0.32), (x, 0.13, 0.4), "Lamp")
 
 
+PAL.update({"GzPillar": _lin("#c8553d"), "GzWood": _lin("#a8744a"), "GzRoof": _lin("#4f8f7e"), "GzRoofLight": _lin("#6fae9a"),
+            "GzGold": _lin("#f2c14e"), "GzLantern": _lin("#e8503a")})
+
+
 @asset
 def gazebo():
-    cyl(1.0, 0.15, (0, 0, 0.075), "Stone", verts=6, smooth=False)
-    for k in range(6):
-        a = k * math.pi / 3
-        cyl(0.06, 1.0, (math.cos(a) * 0.82, math.sin(a) * 0.82, 0.65), "TempleCream", verts=8, smooth=True)
-    cyl(1.15, 0.1, (0, 0, 1.18), "TempleCream", verts=6)
-    cyl(1.2, 0.55, (0, 0, 1.5), "GazeboRoof", verts=6, r2=0.12)
-    sphere(0.1, (0, 0, 1.82), "TempleCream", seg=10, rings=6)
+    """Hexagonal pavilion: stepped stone base, red pillars with brackets, wooden railings and benches
+    (open at the front, -Y), a two-tier teal roof with upturned eaves, a gold finial and hanging lanterns."""
+    R = 0.85
+    ang = [k * math.pi / 3 for k in range(6)]
+    cyl(1.05, 0.1, (0, 0, 0.05), "Stone", verts=6, rot=(0, 0, math.pi / 6))
+    cyl(0.98, 0.08, (0, 0, 0.14), "StoneLight" if "StoneLight" in PAL else "Stone", verts=6, rot=(0, 0, math.pi / 6))
+    cyl(1.0, 0.025, (0, 0, 0.19), "GzWood", verts=6, rot=(0, 0, math.pi / 6))                               # deck
+    for k in range(2):                                                              # front steps
+        box((0.62, 0.16, 0.08), (0, -0.98 - k * 0.14, 0.14 - k * 0.07), "Stone", bevel=0.015)
+    for a in ang:
+        x, y = math.cos(a) * R, math.sin(a) * R
+        cyl(0.075, 0.1, (x, y, 0.25), "Stone", verts=8)                            # plinth
+        cyl(0.05, 1.0, (x, y, 0.78), "GzPillar", verts=10, smooth=True)
+        cyl(0.065, 0.04, (x, y, 1.27), "GzGold", verts=10)                        # capital ring
+    for i in range(6):
+        a0, a1 = ang[i], ang[(i + 1) % 6]
+        x0, y0, x1, y1 = math.cos(a0) * R, math.sin(a0) * R, math.cos(a1) * R, math.sin(a1) * R
+        mx, my, rot = (x0 + x1) / 2, (y0 + y1) / 2, math.atan2(y1 - y0, x1 - x0)
+        box((R, 0.06, 0.06), (mx, my, 1.25), "GzWood", rot=(0, 0, rot))             # top beam
+        box((R * 0.8, 0.03, 0.1), (mx, my, 1.13), "GzPillar", rot=(0, 0, rot))      # fretwork frieze
+        for t in (0.15, 0.85):                                                      # corner brackets
+            bx, by = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            box((0.12, 0.03, 0.04), (bx, by, 1.05), "GzGold", rot=(0, math.radians(35 if t < 0.5 else -35), rot))
+        if math.sin((a0 + a1) / 2 if i != 5 else -0.5) < -0.8:                      # front side stays open
+            continue
+        box((R, 0.05, 0.04), (mx, my, 0.55), "GzWood", rot=(0, 0, rot))             # railing top
+        box((R, 0.04, 0.03), (mx, my, 0.27), "GzWood", rot=(0, 0, rot))
+        for k in range(1, 6):
+            t = k / 6
+            cyl(0.012, 0.28, (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0.41), "GzWood", verts=6, rot=(0, 0, math.pi / 6))
+        ix, iy = mx * 0.82, my * 0.82                                               # bench inside
+        box((R * 0.7, 0.16, 0.04), (ix, iy, 0.36), "GzWood", bevel=0.01, rot=(0, 0, rot))
+    # lower roof: wide hexagonal skirt with upturned corners
+    cyl(1.28, 0.32, (0, 0, 1.45), "GzRoof", verts=6, r2=0.72, rot=(0, 0, math.pi / 6))
+    cyl(1.3, 0.05, (0, 0, 1.3), "GzRoofLight", verts=6, rot=(0, 0, math.pi / 6))
+    for a in ang:
+        x, y = math.cos(a) * 1.3, math.sin(a) * 1.3
+        cone(0.05, 0.16, (x, y, 1.37), "GzRoofLight", verts=6)                    # upturned eave tip
+        sphere(0.035, (x, y, 1.47), "GzGold", seg=8, rings=5)
+    # upper tier
+    cyl(0.74, 0.12, (0, 0, 1.66), "GzPillar", verts=6, rot=(0, 0, math.pi / 6))
+    cyl(0.85, 0.36, (0, 0, 1.9), "GzRoof", verts=6, r2=0.06, rot=(0, 0, math.pi / 6))
+    cyl(0.87, 0.04, (0, 0, 1.73), "GzRoofLight", verts=6, rot=(0, 0, math.pi / 6))
+    for a in ang:
+        x, y = math.cos(a) * 0.87, math.sin(a) * 0.87
+        cone(0.04, 0.12, (x, y, 1.78), "GzRoofLight", verts=6)
+        sphere(0.025, (x, y, 1.85), "GzGold", seg=8, rings=5)
+    sphere(0.07, (0, 0, 2.12), "GzGold", seg=12, rings=8)
+    cone(0.04, 0.2, (0, 0, 2.27), "GzGold", verts=8)
+    # red lanterns hanging from the front eaves
+    for a in (ang[4], ang[5]):
+        x, y = math.cos(a) * R, math.sin(a) * R
+        cyl(0.006, 0.12, (x, y - 0.02, 1.02), "Lamp", verts=4)
+        sphere(0.065, (x, y - 0.02, 0.92), "GzLantern", scale=(1, 1, 1.2), seg=10, rings=7)
+        cyl(0.04, 0.02, (x, y - 0.02, 0.99), "GzGold", verts=8)
+        cyl(0.04, 0.02, (x, y - 0.02, 0.84), "GzGold", verts=8)
+    # a round stone table in the middle
+    cyl(0.07, 0.3, (0, 0, 0.35), "Stone", verts=10)
+    cyl(0.26, 0.05, (0, 0, 0.52), "StoneLight" if "StoneLight" in PAL else "Stone", verts=16, smooth=True)
 
 
 # ---------------------------------------------------------------- island diorama extras
@@ -1325,8 +1395,7 @@ PAL.update({k: _lin(v) for k, v in {
     "HospWall": "#fbfdff", "HospMint": "#7fd3c0", "HospGlass": "#9fdcf5", "HospTrim": "#e4eef3", "Pad": "#5d6570",
     "PadMark": "#fff4c2", "Sheet": "#ffffff", "BedMint": "#9fe0cf", "BedFrame": "#c8d3db", "IV": "#e6f6ff",
     "Ambulance": "#ffffff", "AmbStripe": "#e5484d", "Planter": "#c9b79c",
-    "LilyPad": "#5fae5a", "LilyLight": "#7cc66f", "Lotus": "#ffb3c8", "Reed": "#6f9a4a", "Cattail": "#7a5233",
-    "Duck": "#fff6e0", "Beak": "#ffb02e", "DeckWood": "#b98a5e", "FountainStone": "#e6ded0", "Spray": "#d8f4ff",
+    "LilyPad": "#5fae5a", "LilyLight": "#7cc66f", "Lotus": "#ffb3c8", "Duck": "#fff6e0", "Beak": "#ffb02e", "DeckWood": "#b98a5e", "FountainStone": "#e6ded0", "Spray": "#d8f4ff",
 }.items()})
 
 
@@ -1581,21 +1650,6 @@ def lily_pad():
         a = k * math.pi / 3
         sphere(0.05, (0.06 + math.cos(a) * 0.045, -0.04 + math.sin(a) * 0.045, 0.06), "Lotus", scale=(1, 0.6, 1.3), seg=8, rings=6)
     sphere(0.03, (0.06, -0.04, 0.08), "Center", seg=8, rings=5)
-
-
-@asset
-def reeds():
-    random.seed(11)
-    for k in range(9):
-        x, y = random.uniform(-0.18, 0.18), random.uniform(-0.12, 0.12)
-        h = random.uniform(0.45, 0.8)
-        lean = (random.uniform(-0.15, 0.15), random.uniform(-0.15, 0.15), 0)
-        cyl(0.012, h, (x, y, h / 2), "Reed", verts=5, rot=lean)
-        if k % 2 == 0:
-            cyl(0.03, 0.14, (x + math.sin(lean[1]) * h, y - math.sin(lean[0]) * h, h + 0.02), "Cattail", verts=8, rot=lean, smooth=True)
-    for k in range(6):                                                              # leaf blades
-        a = k * math.pi / 3
-        cone(0.04, 0.4, (math.cos(a) * 0.12, math.sin(a) * 0.1, 0.2), "Leaf", verts=4, rot=(math.sin(a) * 0.4, -math.cos(a) * 0.4, 0))
 
 
 @asset

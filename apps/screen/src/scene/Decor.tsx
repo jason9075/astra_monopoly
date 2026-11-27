@@ -343,7 +343,7 @@ function Ducks() {
 function Pond() {
   const water = useOptTexture('water');
   useFrame((_, dt) => { if (water) { water.offset.x += dt * 0.02; water.offset.y += dt * 0.012; } });
-  const { rocks, pads, reeds } = useMemo(() => {
+  const { rocks, pads } = useMemo(() => {
     const rng = new Rng(9);
     const rocks: Placement[] = Array.from({ length: 16 }, (_, i) => {
       const a = (i / 16) * Math.PI * 2 + rng.next() * 0.2;
@@ -357,15 +357,7 @@ function Pond() {
         pads.push({ p: [POND[0] + Math.cos(a) * 4.2 * r, 0.06, POND[1] + Math.sin(a) * 2.3 * r], r: rng.next() * 6.28, s: 0.45 + rng.next() * 0.35 });
       }
     }
-    // reeds in the shallows along the shore (not at the front, where they'd hide the water)
-    const reeds: Placement[] = [];
-    for (const a0 of [Math.PI * 0.95, Math.PI * 1.1, Math.PI * 1.35, Math.PI * 1.75, Math.PI * 1.95, Math.PI * 0.05, -0.15]) {
-      for (let k = 0; k < 2; k++) {
-        const a = a0 + (rng.next() - 0.5) * 0.18, r = 0.9 + rng.next() * 0.08;
-        reeds.push({ p: [POND[0] + Math.cos(a) * 4.2 * r, 0.03, POND[1] + Math.sin(a) * 2.3 * r], r: rng.next() * 6.28, s: 1.0 + rng.next() * 0.5 });
-      }
-    }
-    return { rocks, pads, reeds };
+    return { rocks, pads };
   }, []);
   return (
     <group>
@@ -385,7 +377,6 @@ function Pond() {
       </mesh>
       <InstancedProp name="rock" items={rocks} />
       <InstancedProp name="lily_pad" items={pads} />
-      <InstancedProp name="reeds" items={reeds} />
       <Prop name="fountain" position={[POND[0], 0.02, POND[1]]} scale={1.3} />
       <Sparkles count={24} scale={[0.6, 1.0, 0.6]} position={[POND[0], 1.15, POND[1]]} size={4} speed={0.8} color="#e8fbff" />
       <Prop name="pier" position={[POND[0] + 2.4, 0, POND[1] - 2.1]} scale={1.1} />
