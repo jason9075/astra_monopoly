@@ -16,7 +16,8 @@ export function fluctuate(state: GameState, cfg: GameConfig, rng: Rng) {
 }
 export function setPrice(state: GameState, cfg: GameConfig, sec: Sector, price: number) {
   const min = cfg.stock.sectors[sec].open * cfg.stock.minRatio;
-  state.stocks[sec].price = Math.round(Math.max(min, price) * 100) / 100;
+  // whole-number prices (1 point = 1 GF): no decimals anywhere a player looks
+  state.stocks[sec].price = Math.round(Math.max(min, price));
   updateCandle(state, sec);
 }
 
@@ -36,7 +37,6 @@ export function updateCandle(state: GameState, sec: Sector) {
  *  wicks, then scaled so the last close lands exactly on the opening price. */
 export function backstory(cfg: GameConfig, sec: Sector, rng: Rng, days = 24): Candle[] {
   const c = cfg.stock.sectors[sec];
-  const round2 = (x: number) => Math.round(x * 100) / 100;
   const vol = Math.max(c.sigma * 1.6, 0.014);          // daily body size
   const trend = (rng.next() - 0.35) * vol * 0.5;         // most sectors drift up into the event
   const swingA = vol * (1.2 + rng.next()), swingP = 7 + rng.next() * 6, phase = rng.next() * Math.PI * 2;
@@ -53,9 +53,12 @@ export function backstory(cfg: GameConfig, sec: Sector, rng: Rng, days = 24): Ca
   // keep the whole backstory within about ±35% of the opening price: squash the log path if it wandered off
   const lo = Math.min(...raw.map(x => x.l)), hi = Math.max(...raw.map(x => x.h));
   const squash = Math.min(1, Math.log(1.7) / Math.log(hi / lo));
-  const map = (v: number) => round2(c.open * Math.pow(v / close, squash));
+  const map = (v: number) => Math.round(c.open * Math.pow(v / close, squash));
   return raw.map((x, i) => ({ d: i - days, o: map(x.o), h: map(x.h), l: map(x.l), c: map(x.c) }));
 }
+/** Percent change for display: one decimal, dropped when it is .0 (0% / 2% / 2.7%). */
+export const fmtPct = (pct: number): string => `${Number(Math.abs(pct).toFixed(1))}%`;
+
 /** Event-card shock, pct like -8 or +20 → s = pct/100. */
 export function applyShock(state: GameState, cfg: GameConfig, sec: Sector, pct: number) {
   setPrice(state, cfg, sec, state.stocks[sec].price * (1 + pct / 100));

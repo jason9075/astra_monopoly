@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { SECTORS, netWorth, nextRoller } from '@astra/shared';
+import { SECTORS, fmtPct, netWorth, nextRoller } from '@astra/shared';
 import type { GameState, NewsShown } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
@@ -100,7 +100,7 @@ function StockBoard({ state }: { state: GameState }) {
         return (
           <div key={s} className="stock">
             <div><b style={{ color: SECTOR_COLOR[s] }}>{SECTOR_NAME[s]}</b>{Math.abs(day) >= 5 && <span className={'alert ' + (day > 0 ? 'up' : 'down')}>{day > 0 ? '今日大漲' : '今日大跌'}</span>}</div>
-            <div className="sline"><b className="sprice">{p.toFixed(1)}</b><span className={day >= 0 ? 'up' : 'down'}>{day >= 0 ? '▲' : '▼'}{Math.abs(day).toFixed(1)}%</span></div>
+            <div className="sline"><b className="sprice">{Math.round(p).toLocaleString()}</b><span className={day >= 0 ? 'up' : 'down'}>{day >= 0 ? '▲' : '▼'}{fmtPct(day)}</span></div>
           </div>
         );
       })}
@@ -205,7 +205,7 @@ function NewsFlash({ news, hostOk }: { news: NewsShown; hostOk: boolean }) {
         <p>{news.text}</p>
         <div className="newsmoves">{news.moves.map(m => (
           <span key={m.sector} className={m.pct > 0 ? 'up' : 'down'}>
-            <b style={{ color: SECTOR_COLOR[m.sector] }}>{SECTOR_NAME[m.sector]}</b> {m.pct > 0 ? '▲' : '▼'}{Math.abs(m.pct)}% <small>{m.before.toFixed(1)} → {m.after.toFixed(1)}</small>
+            <b style={{ color: SECTOR_COLOR[m.sector] }}>{SECTOR_NAME[m.sector]}</b> {m.pct > 0 ? '▲' : '▼'}{Math.abs(m.pct)}% <small>{Math.round(m.before).toLocaleString()} → {Math.round(m.after).toLocaleString()}</small>
           </span>
         ))}</div>
         <div className="newsnext">

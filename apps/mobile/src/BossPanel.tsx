@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS } from '@astra/shared';
+import { SECTORS, fmtPct } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { send } from './socket';
 import { Gf } from './Gf';
@@ -47,11 +47,11 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         <div className="mut">剩餘籌碼 <Gf v={player.cash} /> · {cooling ? '今天已出手,明天再來(三組都擲完 = 過一天)' : '可出手'}</div>
         <div className="row" style={{ margin: '10px 0' }}>
           <select value={sector} onChange={e => setSector(e.target.value as Sector)} style={{ padding: 10, fontSize: 16 }}>
-            {SECTORS.map(s => <option key={s} value={s}>{NAME[s]} {state.stocks[s].price.toFixed(2)}</option>)}
+            {SECTORS.map(s => <option key={s} value={s}>{NAME[s]} {Math.round(state.stocks[s].price).toLocaleString()}</option>)}
           </select>
           <input type="number" value={amount} step={1000} max={rules.maxTrade} onChange={e => setAmount(Math.min(rules.maxTrade ?? Infinity, Number(e.target.value)))} style={{ padding: 10, fontSize: 16 }} />
         </div>
-        <div className="mut">買進預估 +{(impactBuy * 100).toFixed(1)}% / 賣出 -{(impactBuy * 100).toFixed(1)}%(單筆上限 <Gf v={rules.maxTrade ?? 0} />,影響上限 {Math.round(rules.maxImpact * 100)}%){amount >= 5000 && ' · 主畫面會跳「傳聞主力動手了」'}</div>
+        <div className="mut">買進預估 +{fmtPct(impactBuy * 100)} / 賣出 -{fmtPct(impactBuy * 100)}(單筆上限 <Gf v={rules.maxTrade ?? 0} />,影響上限 {Math.round(rules.maxImpact * 100)}%){amount >= 5000 && ' · 主畫面會跳「傳聞主力動手了」'}</div>
         <div className="mut">{NAME[sector]}:{held >= 0 ? `持有 ${held} 股` : `空單 ${-held} 股`} · 還能放空 {shortRoom} 股 · 👥 散戶 {empCount(sector)} 人持有 {empHeld(sector)} 股</div>
         <div className="mut" style={{ fontSize: 12 }}>💡 成交價是出手前後的平均價(大單自己吃滑價);股價每天會慢慢回到合理價,要連續出手才撐得住。沒有持股也能賣出 = 放空,記得之後買回來。</div>
         <div className="row" style={{ marginTop: 10 }}>

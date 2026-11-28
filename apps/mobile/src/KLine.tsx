@@ -25,7 +25,7 @@ export function KLine({ candles, show = 28 }: { candles: Candle[]; show?: number
   const x = (i: number) => PAD_L + (i + (show - cs.length)) * step + step / 2;
   const day1 = cs.findIndex(c => c.d >= 0);
   const last = cs[cs.length - 1];
-  const fmt = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));
+  const fmt = (v: number) => Math.round(v).toLocaleString();
   return (
     <svg className="kline" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="K 線圖">
       {[0.25, 0.5, 0.75].map(f => <line key={f} x1={PAD_L} x2={W - PAD_R} y1={PAD_Y + f * (H - 2 * PAD_Y)} y2={PAD_Y + f * (H - 2 * PAD_Y)} stroke="#f0f0f0" />)}

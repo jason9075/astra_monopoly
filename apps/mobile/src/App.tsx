@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS, landValue, netWorth, nextRoller, teamMembers } from '@astra/shared';
+import { SECTORS, fmtPct, landValue, netWorth, nextRoller, teamMembers } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
@@ -234,8 +234,8 @@ function StockTab({ state, player }: { state: GameState; player: Player }) {
           <div className={'card stock' + (isOpen ? ' open' : '')} key={sec}>
             <button className="stockhead" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : sec)}>
               <div className="grow"><b>{SECTOR_NAME[sec]}</b><div className="mut">持有 {player.shares[sec]} 股</div></div>
-              <div style={{ textAlign: 'right' }}><b>{p.toFixed(2)}</b>
-                <div className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{Math.abs(chg).toFixed(1)}%</div></div>
+              <div style={{ textAlign: 'right' }}><b>{fmt(p)}</b>
+                <div className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{fmtPct(chg)}</div></div>
               <span className="chev">›</span>
             </button>
             {isOpen && <>
