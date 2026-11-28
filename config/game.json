@@ -17,11 +17,11 @@
   "stock": {
     "mu": 0.001, "epsClip": 2.5, "minRatio": 0.1, "reversion": 0.025,
     "sectors": {
-      "TECH": { "name": "💻 科技", "open": 100, "sigma": 0.03 },
-      "FIN":  { "name": "🏦 金融", "open": 50,  "sigma": 0.01 },
-      "SHIP": { "name": "🚢 航運", "open": 30,  "sigma": 0.04 },
-      "ENERGY": { "name": "⚡ 能源", "open": 60,  "sigma": 0.005 },
-      "TOUR": { "name": "🍜 觀光餐飲", "open": 40, "sigma": 0.02 }
+      "TECH": { "name": "💻 科技", "open": 1000, "sigma": 0.03 },
+      "FIN":  { "name": "🏦 金融", "open": 500, "sigma": 0.01 },
+      "SHIP": { "name": "🚢 航運", "open": 300, "sigma": 0.04 },
+      "ENERGY": { "name": "⚡ 能源", "open": 600, "sigma": 0.005 },
+      "TOUR": { "name": "🍜 觀光餐飲", "open": 400, "sigma": 0.02 }
     }
   },
   "boss": {

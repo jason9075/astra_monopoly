@@ -325,11 +325,12 @@ describe('Gary as a whale', () => {
   it('prices drift back toward the open when left alone', () => {
     const flat = Object.fromEntries(Object.entries(cfg.game.stock.sectors).map(([k, v]) => [k, { ...v, sigma: 0 }]));
     const g = { ...cfg.game, stock: { ...cfg.game.stock, mu: 0, sectors: flat as typeof cfg.game.stock.sectors } };
-    const s = start(24); s.stocks.TECH.price = 300;
+    const open = cfg.game.stock.sectors.TECH.open;
+    const s = start(24); s.stocks.TECH.price = open * 3; // pumped to 3x the open
     const rng = new Rng(1);
     for (let i = 0; i < 30; i++) fluctuate(s, g, rng);
-    expect(s.stocks.TECH.price).toBeLessThan(300 * 0.6);
-    expect(s.stocks.TECH.price).toBeGreaterThan(100);
+    expect(s.stocks.TECH.price).toBeLessThan(open * 3 * 0.6);
+    expect(s.stocks.TECH.price).toBeGreaterThan(open);
   });
 });
 
