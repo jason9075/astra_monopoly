@@ -1,7 +1,7 @@
-# Office LAN override: game only on :3000, no Caddy (80/443 may belong to another service).
-#   PUBLIC_URL=http://<lan-ip>:3000 docker compose -f docker-compose.yml -f docker-compose.lan.yml up -d --build game
+# Office LAN override: game only on :8080, no Caddy (80/443 may belong to another service).
+#   PUBLIC_URL=http://<lan-ip>:8080 docker compose -f docker-compose.yml -f docker-compose.lan.yml up -d --build game
 services:
   game:
-    ports: ["3000:3000"]
+    ports: ["8080:8080"]
     environment:
       - PUBLIC_URL=${PUBLIC_URL:-}

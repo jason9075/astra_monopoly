@@ -8,7 +8,7 @@ FROM node:22-slim
 RUN corepack enable
 WORKDIR /app
 COPY --from=build /app /app
-ENV PORT=3000 DATA_DIR=/data
+ENV PORT=8080 DATA_DIR=/data
 VOLUME /data
-EXPOSE 3000
+EXPOSE 8080
 CMD ["pnpm", "--filter", "@astra/server", "start"]

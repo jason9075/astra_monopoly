@@ -15,8 +15,8 @@ const configDir = process.env.CONFIG_DIR ?? join(root, 'config');
 const testMode = process.env.TEST_MODE === '1';
 // test mode keeps its own save so it never clobbers a real event's save
 const dataDir = process.env.DATA_DIR ?? join(root, testMode ? 'data-test' : 'data');
-const port = Number(process.env.PORT ?? 3000);
-// Public base URL for the join QR code (e.g. http://192.168.43.172:3000); unset → the screen's own origin.
+const port = Number(process.env.PORT ?? 8080);
+// Public base URL for the join QR code (e.g. http://192.168.43.172:8080); unset → the screen's own origin.
 const publicUrl = process.env.PUBLIC_URL?.replace(/\/+$/, '') || undefined;
 
 const cfg = loadConfig(configDir);

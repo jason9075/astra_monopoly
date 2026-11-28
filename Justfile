@@ -10,7 +10,7 @@ default:
 install:
     pnpm install
 
-# 開發模式:server :3000、主畫面 :5173、手機端 :5174/m/
+# 開發模式:server :8080、主畫面 :5173、手機端 :5174/m/
 dev:
     trap 'kill 0' EXIT; \
     pnpm dev:server & pnpm dev:screen & pnpm dev:mobile & wait
@@ -20,7 +20,7 @@ dev-test:
     trap 'kill 0' EXIT; \
     TEST_MODE=1 pnpm dev:server & pnpm dev:screen & pnpm dev:mobile & wait
 
-# 建置後以測試模式啟動(單一 port):http://localhost:3000/test.html
+# 建置後以測試模式啟動(單一 port):http://localhost:8080/test.html
 run-test: build
     TEST_MODE=1 pnpm dev:server
 
@@ -80,5 +80,5 @@ logs:
 deploy-lan host ip dir="astra_monopoly" repo="https://github.com/jason9075/astra_monopoly.git":
     ssh {{host}} 'set -e; [ -d {{dir}}/.git ] || git clone {{repo}} {{dir}}; cd {{dir}}; \
       git fetch -q origin && git checkout -q main && git reset -q --hard origin/main; \
-      PUBLIC_URL=http://{{ip}}:3000 BOSS_PIN={{env_var_or_default("BOSS_PIN", "")}} docker compose -p astra-monopoly \
+      PUBLIC_URL=http://{{ip}}:8080 BOSS_PIN={{env_var_or_default("BOSS_PIN", "")}} docker compose -p astra-monopoly \
       -f docker-compose.yml -f docker-compose.lan.yml up -d --build game; git log --oneline -1'

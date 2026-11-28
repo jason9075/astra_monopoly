@@ -6,7 +6,7 @@
 ```
 pnpm install
 pnpm test                # 規則引擎(含整場模擬)+ server 整合測試
-pnpm dev:server          # :3000
+pnpm dev:server          # :8080
 pnpm dev:screen          # :5173 主畫面
 pnpm dev:mobile          # :5174/m/ 手機端
 ```
