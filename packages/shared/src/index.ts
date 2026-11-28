@@ -4,3 +4,4 @@ export * from './stock';
 export * from './minigame';
 export * from './engine';
 export * from './family';
+export * from './board-layout';

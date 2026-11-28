@@ -6,6 +6,7 @@ import { Minigame } from './Minigame';
 import { KLine, candlesFromHistory } from './KLine';
 import { BossPanel } from './BossPanel';
 import { Gf } from './Gf';
+import { BoardMap } from './BoardMap';
 
 const SECTOR_NAME: Record<Sector, string> = { TECH: '💻 科技', FIN: '🏦 金融', SHIP: '🚢 航運', ENERGY: '⚡ 能源', TOUR: '🍜 觀光餐飲' };
 export const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -85,7 +86,7 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
 
 export function App() {
   const { state, me, setMe } = useGame();
-  const [tab, setTab] = useState<'game' | 'stock' | 'me'>('game');
+  const [tab, setTab] = useState<'game' | 'map' | 'stock' | 'me'>('game');
   // The server only pushes state after a phone has joined, so the name list must not wait for it.
   if (!me.playerId) return <div className="app"><Login onJoined={id => setMe({ playerId: id, connected: true })} /></div>;
   if (!state) return <div className="app"><main>連線中…</main></div>;
@@ -104,11 +105,12 @@ export function App() {
       </header>
       <main>
         {tab === 'game' && <GameTab state={state} player={player} />}
+        {tab === 'map' && <BoardMap state={state} player={player} />}
         {tab === 'stock' && (isBoss ? <BossPanel state={state} player={player} /> : <StockTab state={state} player={player} />)}
         {tab === 'me' && <MeTab state={state} player={player} />}
       </main>
       <nav className="tabs">
-        {(['game', 'stock', 'me'] as const).map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ game: '遊戲', stock: isBoss ? '出手' : '股票', me: '資產' }[t]}</button>)}
+        {(['game', 'map', 'stock', 'me'] as const).map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{{ game: '遊戲', map: '地圖', stock: isBoss ? '出手' : '股票', me: '資產' }[t]}</button>)}
       </nav>
     </div>
   );
@@ -201,8 +203,18 @@ function GameTab({ state, player }: { state: GameState; player: Player }) {
   return <div className="card"><h2>{team.name} 行動中</h2><div className="mut">看主畫面</div></div>;
 }
 
+/** Most shares `cash` can buy at `price` (the engine charges Math.round(price * qty)); 0 when in debt. */
+const maxBuy = (cash: number, price: number): number => {
+  if (cash <= 0 || price <= 0) return 0;
+  let q = Math.floor(cash / price);
+  while (Math.round(price * (q + 1)) <= cash) q++;
+  return q;
+};
+
 function StockTab({ state, player }: { state: GameState; player: Player }) {
   const [msg, setMsg] = useState('');
+  // one sector expanded at a time so the whole list fits without scrolling
+  const [open, setOpen] = useState<Sector | null>(null);
   const closed = ['LOBBY', 'PAUSED', 'SETTLEMENT'].includes(state.phase) || player.status === 'jail';
   const trade = async (sector: Sector, qty: number) => { const r = await send('stock:trade', { sector, qty }); setMsg(r.ok ? '' : ({ 'insufficient cash': '現金不足', 'not enough shares': '持股不足', 'assets frozen': '資產凍結', 'market closed': '休市中', 'played by the AI': 'AI 代打中' } as any)[r.error!] ?? r.error!); };
   return (
@@ -210,25 +222,35 @@ function StockTab({ state, player }: { state: GameState; player: Player }) {
       {closed && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>目前無法交易{player.status === 'jail' ? '(資產凍結)' : ''}</div>}
       {player.cash < 0 && <div className="card" style={{ background: '#fff6e8', color: '#a35a00', borderColor: '#ffe0b0' }}>負債中:不能買股票,但可以賣出還債</div>}
       {msg && <div className="mut" style={{ color: 'var(--bad)' }}>{msg}</div>}
+      <div className="mut stocknote">股價與 GF 幣 1:1 計價(股價 1,000 = <Gf v={1000} />)</div>
       {SECTORS.map(sec => {
         const st = state.stocks[sec]; const p = st.price;
         const candles = st.candles ?? candlesFromHistory(st.history);
         // change vs yesterday's close (the daily K-line's previous candle)
         const prev = candles.length > 1 ? candles[candles.length - 2].c : st.history[0];
         const chg = ((p - prev) / prev) * 100;
+        const isOpen = open === sec;
         return (
-          <div className="card" key={sec}>
-            <div className="row"><div><b>{SECTOR_NAME[sec]}</b> <span className="mut">{sec}</span></div>
-              <div style={{ textAlign: 'right' }}><b>{p.toFixed(2)}</b> <span className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{Math.abs(chg).toFixed(1)}%</span></div></div>
-            <KLine candles={candles} />
-            <div className="mut" style={{ margin: '0 0 8px' }}>持有 {player.shares[sec]} 股 · 今日 {chg >= 0 ? '+' : ''}{chg.toFixed(1)}%</div>
-            <div className="row">
-              {[1, 5, 10].map(q => <button key={'b' + q} className="b g" disabled={closed} onClick={() => trade(sec, q)}>買 {q}</button>)}
-              {[1, 5, 10].map(q => <button key={'s' + q} className="b r" disabled={closed} onClick={() => trade(sec, -q)}>賣 {q}</button>)}
-            </div>
+          <div className={'card stock' + (isOpen ? ' open' : '')} key={sec}>
+            <button className="stockhead" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : sec)}>
+              <div className="grow"><b>{SECTOR_NAME[sec]}</b><div className="mut">持有 {player.shares[sec]} 股</div></div>
+              <div style={{ textAlign: 'right' }}><b>{p.toFixed(2)}</b>
+                <div className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{Math.abs(chg).toFixed(1)}%</div></div>
+              <span className="chev">›</span>
+            </button>
+            {isOpen && <>
+              <KLine candles={candles} />
+              <div className="row">
+                {[1, 10].map(q => <button key={'b' + q} className="b g" disabled={closed} onClick={() => trade(sec, q)}>買 {q}</button>)}
+                <button className="b g" disabled={closed || maxBuy(player.cash, p) < 1} onClick={() => trade(sec, maxBuy(player.cash, p))}>全買</button>
+                {[1, 10].map(q => <button key={'s' + q} className="b r" disabled={closed} onClick={() => trade(sec, -q)}>賣 {q}</button>)}
+                <button className="b r" disabled={closed || player.shares[sec] < 1} onClick={() => trade(sec, -player.shares[sec])}>全賣</button>
+              </div>
+            </>}
           </div>
         );
       })}
+      <div className="stockwarn">⚠️ 投資一定有風險,股票投資有賺有賠,下單前請詳閱公開說明書(與 Gary 的臉色)。</div>
     </>
   );
 }
