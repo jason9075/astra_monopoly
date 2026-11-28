@@ -114,7 +114,8 @@ export function BoardMap({ state, player }: { state: GameState; player: Player }
           <button className="b" disabled={zoomIdx === ZOOMS.length - 1} onClick={() => zoomBy(1)} aria-label="放大">＋</button>
           <button className="b" disabled={zoomIdx === 0} onClick={() => zoomBy(-1)} aria-label="縮小">－</button>
         </div>
-        <div className="mapscroll" ref={scroller}>
+        {/* the frame keeps the whole-board aspect at every zoom level; zooming only scrolls inside it */}
+        <div className="mapscroll" ref={scroller} style={{ aspectRatio: `${VB.w} / ${VB.h}` }}>
         <svg className="boardmap" viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`} role="img" aria-label="棋盤地圖"
           style={{ width: `${ZOOMS[zoomIdx] * 100}%` }}>
           <polyline points={road} className="road" />
@@ -161,8 +162,8 @@ export function BoardMap({ state, player }: { state: GameState; player: Player }
               </g>
             );
           }))}
-          <HeldSpot pos={JAIL_POS} icon="🚔" label="監獄" people={jailed} />
-          <HeldSpot pos={HOSP_POS} icon="🏥" label="醫院" people={hosp} />
+          <HeldSpot pos={JAIL_POS} icon="🚔" label="監獄" people={jailed} teamOf={teamOf} />
+          <HeldSpot pos={HOSP_POS} icon="🏥" label="醫院" people={hosp} teamOf={teamOf} />
         </svg>
         </div>
       </div>
@@ -172,11 +173,18 @@ export function BoardMap({ state, player }: { state: GameState; player: Player }
   );
 }
 
-function HeldSpot({ pos: [x, z], icon, label, people }: { pos: [number, number]; icon: string; label: string; people: Player[] }) {
+/** Jail / hospital in the park, with everyone currently inside listed by name (in their team colour). */
+function HeldSpot({ pos: [x, z], icon, label, people, teamOf }: {
+  pos: [number, number]; icon: string; label: string; people: Player[]; teamOf: Map<string, Team>;
+}) {
   return (
     <g transform={`translate(${x} ${z})`} className="held">
       <text className="ico big">{icon}</text>
       <text y={1.5} className="lbl">{label}{people.length ? ` ×${people.length}` : ''}</text>
+      {people.map((p, i) => (
+        <text key={p.id} y={2.45 + i * 0.85} className="who" fill={teamOf.get(p.teamId ?? '')?.color ?? 'var(--fg)'}>
+          {p.name}
+        </text>))}
     </g>
   );
 }
