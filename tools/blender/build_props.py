@@ -366,9 +366,146 @@ def cloud():
         sphere(r, (x, y, z), "Cloud", scale=(1, 0.9, 0.75), seg=14, rings=8)
 
 
+PAL.update({
+    "Pants": _lin("#3d4866"), "Belt": _lin("#4a3426"), "Collar": _lin("#fffaf0"),
+})
+
+
+def _split_faces(obj, extra, index_of):
+    """Append materials `extra` to `obj` and give each face the index `index_of(local z)` (0 = keep)."""
+    for name in extra:
+        obj.data.materials.append(mat(name))
+    for face in obj.data.polygons:
+        face.material_index = index_of(face.center.z)
+
+
+def _dress_villager():
+    """Outfit for the generic villager: tee (stays `Body`, so it takes the team colour), trousers,
+    belt, crew collar and chest badge (hands come with villager_base).
+
+    Only re-materials / adds to villager_base's parts and never reshapes them: the personal pawns
+    rely on that exact geometry. Body: sphere r=0.25 at z=0.32, scale (1, 0.9, 1.05).
+    """
+    for obj in _built:
+        if obj.name.split(".")[0] == "Body":
+            # waist at the ring boundary local z=-0.077, so the colour change is a clean line
+            _split_faces(obj, ["Pants"], lambda z: int(z < -0.077))
+
+    ring = body_ring
+    ring(-0.077, 0.016, "Belt", flat=1.3)
+    box((0.06, 0.02, 0.04), (0, -0.226, 0.32 - 0.077 * 1.05), "Gold", bevel=0.008)   # buckle
+    ring(0.175, 0.024, "Collar", flat=0.7)                                          # crew neck, tucked under the chin
+    # chest badge: a small gold disc just proud of the tee, left side of the chest
+    x, z = 0.1, 0.06
+    y = -0.9 * math.sqrt(0.25 ** 2 - z ** 2 - x ** 2)
+    sphere(0.032, (x, y - 0.006, 0.32 + z * 1.05), "Gold", scale=(1, 0.35, 1), seg=12, rings=6)
+
+# ---- outfit details for personal pawns ---------------------------------------------------------
+# Staff pawns keep the torso/sleeves on the `Body` material (tinted with the team colour at runtime),
+# so their outfits vary through details layered on top: neckline, hems, collars, jewellery,
+# or an open jacket that leaves a team-coloured front showing. All assume villager_base's torso:
+# sphere r=0.25 at z=0.32, scale (1, 0.9, 1.05); `local_z` is torso-local before scaling.
+PAL.update({
+    "RibDark": _lin("#2f3038"), "RibLight": _lin("#f1ece2"), "ShirtBlue": _lin("#bcd3ee"),
+    "StripeNavy": _lin("#2c3550"), "Chain": _lin("#d9dde2"),
+    "JacketBlack": _lin("#26262b"),
+})
+
+
+def body_ring(local_z, minor, material, flat=1.0):
+    """A band sunk half into the torso at `local_z` (crew necks, hems)."""
+    r = math.sqrt(0.25 ** 2 - local_z ** 2)
+    band = torus(r, minor, (0, 0, 0.32 + local_z * 1.05), material, seg=(32, 8))
+    band.scale = (1, 0.9, flat)
+    return band
+
+
+def _torso_front(x, z):
+    """y of the torso's front surface at world (x, z)."""
+    return -0.225 * math.sqrt(max(0.0, 1 - (x / 0.25) ** 2 - ((z - 0.32) / 0.2625) ** 2))
+
+
+def _on_torso(points, depth, material, lift=0.004):
+    """A flat XZ outline (world coords) extruded `depth` and laid onto the torso front."""
+    obj = prism(points, depth, (0, 0, 0), material)
+    for v in obj.data.vertices:
+        v.co.y += _torso_front(v.co.x, v.co.z) - lift
+    return obj
+
+
+def crew_neck(material="RibDark"):
+    body_ring(0.175, 0.022, material, flat=0.7)
+
+
+def hem(material="RibDark"):
+    """Ribbed sweater hem just above the feet."""
+    body_ring(-0.17, 0.02, material, flat=1.4)
+
+
+def shirt_collar(material="ShirtBlue"):
+    """Shirt collar points folded out over a V-neck sweater."""
+    for side in (-1, 1):
+        _on_torso([(side * 0.02, 0.505), (side * 0.11, 0.515), (side * 0.085, 0.45),
+                   (side * 0.02, 0.43)], 0.012, material)
+
+
+def polo_collar(material="RibLight"):
+    """Flat polo collar plus a short button placket."""
+    crew_neck(material)
+    for side in (-1, 1):
+        _on_torso([(side * 0.015, 0.495), (side * 0.12, 0.505), (side * 0.10, 0.455),
+                   (side * 0.015, 0.465)], 0.01, material)
+    _on_torso([(-0.014, 0.48), (0.014, 0.48), (0.014, 0.40), (-0.014, 0.40)], 0.006, material, 0.002)
+
+
+def necklace(material="Chain", pendant=None):
+    """A fine bead chain hanging in a U on the chest (below the chin, so it stays visible),
+    optionally with a small pendant at the bottom."""
+    for i in range(15):
+        x = -0.1 + 0.2 * i / 14
+        z = 0.49 - 0.06 * (1 - (x / 0.1) ** 2)
+        sphere(0.0065, (x, _torso_front(x, z) - 0.003, z), material, seg=8, rings=4)
+    if pendant:
+        sphere(0.014, (0, _torso_front(0, 0.418) - 0.006, 0.418), pendant,
+               scale=(1, 0.6, 1.2), seg=10, rings=6)
+
+
+def hoodie(strings="RibLight"):
+    """A hood rolled behind the neck (team colour, like the top) with two drawstrings."""
+    hood = torus(0.15, 0.045, (0, 0.05, 0.5), "Body", rot=(0.35, 0, 0), seg=(28, 10))
+    hood.scale = (1.05, 0.95, 0.8)
+    for x in (-0.045, 0.045):
+        z = 0.43
+        cyl(0.006, 0.09, (x, _torso_front(x, z) - 0.006, z), strings, verts=6)
+        sphere(0.009, (x, _torso_front(x, 0.385) - 0.008, 0.385), strings, seg=8, rings=4)
+
+
+def chest_pocket(material="RibDark"):
+    """A small patch pocket on the left chest."""
+    _on_torso([(0.055, 0.425), (0.125, 0.425), (0.125, 0.36), (0.055, 0.36)], 0.006, material, 0.003)
+
+
+def open_jacket(material="JacketBlack"):
+    """Re-material sleeves and torso sides as an open jacket; the front strip stays `Body`
+    (team colour) as the top underneath. Adds notched lapels."""
+    for obj in _built:
+        name = obj.name.split(".")[0]
+        if obj.data.materials and obj.data.materials[0].name == "Body" and name.startswith("Arm"):
+            obj.data.materials[0] = mat(material)
+        elif name == "Body":
+            obj.data.materials.append(mat(material))
+            for face in obj.data.polygons:
+                x, y, z = face.center
+                face.material_index = int(not (y < 0 and abs(x) < 0.06 + 0.04 * max(0, z - 0.1) / 0.15))
+    for side in (-1, 1):
+        _on_torso([(side * 0.06, 0.535), (side * 0.12, 0.505), (side * 0.104, 0.462),
+                   (side * 0.13, 0.448), (side * 0.068, 0.37)], 0.012, material)
+
+
 @asset
 def villager():
     villager_base()
+    _dress_villager()
 
 
 def villager_base(hair=True, sprout=True):
@@ -381,7 +518,12 @@ def villager_base(hair=True, sprout=True):
         sphere(0.08, (x, -0.02, 0.06), "Shoe", scale=(1, 1.3, 0.7), name="FootL" if x > 0 else "FootR")
     sphere(0.25, (0, 0, 0.32), "Body", scale=(1, 0.9, 1.05), name="Body")
     for x in (-0.25, 0.25):
-        sphere(0.08, (x, 0, 0.36), "Body", scale=(0.8, 0.8, 1.2), name="ArmL" if x > 0 else "ArmR")
+        sphere(0.08, (x, 0, 0.40), "Body", scale=(0.8, 0.8, 1.2), name="ArmL" if x > 0 else "ArmR")
+    # hands: just below/outside each arm so they clear the torso's bulge. Named Hand*, not Arm*:
+    # personal pawns re-material every Arm* part as a sleeve. Export joins them into their arm.
+    for x in (-0.29, 0.29):
+        sphere(0.05, (x, -0.02, 0.345), "Skin", scale=(0.9, 0.9, 1), seg=12, rings=8,
+               name="HandL" if x > 0 else "HandR")
     sphere(0.36, (0, 0, 0.86), "Skin", seg=24, rings=16)
     # hair is a slightly larger sphere pushed back/up: it meets the face in one clean round hairline
     if hair:
@@ -2010,12 +2152,32 @@ def reset_scene():
 RIG_PARTS = ("FootL", "FootR", "ArmL", "ArmR", "Propeller")  # kept as separate nodes the screen animates
 
 
+def _join_hands():
+    """Fold each Hand* part into the Arm* of its side, so the hand swings on the arm's rig node.
+
+    Hands are built as separate parts so personal pawns (which re-material every Arm* as a sleeve)
+    leave them alone; they only become part of the arm at export.
+    """
+    for side in "LR":
+        arm = next((o for o in _built if o.name.split(".")[0] == f"Arm{side}"), None)
+        hands = [o for o in _built if o.name.split(".")[0] == f"Hand{side}"]
+        if not arm or not hands:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in (arm, *hands):
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = arm
+        bpy.ops.object.join()
+        _built[:] = [o for o in _built if o not in hands]
+
+
 def merge_built(name):
     """Bake modifiers and join all parts: three.js then gets one mesh per material, not per part.
 
     Rig parts (RIG_PARTS) are left out of the join; later assets reuse the names, so Blender suffixes
     them (FootL.001) and three.js sees FootL001: the screen matches them by prefix.
     """
+    _join_hands()
     limbs = [o for o in _built if o.name.split(".")[0] in RIG_PARTS]
     rest = [o for o in _built if o not in limbs]
     bpy.ops.object.select_all(action="DESELECT")

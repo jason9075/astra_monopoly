@@ -123,6 +123,9 @@ def _face_strip(name, sections, material, lift=.002, roundness=.004):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: V-neck sweater over a light-blue shirt
+    shirt_collar()
+    hem()
     _hair()
     _spectacles()
     sphere(.032, (0, -.35, .781), "Skin", scale=(1, .86, .76), seg=12, rings=8)
@@ -135,11 +138,13 @@ def build():
                                          ("Moustache", moustache, "BeardJason")]:
             _face_strip(name, sorted((side*x, lo, hi) for x, lo, hi in profile), material)
 
-    _face_strip("Grin", [(-.093, .713, .717), (-.064, .687, .715), (-.032, .674, .708),
-                         (0, .670, .706), (.032, .674, .708), (.064, .687, .715),
-                         (.093, .713, .717)], "SmileJason")
-    _face_strip("Smile", [(-.078, .707, .713), (-.046, .695, .710), (0, .687, .705),
-                          (.046, .695, .710), (.078, .707, .713)], "TeethJason", .009)
+    # A wide open laugh (as in his concept): a deep D-shaped mouth under the moustache
+    # with a band of upper teeth along its top edge.
+    _face_strip("Grin", [(-.088, .703, .707), (-.070, .672, .704), (-.040, .650, .700),
+                         (0, .642, .698), (.040, .650, .700), (.070, .672, .704),
+                         (.088, .703, .707)], "SmileJason")
+    _face_strip("Smile", [(-.070, .690, .700), (-.040, .678, .696), (0, .675, .694),
+                          (.040, .678, .696), (.070, .690, .700)], "TeethJason", .006)
     _face_strip("Chin beard", [(-.140, .595, .605), (-.108, .579, .607),
                                (-.073, .561, .620), (-.034, .557, .646), (0, .555, .651),
                                (.034, .557, .646), (.073, .561, .620),

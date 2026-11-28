@@ -134,6 +134,9 @@ def _face_stroke(name, material, samples, inset=.002):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: sweater and a fine gold chain
+    crew_neck("RibLight")
+    necklace("Gold", pendant="Gold")
     _hair()
     sphere(.057, (.333, -.094, .795), "Skin", scale=(.57, .73, 1.18), seg=12, rings=8)
     for side in (-1, 1):

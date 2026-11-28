@@ -117,6 +117,9 @@ def _face_line(name, profile, radius, material):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: sweatshirt
+    crew_neck("StripeNavy")
+    hem("StripeNavy")
     _crop()
     _glasses()
     for side in (-1, 1):

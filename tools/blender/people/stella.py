@@ -81,6 +81,8 @@ def _brow(side):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: long-sleeve top
+    crew_neck("RibLight")
     _hair()
     for side in (-1, 1):
         _brow(side)

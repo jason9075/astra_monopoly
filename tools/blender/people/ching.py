@@ -1,8 +1,8 @@
 """Ching's open forehead, swept dark hair and small silver earrings."""
 from math import cos, pi, sin, sqrt
 
-PAL["HairChing"] = _lin("#302422")
-PAL["ChestnutChing"] = _lin("#392b27")
+PAL["HairChing"] = _lin("#4f3427")
+PAL["ChestnutChing"] = _lin("#65412f")
 PAL["BrowChing"] = _lin("#50403b")
 PAL["SilverChing"] = _lin("#d6cdbe")
 PAL["LipChing"] = _lin("#a96469")
@@ -72,6 +72,8 @@ def _face_detail(material, center_x, center_z, width, height, arch, taper=0):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: polo
+    polo_collar()
     for side in (-1, 1):
         _swept_hair(side)
         _face_detail("BrowChing", side*.126, .938, .078, .012, .018, side*.55)
@@ -79,4 +81,4 @@ def build():
                scale=(.040, .035, .057), seg=12, rings=8)
         torus(.016, .005, (side*.347, -.150, .768), "SilverChing",
               rot=(pi/2, 0, side*.65), seg=(16, 6))
-    _face_detail("LipChing", 0, .702, .058, .009, .002)
+    _face_detail("LipChing", 0, .704, .052, .006, -.011)  # negative arch: corners up

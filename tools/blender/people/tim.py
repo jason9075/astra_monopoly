@@ -9,10 +9,11 @@ PAL["CollarTim"] = _lin("#f3ebde")
 
 def _crop(top):
     # Work up from the cut edge. The short layer follows the skull above the
-    # ear, while the longer layer rolls under at the blunt fringe.
+    # ear, while the longer layer rolls under at the blunt fringe. Rows stay close
+    # enough that the flat quads don't sag into the head sphere (skin dots).
     segments = 80 if top else 48
     levels = ((0, .035, .09, .17, .26, .36, .46, .56, .66, .76, .86, .94)
-              if top else (0, .05, .3, .6, .88))
+              if top else (0, .05, .15, .25, .35, .45, .6, .75, .88))
     verts, faces = [], []
     for row, level in enumerate(levels):
         for i in range(segments):
@@ -67,6 +68,8 @@ def _brow(side):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: jumper (the collar points are added below)
+    hem()
     _crop(top=False)
     _crop(top=True)
     for side in (-1, 1):

@@ -1,9 +1,9 @@
 """Kelly's long blunt fringe and oversized champagne wire frames."""
 from math import cos, sin, pi, sqrt
 
-PAL["EspressoKelly"] = _lin("#352526")
-PAL["CocoaKelly"] = _lin("#412c29")
-PAL["ChestnutKelly"] = _lin("#50362c")
+PAL["EspressoKelly"] = _lin("#4a2f26")
+PAL["CocoaKelly"] = _lin("#5c3b2d")
+PAL["ChestnutKelly"] = _lin("#7a5038")
 PAL["BrowKelly"] = _lin("#503931")
 PAL["WireKelly"] = _lin("#dfbc8b")
 PAL["RoseKelly"] = _lin("#ac626b")
@@ -129,6 +129,9 @@ def _on_face(x, z):
 
 def build():
     villager_base(hair=False, sprout=False)
+    # outfit: knit sweater
+    crew_neck()
+    hem()
     _hair()
     _glasses()
     for side in (-1, 1):
