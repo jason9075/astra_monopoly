@@ -34,6 +34,25 @@ const VB = (() => {
 })();
 const ZOOMS = [1, 1.6, 2.4, 3.2] as const;
 
+/** Chance of each dice total when rolling `n` six-sided dice (2 dice → 2..12). */
+function diceOdds(n: number): Map<number, number> {
+  let ways = new Map<number, number>([[0, 1]]);
+  for (let d = 0; d < n; d++) {
+    const next = new Map<number, number>();
+    for (const [sum, w] of ways) for (let f = 1; f <= 6; f++) next.set(sum + f, (next.get(sum + f) ?? 0) + w);
+    ways = next;
+  }
+  const total = 6 ** n;
+  return new Map([...ways].map(([sum, w]) => [sum, w / total]));
+}
+
+/** Where a roll from `from` ends up, per dice total. */
+interface Reach { sum: number; tile: number; p: number }
+const reachFrom = (from: number, nTiles: number, diceCount: number): Reach[] =>
+  [...diceOdds(diceCount)].map(([sum, p]) => ({ sum, p, tile: (from + sum) % nTiles }));
+
+const pct = (p: number): string => `${Math.round(p * 100)}%`;
+
 /** 2D overview of the board: who stands where, who owns what, and the details of a tapped tile. */
 export function BoardMap({ state, player }: { state: GameState; player: Player }) {
   const [cfg, setCfg] = useState<BoardCfg | null>(null);
@@ -78,6 +97,12 @@ export function BoardMap({ state, player }: { state: GameState; player: Player }
   const held = Object.values(state.players).filter(p => p.status !== 'active');
   const jailed = held.filter(p => p.status === 'jail'), hosp = held.filter(p => p.status === 'hospital');
 
+  // dice preview from your own team (boss / family / benched: whoever is up now)
+  const origin = playing ? (myTeam ?? curTeam) : undefined;
+  const reach = origin ? reachFrom(origin.position, cfg.board.length, cfg.game.diceCount) : [];
+  const reachAt = new Map<number, Reach[]>();
+  for (const r of reach) reachAt.set(r.tile, [...(reachAt.get(r.tile) ?? []), r]);
+
   // teams sharing a tile fan out along the road so every pawn stays visible
   const byTile = new Map<number, Team[]>();
   if (playing) for (const t of state.teams) byTile.set(t.position, [...(byTile.get(t.position) ?? []), t]);
@@ -112,6 +137,17 @@ export function BoardMap({ state, player }: { state: GameState; player: Player }
               </g>
             );
           })}
+          {[...reachAt].map(([tile, rs]) => {
+            const [x, z] = tilePos(tile), [nx, nz] = tileNormal(tile);
+            // badge on the park side of the road, opposite the pawns
+            return (
+              <g key={'d' + tile} transform={`translate(${x - nx * TILE * 1.05} ${z - nz * TILE * 1.05})`}
+                className="dice" onClick={() => setSel(tile)}>
+                <circle r={0.46} />
+                <text>{rs.map(r => r.sum).join('/')}</text>
+              </g>
+            );
+          })}
           {[...byTile].flatMap(([tile, ts]) => ts.map((t, k) => {
             const [x, z] = tilePos(tile), [nx, nz] = tileNormal(tile);
             const { tangent: [tx, tz] } = frameAt(tile);
@@ -130,7 +166,8 @@ export function BoardMap({ state, player }: { state: GameState; player: Player }
         </svg>
         </div>
       </div>
-      <TileInfo tile={cfg.board[sel]} state={state} g={cfg.game} teamsHere={byTile.get(sel) ?? []} />
+      <TileInfo tile={cfg.board[sel]} state={state} g={cfg.game} teamsHere={byTile.get(sel) ?? []}
+        reach={origin ? { team: origin, rolls: reachAt.get(sel) ?? [] } : undefined} />
     </>
   );
 }
@@ -144,7 +181,10 @@ function HeldSpot({ pos: [x, z], icon, label, people }: { pos: [number, number];
   );
 }
 
-function TileInfo({ tile, state, g, teamsHere }: { tile?: Tile; state: GameState; g: GameConfig; teamsHere: Team[] }) {
+function TileInfo({ tile, state, g, teamsHere, reach }: {
+  tile?: Tile; state: GameState; g: GameConfig; teamsHere: Team[];
+  reach?: { team: Team; rolls: Reach[] };
+}) {
   if (!tile) return null;
   const prop = state.properties.find(p => p.tileId === tile.id);
   const owner = prop?.teamId ? state.teams.find(t => t.id === prop.teamId) : undefined;
@@ -153,6 +193,8 @@ function TileInfo({ tile, state, g, teamsHere }: { tile?: Tile; state: GameState
   return (
     <div className="card tileinfo">
       <h2>#{tile.id} {TYPE_ICON[tile.type] ?? '🏠'} {tile.name}</h2>
+      {!!reach?.rolls.length && <div className="reachline">🎲 {reach.team.name}擲出 {reach.rolls.map(r => r.sum).join(' 或 ')} 點會到這格
+        ({pct(reach.rolls.reduce((a, r) => a + r.p, 0))})</div>}
       {tile.type !== 'land' && <div className="mut">{TYPE_DESC[tile.type]}{tile.type === 'start' && <> 薪水 <Gf v={g.salary} /></>}</div>}
       {tile.type === 'land' && prop && <>
         <div className="row"><span>地價</span><b className="r"><Gf v={price} /></b></div>
