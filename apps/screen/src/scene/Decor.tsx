@@ -93,9 +93,9 @@ function FarShore() {
       {turbines.map(([x, z], i) => (
         <group key={i} position={[x, SEA_Y + 0.9, z]} scale={2.2}>
           <Prop name="wind_turbine" shadow={false} />
-          {/* rotor hub sits at the nacelle front; spins around its local z (facing the camera) */}
-          <group position={[0, 3.25, -0.2]} rotation={[0, Math.PI, 0]}>
-            <group ref={el => (rotors.current[i] = el)}><group rotation={[Math.PI / 2, 0, 0]}><Prop name="turbine_rotor" shadow={false} /></group></group>
+          {/* The GLB blades lie in XY with the hub at the origin and the shaft along +Z. */}
+          <group position={[0, 3.25, 0.2]} ref={el => { rotors.current[i] = el; }}>
+            <Prop name="turbine_rotor" shadow={false} />
           </group>
         </group>
       ))}
@@ -148,6 +148,12 @@ const LANDMARKS: { name: PropName; tile?: number; near?: [number, number]; s: nu
   { name: 'red_house', tile: 43, s: 1.4 }, // 華山文創園區 (red-brick heritage)
   { name: 'temple', tile: 27, s: 1.5 }, // 饒河夜市 (慈祐宮)
   { name: 'crane', near: [-20, -27], s: 1.3 },
+  { name: 'tao_zhu_yin_yuan', tile: 4, s: 1.5 }, // 陶朱隱園，信義計畫區
+  { name: 'liberty_square', near: [30, 0], s: 1.12 }, // 東岸臨海街廓
+  { name: 'grand_hotel', near: [-30, 0], s: 1.1 }, // 西岸臨海街廓
+  { name: 'north_gate', tile: 39, s: 1.15 }, // 北門（承恩門），鄰近大稻埕碼頭
+  { name: 'miramar', near: [24, -6], s: 1 }, // 東側街區，由棋盤面向摩天輪時向左一格
+  { name: 'taipei_dome', near: [-24, -6], s: 1.05 }, // 台北大巨蛋，西側街區
 ];
 const FRONT_ROW = 9.5; // block centre within this of the road = first row facing the board
 const SOUTH_ROW_Z = 15; // blocks at/after this z sit between the camera and the board
@@ -186,7 +192,9 @@ function buildCity() {
     const [px, pz] = nearestPathPoint(best[0], best[1]);
     (byKind[lm.name] ??= []).push({ p: [best[0], 0.12, best[1]], r: lm.name === 'taipei101' ? 0 : faceToward(px - best[0], pz - best[1]), s: lm.s });
   }
+  const [plazaX, , plazaZ] = byKind.liberty_square[0].p;
   for (const [x, z] of cells) {
+    if (x === plazaX && z === plazaZ) continue; // the plaza landscaping fills this block
     for (const [sx, sz] of [[-1, -1], [1, 1]] as const) {
       if (rng.next() < 0.6) trees.push({ p: [x + sx * (BLOCK / 2 - 0.35), 0.12, z + sz * (BLOCK / 2 - 0.35)], r: rng.next() * 6, s: 0.55 + rng.next() * 0.2 });
     }
@@ -454,16 +462,16 @@ function Traffic() {
     const rng = new Rng(55);
     const lanes: { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [
       { axis: 'x', at: 15, from: -30, to: 30 }, { axis: 'x', at: 21, from: -26, to: 26 },
-      { axis: 'z', at: -27, from: -26, to: 18 }, { axis: 'z', at: 27, from: -26, to: 18 },
+      { axis: 'z', at: -27, from: MRT_Z + CELL / 2, to: 18 }, { axis: 'z', at: 27, from: MRT_Z + CELL / 2, to: 18 },
     ];
     const list = Array.from({ length: 10 }, (_, i) => ({
-      lane: lanes[i % lanes.length], off: rng.next() * 2, period: 10 + rng.next() * 8, side: i % 2 ? 0.45 : -0.45,
-      kind: (i % 2 ? 'scooter_red' : 'scooter_blue') as PropName, s: 0.9,
+      lane: lanes[i % lanes.length], off: rng.next() * 2, period: 10 + rng.next() * 8,
+      kind: (i % 2 ? 'scooter_red' : 'scooter_blue') as PropName, s: 0.52,
     }));
-    list.push({ lane: lanes[0], off: 0.3, period: 26, side: -0.9, kind: 'bus', s: 1.2 });
+    list.push({ lane: lanes[0], off: 0.3, period: 26, kind: 'bus', s: 0.64 });
     // cars: Taipei yellow taxis and a couple of private cars, a little slower than the scooters
     (['car_taxi', 'car_white', 'car_taxi', 'car_blue', 'car_white', 'car_taxi'] as PropName[]).forEach((kind, i) =>
-      list.push({ lane: lanes[(i + 1) % lanes.length], off: rng.next() * 2, period: 14 + rng.next() * 8, side: i % 2 ? 0.8 : -0.8, kind, s: 1.0 }));
+      list.push({ lane: lanes[(i + 1) % lanes.length], off: rng.next() * 2, period: 14 + rng.next() * 8, kind, s: 0.75 }));
     return list;
   }, []);
   // one instanced set per vehicle model: ~1 draw call per material instead of one per vehicle part
@@ -476,8 +484,9 @@ function Traffic() {
     const v = vehicles[i];
     const raw = t / v.period + v.off, u = pingpong(raw), fwd = raw % 2 < 1;
     const along = v.lane.from + u * (v.lane.to - v.lane.from);
-    const side = fwd ? v.side : -v.side; // keep right on the way back
-    out.x = v.lane.axis === 'x' ? along : v.lane.at + side;
+    // Each direction uses half the gap between the raised pavement slabs.
+    const side = (fwd ? 1 : -1) * (CELL - BLOCK) / 4;
+    out.x = v.lane.axis === 'x' ? along : v.lane.at - side;
     out.z = v.lane.axis === 'x' ? v.lane.at + side : along;
     out.y = 0.02 + Math.abs(Math.sin(t * 9 + i)) * 0.02;
     // models face +Z; rotation.y = θ turns that to (sin θ, cos θ), so +x travel is +π/2 and +z travel is 0
@@ -490,6 +499,7 @@ function Traffic() {
 }
 
 /** Little townsfolk strolling round their blocks. */
+const PEDESTRIAN_SCALE = 0.40;
 const NPC_BODY = ['#f4a6a6', '#a6c8f4', '#b6e3a8', '#f6d38a', '#cdb4f2', '#f2b48c'];
 /** Faces that show up now and then: Gary and the celebrity characters (strolling, or flying past). */
 const CAMEOS = ['gary', ...CELEBS];
@@ -535,7 +545,7 @@ function Pedestrians({ cells }: { cells: [number, number][] }) {
     out.z = p.c[1] + (a[1] + (b[1] - a[1]) * f) * h;
     out.y = 0.12 + Math.abs(Math.sin(t * 8 + i)) * 0.04;
     out.rotY = Math.atan2((b[0] - a[0]) * p.dir, (b[1] - a[1]) * p.dir);
-    out.scale = 0.45;
+    out.scale = PEDESTRIAN_SCALE;
     out.walk = t * 8 + i;
     out.hidden = !!castRef.current[i]; // a cameo model walks this route instead
   };
@@ -559,7 +569,7 @@ function Pedestrians({ cells }: { cells: [number, number][] }) {
   return <>
     <LiveInstances name="villager" count={people.length} pose={poseOf} tints={tints} />
     {slots.map(i => (
-      <group key={i} ref={el => (refs.current[i] = el)} scale={0.45}>
+      <group key={i} ref={el => (refs.current[i] = el)} scale={PEDESTRIAN_SCALE}>
         <Prop key={cast[i]} name={`villager_${cast[i]}`} tint={{ Body: people[i].body }} />
       </group>
     ))}
@@ -626,7 +636,12 @@ function FlyBy() {
 function Clouds() {
   const items = useMemo(() => {
     const rng = new Rng(77);
-    return Array.from({ length: 9 }, () => ({ x: (rng.next() * 2 - 1) * 70, y: 12 + rng.next() * 6, z: -70 + rng.next() * 12, s: 3 + rng.next() * 2.5, v: 0.3 + rng.next() * 0.4 }));
+    const shapes = ['cloud_wisp', 'cloud', 'cloud_bank', 'cloud_tower', 'cloud', 'cloud_wisp', 'cloud_tower', 'cloud_bank', 'cloud_wisp'] as const;
+    return shapes.map((name, i) => ({
+      name, x: -74 + i * 17 + rng.next() * 10, y: 12 + rng.next() * 8,
+      z: -79 + rng.next() * 19, s: 2.8 + rng.next() * 2.4,
+      yaw: (rng.next() - 0.5) * 1.3, v: 0.3 + rng.next() * 0.4,
+    }));
   }, []);
   const refs = useRef<(THREE.Group | null)[]>([]);
   useFrame((_, dt) => {
@@ -638,8 +653,35 @@ function Clouds() {
     });
   });
   return <>{items.map((c, i) => (
-    <group key={i} ref={el => (refs.current[i] = el)} position={[c.x, c.y, c.z]} scale={c.s}><Prop name="cloud" shadow={false} /></group>
+    <group key={i} ref={el => (refs.current[i] = el)} position={[c.x, c.y, c.z]} rotation={[0, c.yaw, 0]} scale={c.s}><Prop name={c.name} shadow={false} /></group>
   ))}</>;
+}
+
+const CABIN_COUNT = 16;
+const CABIN_COLORS = ['#8abb91', '#ebb064', '#dc8278', '#8fb6d3'];
+const cabinTints = Array.from({ length: CABIN_COUNT }, (_, i) => ({ Body: CABIN_COLORS[i % CABIN_COLORS.length] }));
+const wheelAngle = (t: number) => t * Math.PI / 45;
+
+function Miramar({ site }: { site: Placement }) {
+  const rotor = useRef<THREE.Group>(null!);
+  useFrame(({ clock }) => { rotor.current.rotation.z = wheelAngle(clock.elapsedTime); });
+  function cabinPose(i: number, out: LivePose, t: number) {
+    const a = wheelAngle(t) + i * 2 * Math.PI / CABIN_COUNT;
+    out.x = 1.65 * Math.cos(a);
+    out.y = 1.65 * Math.sin(a);
+    out.z = 0;
+    out.rotY = 0;
+    out.scale = 1;
+  }
+  return (
+    <group position={site.p} rotation={[0, site.r ?? 0, 0]} scale={site.s}>
+      <Prop name="miramar" />
+      <group position={[0, 3.12, 0]}>
+        <group ref={rotor}><Prop name="miramar_wheel" /></group>
+        <LiveInstances name="miramar_cabin" count={CABIN_COUNT} pose={cabinPose} tints={cabinTints} />
+      </group>
+    </group>
+  );
 }
 
 export function Decor() {
@@ -651,11 +693,14 @@ export function Decor() {
       <Island />
       <FarShore />
       <Islets />
+      <Prop name="taipei_port" position={[-12, SEA_Y, 26.9]} />
       <Sailboats />
       <Park />
       <Terrain />
       <Blocks items={city.blocks} />
-      {Object.entries(city.byKind).map(([name, list]) => <InstancedProp key={name} name={name as PropName} items={list} />)}
+      {Object.entries(city.byKind).map(([name, list]) => name === 'miramar'
+        ? <Miramar key={name} site={list[0]} />
+        : <InstancedProp key={name} name={name as PropName} items={list} />)}
       <InstancedProp name="tree_round" items={city.trees} />
       {Object.entries(park).map(([name, list]) => <InstancedProp key={'park-' + name} name={name as PropName} items={list} />)}
       <Pond />

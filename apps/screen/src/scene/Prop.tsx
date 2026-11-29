@@ -7,11 +7,11 @@ import { limbOf, walkOffset } from './walk';
 /** Props built by tools/blender/build_props.py, served from config/models/props. */
 export const PROP_NAMES = [
   'tree_round', 'tree_fruit', 'tree_pine', 'bush', 'flower_pink', 'flower_yellow', 'flower_white', 'flower_blue',
-  'rock', 'rock_flat', 'rock_moss', 'mushroom', 'fence', 'lamp', 'cloud', 'villager', 'house_lv1', 'house_lv2', 'house_lv3',
+  'rock', 'rock_flat', 'rock_moss', 'mushroom', 'fence', 'lamp', 'cloud', 'cloud_wisp', 'cloud_tower', 'cloud_bank', 'villager', 'house_lv1', 'house_lv2', 'house_lv3',
   'start_arch', 'event_block', 'game_star',
   'jail', 'hospital', 'astra_logo', 'astra_stage', 'goface_gate',
   // Taipei city (modelled from design/reference/*)
-  'taipei101', 'apt_beige', 'apt_pink', 'apt_mint', 'shophouse_a', 'shophouse_b', 'conv_store', 'tea_shop',
+  'taipei101', 'tao_zhu_yin_yuan', 'liberty_square', 'grand_hotel', 'north_gate', 'taipei_dome', 'taipei_port', 'miramar', 'miramar_wheel', 'miramar_cabin', 'apt_beige', 'apt_pink', 'apt_mint', 'shophouse_a', 'shophouse_b', 'conv_store', 'tea_shop',
   'office_tower', 'temple', 'red_house', 'mrt_pillar', 'mrt_span', 'mrt_station', 'mrt_train', 'scooter_red', 'scooter_blue', 'mountain',
   'tree_cherry', 'bench', 'gazebo', 'sailboat', 'islet_terraced', 'islet_sand', 'wind_turbine', 'turbine_rotor', 'crane', 'bus',
   'gf_coin', 'gf_bill', // GF 幣 / 鈔票 for effects

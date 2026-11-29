@@ -366,6 +366,30 @@ def cloud():
         sphere(r, (x, y, z), "Cloud", scale=(1, 0.9, 0.75), seg=14, rings=8)
 
 
+
+@asset
+def cloud_wisp():
+    # Two tapered streaks with a sliver of sky between them.
+    for x, y, z, width, height in ((-0.38, 0, 0, 0.95, 0.14), (0.38, 0, 0.07, 0.70, 0.13),
+                                   (0.62, 0.13, 0.36, 0.55, 0.09)):
+        sphere(1, (x, y, z), "Cloud", scale=(width, 0.27, height), seg=14, rings=8)
+
+
+@asset
+def cloud_tower():
+    for x, y, z, r in ((-0.47, 0, 0, 0.35), (0, 0, 0.09, 0.52),
+                       (0.20, 0.04, 0.49, 0.41), (0.54, -0.03, 0.06, 0.30)):
+        sphere(r, (x, y, z), "Cloud", scale=(1, 0.82, 1), seg=14, rings=8)
+
+
+@asset
+def cloud_bank():
+    # A long low shelf with uneven rolls building up at one end.
+    sphere(1, (0, 0, 0), "Cloud", scale=(1.43, 0.45, 0.23), seg=18, rings=8)
+    for x, z, r in ((-0.85, 0.11, 0.29), (-0.38, 0.20, 0.42), (0.17, 0.14, 0.34), (0.70, 0.08, 0.23)):
+        sphere(r, (x, -0.08, z), "Cloud", scale=(1.25, 1, 0.83), seg=14, rings=8)
+
+
 PAL.update({
     "Pants": _lin("#3d4866"), "Belt": _lin("#4a3426"), "Collar": _lin("#fffaf0"),
 })
@@ -508,6 +532,16 @@ def villager():
     _dress_villager()
 
 
+def _villager_head(hair):
+    sphere(0.36, (0, 0, 0.86), "Skin", seg=24, rings=16)
+    # hair is a slightly larger sphere pushed back/up: it meets the face in one clean round hairline
+    if hair:
+        sphere(0.38, (0, 0.045, 0.93), "Hair", seg=24, rings=16, name="Hair")
+    for x in (-0.12, 0.12):
+        sphere(0.045, (x, -0.345, 0.84), "Eye", scale=(0.8, 0.5, 1.1), seg=10, rings=6)
+        sphere(0.05, (x * 1.6, -0.3, 0.75), "Cheek", scale=(1, 0.4, 0.6), seg=10, rings=6)
+
+
 def villager_base(hair=True, sprout=True):
     """Little round villager: big head, tiny body, stubby feet.
 
@@ -524,13 +558,7 @@ def villager_base(hair=True, sprout=True):
     for x in (-0.29, 0.29):
         sphere(0.05, (x, -0.02, 0.345), "Skin", scale=(0.9, 0.9, 1), seg=12, rings=8,
                name="HandL" if x > 0 else "HandR")
-    sphere(0.36, (0, 0, 0.86), "Skin", seg=24, rings=16)
-    # hair is a slightly larger sphere pushed back/up: it meets the face in one clean round hairline
-    if hair:
-        sphere(0.38, (0, 0.045, 0.93), "Hair", seg=24, rings=16, name="Hair")
-    for x in (-0.12, 0.12):
-        sphere(0.045, (x, -0.345, 0.84), "Eye", scale=(0.8, 0.5, 1.1), seg=10, rings=6)
-        sphere(0.05, (x * 1.6, -0.3, 0.75), "Cheek", scale=(1, 0.4, 0.6), seg=10, rings=6)
+    _villager_head(hair)
     if sprout:  # a little AC charm on top
         cyl(0.012, 0.1, (0, 0.02, 1.32), "Stem", verts=6)
         sphere(0.05, (0.04, 0.02, 1.38), "LeafLight", scale=(1.4, 0.5, 0.6), seg=8, rings=4)
@@ -880,6 +908,414 @@ def _frustum(r_bottom, r_top, h, z0, material):
     o.rotation_euler = (0, 0, math.pi / 4)
     return o
 
+
+@asset
+def taipei_port():
+    """South-shore container terminal. Local Z=0 is the ship's waterline."""
+    quay = 1.14
+    # Recess the retaining block beneath the paving; only Stone forms the deck surface.
+    box((9.2, 3.1, 1.25), (0, 0, quay - 0.725), "Trim", bevel=0.075)
+    box((9.25, 3.14, 0.10), (0, 0, quay - 0.05), "Stone", bevel=0.04)
+    for x in (-4, -2, 0, 2, 4):
+        box((0.20, 0.16, 0.54), (x, -1.59, 0.65), "Tyre", bevel=0.035)
+        cyl(0.08, 0.15, (x, -1.39, quay + 0.075), "Slate", verts=10)
+
+    def container(x, y, bottom, paint):
+        box((1.08, 0.43, 0.43), (x, y, bottom + 0.215), paint, bevel=0.018)
+        for rib in (-0.38, -0.19, 0, 0.19, 0.38):
+            box((0.027, 0.46, 0.365), (x + rib, y, bottom + 0.215), paint)
+
+    for i, color in enumerate(("Brick", "OffGlassA", "Teal", "Brick", "TeaGreen", "AptPeach")):
+        x = -3.35 + i * 1.23
+        container(x, 0.42, quay, color)
+        container(x, 0.98, quay, "OffGlassA" if i % 2 else "TeaGreen")
+        if i in (0, 1, 4):
+            container(x, 0.42, quay + 0.43, "TeaGreen" if i == 1 else "Brick")
+
+    # Ship-to-shore gantries straddle the crane rails and reach across the berth.
+    for y in (-1.17, 0):
+        box((8.55, 0.045, 0.045), (0, y, quay + 0.022), "Slate")
+    for x in (-2.35, 1.65):
+        top = 3.40
+        for dx in (-0.46, 0.46):
+            leg_x = x + dx
+            for y in (-1.17, 0):
+                box((0.32, 0.21, 0.16), (leg_x, y, quay + 0.11), "Slate", bevel=0.035)
+                box((0.12, 0.14, top - quay), (leg_x, y, (top + quay) / 2), "Crane")
+            box((0.13, 4.12, 0.15), (leg_x, -1.53, top), "Crane")
+            _tube([(leg_x, 0, top), (leg_x, -0.98, top + 0.75), (leg_x, -3.51, top)], 0.045, "CraneDark")
+            _tube([(leg_x, 0, quay + 0.20), (leg_x, -1.17, top - 0.22)], 0.042, "Crane")
+        for y in (0, -1.17, -3.51):
+            box((1.03, 0.12, 0.15), (x, y, top), "Crane")
+        box((0.96, 0.34, 0.18), (x, -2.59, top - 0.12), "Slate")
+        for dx in (-0.37, 0.37):
+            cyl(0.013, 0.77, (x + dx, -2.59, top - 0.59), "ShopFrame", verts=6)
+        box((1, 0.30, 0.10), (x, -2.59, top - 1.00), "Crane")
+
+    # Taper the keel below the waterline and sharpen the bow at the east end.
+    ship_y = -2.62
+    outline = [(-3.46,-0.40), (-3.16,-0.61), (2.50,-0.61), (3.04,-0.41), (3.62,0),
+               (3.04,0.41), (2.50,0.61), (-3.16,0.61), (-3.46,0.40)]
+    n = len(outline)
+    verts = [(x * scale, ship_y + y * scale, z) for scale, z in ((0.86,-0.28), (1,0.45)) for x,y in outline]
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2*n))]
+    faces += [(i, (i+1)%n, (i+1)%n+n, i+n) for i in range(n)]
+    mesh = bpy.data.meshes.new("Freighter hull")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    hull = bpy.data.objects.new("Freighter hull", mesh)
+    bpy.context.collection.objects.link(hull)
+    _finish(hull, "GoNavy", False, None)
+    mesh.materials.append(mat("Deck"))
+    mesh.polygons[1].material_index = 1
+    for i, color in enumerate(("Teal", "Brick", "OffGlassA", "AptPeach")):
+        x = -1.56 + i * 1.13
+        for y in (-0.24, 0.24):
+            container(x, ship_y + y, 0.45, color)
+        if i in (0, 2):
+            container(x, ship_y + 0.24, 0.88, "Brick")
+    box((0.74, 0.88, 0.67), (-2.69, ship_y, 0.78), "ShopCream", bevel=0.035)
+    box((0.83, 0.98, 0.18), (-2.69, ship_y, 1.15), "WinDark", bevel=0.03)
+    box((0.90, 1.01, 0.07), (-2.69, ship_y, 1.27), "ShopCream", bevel=0.025)
+    cyl(0.13, 0.28, (-2.87, ship_y, 1.44), "BrickRoof", verts=10)
+    text_mesh("TAIPEI PORT", 0.25, 0.003, (0, -1.56, 0.86), "ShopCream")
+
+
+@asset
+def taipei_dome():
+    """A low silver stadium shell above a recessed, glazed concourse."""
+    PAL.update({"DomeSilver": _lin("#d4dae0"), "DomePanel": _lin("#c6cdd3"),
+                "DomeSeam": _lin("#a7b1ba")})
+    for radius_x, radius_y, z, height, material in (
+        (2.11, 1.70, 0.06, 0.12, "Stone"),
+        (1.92, 1.48, 0.33, 0.43, "OffFrame"),
+        (1.96, 1.52, 0.54, 0.08, "Trim"),
+        (1.85, 1.43, 0.72, 0.33, "OffGlassA"),
+    ):
+        tier = cyl(1, height, (0, 0, z), material, verts=48)
+        tier.scale = (radius_x, radius_y, 1)
+    for k in range(32):
+        a = k * math.tau / 32
+        box((0.045, 0.055, 0.34), (1.85 * math.cos(a), 1.43 * math.sin(a), 0.72),
+            "OffFrame", rot=(0, 0, a))
+    # Entrance portals and a shallow canopy along the street-facing edge.
+    for x in (-0.48, -0.16, 0.16, 0.48):
+        y = -1.48 * math.sqrt(1 - (x / 1.92) ** 2)
+        box((0.26, 0.12, 0.32), (x, y, 0.28), "WinDark")
+    box((1.50, 0.38, 0.075), (0, -1.46, 0.47), "ShopCream", bevel=0.032)
+
+    # Sweep curved panel strips across the crown. The shell dips at one end,
+    # exposing a slim band of glazing under the eave.
+    def surface(u, v):
+        w = math.sqrt(max(0, 1 - u * u))
+        crown = w * math.sin(v)
+        return (2.07 * u + 0.10 * crown, 1.58 * w * math.cos(v),
+                0.86 + 0.09 * u + 1.06 * crown)
+
+    strips, slices = 28, 28
+    verts = [surface(-1, 0)]
+    for i in range(1, strips):
+        u = -math.cos(i * math.pi / strips)
+        verts.extend(surface(u, j * math.pi / slices) for j in range(slices + 1))
+    verts.append(surface(1, 0))
+    faces = [(0, 1 + j + 1, 1 + j) for j in range(slices)]
+    for i in range(strips - 2):
+        for j in range(slices):
+            p = 1 + i * (slices + 1) + j
+            faces.append((p, p + 1, p + slices + 2, p + slices + 1))
+    last = len(verts) - slices - 2
+    faces.extend((last + j, last + j + 1, len(verts) - 1) for j in range(slices))
+    mesh = bpy.data.meshes.new("Silver panel roof")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    roof = bpy.data.objects.new("Silver panel roof", mesh)
+    bpy.context.collection.objects.link(roof)
+    _finish(roof, "DomeSilver", True, None)
+    mesh.materials.append(mat("DomePanel"))
+    for face in mesh.polygons:
+        face.material_index = int((face.index // slices) % 6 == 0)
+    for i in range(3, strips, 3):
+        u = -math.cos(i * math.pi / strips)
+        _tube([surface(u, j * math.pi / slices) for j in range(slices + 1)], 0.009, "DomeSeam")
+    for v in (0, math.pi):
+        _tube([surface(-math.cos(i * math.pi / strips), v) for i in range(strips + 1)], 0.022, "Trim")
+
+
+@asset
+def miramar():
+    """Shopping centre and the fixed A-frames of its rooftop Ferris wheel."""
+    box((3.75, 2.32, 0.12), (0, 0, 0.06), "Stone", bevel=0.035)
+    box((3.55, 2.10, 0.88), (0, 0, 0.54), "ShopCream", bevel=0.06)
+    for z in (0.31, 0.72):
+        box((3.39, 2.13, 0.24), (0, 0, z), "OffGlassB", bevel=0.035)
+    for x in (-1.5, -0.9, -0.3, 0.3, 0.9, 1.5):
+        box((0.075, 0.07, 0.83), (x, -1.06, 0.54), "ShopCream")
+    box((1.38, 0.34, 0.065), (0, -1.14, 0.56), "TeaGreen", bevel=0.02)
+    box((3.68, 2.20, 0.10), (0, 0, 0.99), "OffFrame", bevel=0.035)
+    for side in (-1, 1):
+        for foot in (-1.02, 1.02):
+            box((0.32, 0.26, 0.11), (foot, side * 0.60, 1.09), "Trim")
+            _tube([(foot, side * 0.60, 1.13), (0, side * 0.34, 3.12)], 0.073, "Teal")
+    cyl(0.14, 0.83, (0, 0, 3.12), "OffFrame", verts=16, rot=(math.pi / 2, 0, 0))
+
+
+@asset
+def miramar_wheel():
+    """Twin rims around a local-origin axle, exported into Three.js's XY plane."""
+    for y in (-0.12, 0.12):
+        torus(1.65, 0.044, (0, y, 0), "TeaGreen", rot=(math.pi / 2, 0, 0), seg=(64, 6))
+        torus(1.42, 0.025, (0, y, 0), "OffFrame", rot=(math.pi / 2, 0, 0), seg=(64, 6))
+        for k in range(16):
+            angle = k * math.tau / 16
+            x, z = math.cos(angle), math.sin(angle)
+            _tube([(0, y, 0), (1.65 * x, y, 1.65 * z)], 0.018, "Teal")
+            half = angle + math.pi / 16
+            _tube([(1.65 * x, y, 1.65 * z), (1.42 * math.cos(half), y, 1.42 * math.sin(half))],
+                  0.015, "OffFrame")
+            if y < 0:
+                cyl(0.032, 0.31, (1.65 * x, 0, 1.65 * z), "Brass", verts=8, rot=(math.pi / 2, 0, 0))
+
+
+@asset
+def miramar_cabin():
+    """Origin at the suspension pin, with the glazed cabin hanging below it."""
+    cyl(0.027, 0.13, (0, 0, -0.06), "ShopFrame", verts=8)
+    box((0.25, 0.21, 0.055), (0, 0, -0.12), "Body", bevel=0.016)
+    box((0.22, 0.18, 0.15), (0, 0, -0.21), "OffGlassA", bevel=0.025)
+    box((0.25, 0.21, 0.09), (0, 0, -0.30), "Body", bevel=0.022)
+
+
+@asset
+def north_gate():
+    """Cheng'en Gate: stone barrel vault, enclosed brick tower and a swallowtail ridge."""
+    box((3.40, 2.35, 0.08), (0, 0, 0.04), "Stone", bevel=0.04)
+    radius, spring = 0.46, 0.64
+    angles = [math.pi * i / 12 for i in range(13)]
+    arch = [(radius * math.cos(a), spring + radius * math.sin(a)) for a in angles]
+    outline = [(1.46, 0.08), (radius, 0.08), *arch, (-radius, 0.08),
+               (-1.46, 0.08), (-1.46, 1.49), (1.46, 1.49)]
+    prism(outline, 1.62, (0, 0, 0), "OffBase")
+    # Stagger stone joints on both faces; leave the vault and its brick surround clear.
+    for side in (-1, 1):
+        for row in range(5):
+            z = 0.21 + row * 0.275
+            for pier in (-1, 1):
+                split = 0.91 if row % 2 else 1.16
+                for left, right in ((0.60, split), (split, 1.46)):
+                    box((right - left - 0.014, 0.036, 0.266),
+                        (pier * (left + right) / 2, side * 0.818, z),
+                        "RHBase" if (pier + row + int(left > 0.6)) % 3 else "Trim", bevel=0.009)
+        for x in (-0.53, 0.53):
+            box((0.14, 0.09, spring - 0.08), (x, side * 0.825, (spring + 0.08) / 2), "Brick")
+        for a, b in zip(angles, angles[1:]):
+            wedge = [(r * math.cos(t), spring + r * math.sin(t))
+                     for r, t in ((radius, a), (0.60, a), (0.60, b - 0.015), (radius, b - 0.015))]
+            prism(wedge, 0.09, (0, side * 0.825, 0), "Brick")
+    box((2.98, 1.69, 0.08), (0, 0, 1.49), "Trim")
+    box((2.81, 1.55, 0.75), (0, 0, 1.90), "Brick", bevel=0.025)
+    for side in (-1, 1):
+        for x in (-0.88, 0.88):
+            box((0.22, 0.05, 0.23), (x, side * 0.78, 1.94), "BrickRoof")
+            box((0.16, 0.055, 0.17), (x, side * 0.79, 1.94), "ShopFrame")
+        cyl(0.143, 0.06, (0, side * 0.78, 1.94), "BrickRoof", verts=20, rot=(math.pi / 2, 0, 0))
+        cyl(0.110, 0.07, (0, side * 0.79, 1.94), "ShopFrame", verts=20, rot=(math.pi / 2, 0, 0))
+    # One hipped skirt surrounds the gabled upper roof.
+    skirt = []
+    for w, d, z, lift in ((1.59, 0.98, 2.28, 0.09), (1.18, 0.54, 2.49, 0.025)):
+        skirt.extend([(x * w, y * d, z + abs(x * y) * lift)
+                      for x, y in ((-1,-1), (0,-1), (1,-1), (1,0), (1,1), (0,1), (-1,1), (-1,0))])
+    mesh = bpy.data.meshes.new("Hipped eaves")
+    mesh.from_pydata(skirt, [], [tuple(reversed(range(8))), tuple(range(8, 16)),
+                                 *((i, (i+1)%8, (i+1)%8+8, i+8) for i in range(8))])
+    mesh.update()
+    roof = bpy.data.objects.new("Hipped eaves", mesh)
+    bpy.context.collection.objects.link(roof)
+    _finish(roof, "BrickRoof", False, None)
+    prism([(-0.57, 2.48), (0, 2.90), (0.57, 2.48)], 2.37, (0, 0, 0), "BrickRoof",
+          rot=(0, 0, math.pi / 2))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            _tube([(sx * 1.18, 0, 2.90), (sx * 1.18, sy * 0.54, 2.52),
+                   (sx * 1.59, sy * 0.98, 2.38)], 0.032, "AptPeach")
+    _tube([(-1.39, 0, 3.08), (-1.30, 0, 2.97), (-1.14, 0, 2.91), (1.14, 0, 2.91),
+           (1.30, 0, 2.97), (1.39, 0, 3.08)], 0.043, "AptPeach")
+
+
+@asset
+def grand_hotel():
+    """A palace-roofed hotel with red colonnades and recessed guest-room balconies."""
+    box((3.60, 2.35, 0.15), (0, 0, 0.075), "Stone", bevel=0.035)
+    box((3.17, 1.82, 0.52), (0, 0, 0.41), "TempleCream", bevel=0.025)
+    for x in (-1.22, -0.78, -0.25, 0.25, 0.78, 1.22):
+        box((0.37, 0.045, 0.44), (x, -0.92, 0.37), "ShopFrame")
+    for step in range(3):
+        box((1.42, 0.13, 0.05 * (step + 1)), (0, -1.40 + step * 0.12, 0.025 * (step + 1)), "Stone")
+    box((1.70, 0.58, 0.10), (0, -1.03, 0.68), "TempleRoof", bevel=0.035)
+    for x in (-0.73, 0.73):
+        cyl(0.065, 0.52, (x, -1.22, 0.40), "TempleRed", verts=12)
+
+    floors, pitch = 7, 0.39
+    height = floors * pitch
+    box((2.95, 1.62, height), (0, 0, 0.69 + height / 2), "WinDark")
+    for level in range(floors):
+        z = 0.69 + level * pitch
+        box((3.42, 2.06, 0.075), (0, 0, z), "BrickRoof")
+        for side in (-1, 1):
+            # Solid balcony skirts and a fine cap stand out against the shaded rooms.
+            box((3.39, 0.065, 0.09), (0, side * 0.99, z + 0.071), "AptPeach")
+            box((3.42, 0.075, 0.032), (0, side * 0.99, z + 0.13), "ShopCream")
+            box((0.065, 1.98, 0.09), (side * 1.66, 0, z + 0.071), "AptPeach")
+            box((0.075, 2.04, 0.032), (side * 1.66, 0, z + 0.13), "ShopCream")
+    for side in (-1, 1):
+        for x in (-1.62, -1.08, -0.54, 0, 0.54, 1.08, 1.62):
+            cyl(0.062, height + 0.10, (x, side * 1.025, 0.69 + height / 2), "TempleRed", verts=10)
+        for y in (-0.50, 0, 0.50):
+            cyl(0.06, height, (side * 1.66, y, 0.69 + height / 2), "TempleRed", verts=10)
+    eave = 0.69 + height
+    box((3.54, 2.18, 0.14), (0, 0, eave), "TempleRed", bevel=0.025)
+    box((3.62, 2.22, 0.05), (0, 0, eave + 0.085), "TempleTeal")
+
+    # The roof pitch steepens toward the ridge; the four outer corners sweep up.
+    rings = []
+    for w, d, h, lift in ((2.03, 1.32, 0.10, 0.16), (1.70, 1.02, 0.23, 0.06),
+                          (1.38, 0.62, 0.43, 0.02), (1.03, 0.055, 0.82, 0.025)):
+        rings.append([(x * w, y * d, eave + h + abs(x * y) * lift)
+                      for x, y in ((-1,-1), (0,-1), (1,-1), (1,0), (1,1), (0,1), (-1,1), (-1,0))])
+    faces = [(i, (i + 1) % 8, (i + 1) % 8 + 8, i + 8) for i in range(8)]
+    sides = [tuple(v + row * 8 for v in face) for row in range(3) for face in faces]
+    mesh = bpy.data.meshes.new("Palace roof")
+    mesh.from_pydata([p for ring in rings for p in ring], [], [tuple(reversed(range(8))), *sides, tuple(range(24, 32))])
+    mesh.update()
+    roof = bpy.data.objects.new("Palace roof", mesh)
+    bpy.context.collection.objects.link(roof)
+    _finish(roof, "TempleRoof", False, None)
+    for corner in (0, 2, 4, 6):
+        _tube([ring[corner] for ring in rings], 0.042, "TempleRoofEnd")
+    _tube([(-1.18, 0, eave + 0.94), (-1.02, 0, eave + 0.86), (1.02, 0, eave + 0.86),
+           (1.18, 0, eave + 0.94)], 0.055, "TempleRoofEnd")
+
+
+@asset
+def liberty_square():
+    """Liberty Square's five-bay gate and the memorial hall share one city block."""
+    blue = "MemorialBlue"
+    PAL[blue] = _lin("#416493")
+    ivory = "Grille"
+    box((3.70, 4.16, 0.08), (0, 0, 0.04), "Stone", bevel=0.04)
+    box((1.36, 2.68, 0.025), (0, -0.61, 0.092), "StoreCream")
+    for x in (-1.29, 1.29):
+        box((0.66, 1.13, 0.045), (x, -0.51, 0.106), "OffFrame", bevel=0.02)
+        box((0.57, 1.04, 0.06), (x, -0.51, 0.15), "Hill", bevel=0.025)
+
+    hall_y = 1.0
+    box((2.58, 1.84, 0.23), (0, hall_y, 0.20), "OffFrame", bevel=0.04)
+    box((2.38, 1.68, 0.14), (0, hall_y, 0.38), ivory, bevel=0.025)
+    for step in range(6):
+        height = 0.055 * (step + 1)
+        box((1.26, 0.115, height), (0, -0.42 + step * 0.112, 0.105 + height / 2), "StoreCream")
+    box((1.74, 1.44, 1.09), (0, hall_y, 0.99), ivory, bevel=0.04)
+    for x in (-0.48, 0, 0.48):
+        box((0.33, 0.05, 0.55), (x, 0.27, 0.735), "ShopFrame")
+        _arch(x, 0.27, 1.01, 0.165, "ShopFrame", depth=0.05)
+    for side in (-1, 1):
+        for y in (0.58, 1.0, 1.42):
+            box((0.035, 0.18, 0.41), (side * 0.871, y, 1.02), "WinDark")
+    # Stacked octagonal roof profiles with a shallow lower pitch and gold finial.
+    z = 1.51
+    for lower, upper, h, material in (
+        (1.25, 1.25, 0.055, "OffFrame"), (1.27, 0.99, 0.10, blue),
+        (0.99, 0.82, 0.18, blue), (0.82, 0.82, 0.10, ivory),
+        (1.03, 0.67, 0.13, blue), (0.67, 0.36, 0.23, blue),
+        (0.36, 0.07, 0.29, blue), (0.10, 0.045, 0.12, "Brass"),
+    ):
+        cyl(lower, h, (0, hall_y, z + h / 2), material, verts=8, r2=upper,
+            rot=(0, 0, math.pi / 8))
+        z += h
+    sphere(0.064, (0, hall_y, z), "Brass", seg=10, rings=6)
+
+    gate_y = -1.64
+    posts = (-1.55, -1.00, -0.46, 0.46, 1.00, 1.55)
+    for x in posts:
+        h = 0.93 if abs(x) < 0.5 else 0.70 if abs(x) < 1.1 else 0.57
+        box((0.18, 0.25, 0.10), (x, gate_y, 0.14), "Stone", bevel=0.015)
+        box((0.12, 0.17, h), (x, gate_y, 0.18 + h / 2), ivory, bevel=0.012)
+    for i, (left, right) in enumerate(zip(posts, posts[1:])):
+        x, width = (left + right) / 2, right - left
+        top = (0.72, 0.88, 1.15, 0.88, 0.72)[i]
+        radius = (width - 0.12) / 2
+        arch = [(radius * math.cos(a * math.pi / 12), top - 0.27 + 0.17 * math.sin(a * math.pi / 12))
+                for a in range(13)]
+        prism(arch + [(-radius, top), (radius, top)], 0.16, (x, gate_y, 0), ivory)
+        # Upturned ends above each opening, with a second smaller central eave.
+        tiers = 2 if i == 2 else 1
+        for tier in range(tiers):
+            w = width * (0.65 if tier else 0.80)
+            profile = [(-w, 0.065), (-w * 0.70, 0.07), (-w * 0.45, 0.16),
+                       (w * 0.45, 0.16), (w * 0.70, 0.07), (w, 0.065),
+                       (w * 0.84, 0), (-w * 0.84, 0)]
+            prism(profile, 0.30 - tier * 0.05, (x, gate_y, top + tier * 0.16), blue)
+    # Four seal-like characters on the central plaque, drawn on a small stroke grid.
+    glyphs = [
+        [[(2, 7), (1, 6)], [(0, 0), (0, 6), (4, 6), (4, 0), (0, 0)], [(0, 4), (4, 4)], [(0, 2), (4, 2)]],
+        [[(0, 0), (0, 5), (4, 5), (4, 0), (0, 0)], [(0, 2.5), (4, 2.5)], [(2, 7), (2, 0)]],
+        [[(2, 7), (3, 6)], [(5, 6), (0.5, 6), (0.5, 2), (0, 0)], [(1, 5), (5, 5)], [(2, 6), (2, 4), (4, 4), (4, 6)], [(1.5, 1), (1.5, 3.5), (4.5, 3.5), (4.5, 1), (1.5, 1)], [(3, 3.5), (3, 1)], [(1.5, 2.3), (4.5, 2.3)], [(2, 1), (1, 0)], [(4, 1), (5, 0)]],
+        [[(0, 4), (1.7, 4)], [(1, 6), (1, 1.5)], [(0, 1), (1.7, 2)], [(2.3, 4), (2.3, 6.5), (5, 6.5), (5, 4), (2.3, 4)], [(2.3, 5.3), (5, 5.3)], [(2, 3.3), (5.5, 3.3)], [(3, 3.3), (2, 1.8)], [(2.7, 2.4), (5.2, 2.4), (4.8, 0), (4, 0)], [(3.5, 2.4), (2, 0.5)], [(4.5, 2.4), (3, 0)]],
+    ]
+    box((0.56, 0.025, 0.145), (0, gate_y - 0.09, 1.09), "OffFrame")
+    for i, strokes in enumerate(glyphs):
+        for stroke in strokes:
+            _tube([(-0.245 + i * 0.128 + u * 0.018, gate_y - 0.106, 1.038 + v * 0.015)
+                   for u, v in stroke], 0.006, "ShopFrame")
+
+
+@asset
+def tao_zhu_yin_yuan():
+    """Garden apartments with paired cantilevered terraces and a quarter-turn profile."""
+    box((2.18, 1.58, 0.12), (0, 0, 0.06), "Trim", bevel=0.045)
+    box((1.70, 1.10, 0.44), (0, 0, 0.34), "AptTile", bevel=0.035)
+    box((1.14, 0.04, 0.36), (0, -0.56, 0.30), "WinDark")
+    box((0.04, 0.05, 0.36), (0, -0.58, 0.30), "Trim")
+    box((1.50, 0.34, 0.07), (0, -0.58, 0.52), "TeaGreen", bevel=0.02)
+    for x in (-0.69, 0.69):
+        box((0.08, 0.08, 0.38), (x, -0.67, 0.31), "AptTile")
+
+    for level in range(7):
+        angle = math.radians(-40 + level * 15)
+        z = 0.56 + level * 0.40
+        # Build in floor-local coordinates so the windows and gardens follow the slab.
+        start = len(_built)
+        # Trace both lobes as one deck, with a shallow waist between the wings.
+        join = math.acos(-0.51 / 0.82)
+        outline = []
+        for side in (1, -1):
+            for step in range(20):
+                arc = -join + 2 * join * step / 20
+                outline.append((side * (0.51 + 0.82 * math.cos(arc)),
+                                side * 0.56 * math.sin(arc)))
+        for dz, scale, depth, material in (
+            (0.045, 1.0, 0.09, "ShopCream"), (0.095, 0.96, 0.018, "Trim")
+        ):
+            deck = prism(outline, depth, (0, 0, z + dz), material, rot=(math.pi / 2, 0, 0))
+            deck.scale = (scale, 1, scale)
+        for side in (-1, 1):
+            # The terrace tips stay open beyond the apartment glazing.
+            pot_x = side * 1.02
+            cyl(0.16, 0.09, (pot_x, 0, z + 0.15), "AptPeach", verts=10)
+            ico(0.16, (pot_x, 0, z + 0.28), "Plant", sub=1, scale=(1, 0.9, 1))
+            ico(0.105, (pot_x - 0.08 * side, 0.12, z + 0.24), "HillLight", sub=1)
+        box((1.60, 0.76, 0.31), (0, 0, z + 0.245), "OffGlassB", bevel=0.025)
+        for y in (-0.385, 0.385):
+            for x in (-0.75, -0.36, 0, 0.36, 0.75):
+                box((0.045, 0.028, 0.31), (x, y, z + 0.245), "OffFrame")
+        if level == 6:
+            box((1.68, 0.84, 0.075), (0, 0, z + 0.43), "ShopCream", bevel=0.025)
+            box((0.68, 0.46, 0.15), (0, 0, z + 0.54), "AptTile", bevel=0.02)
+            box((0.80, 0.54, 0.06), (0, 0, z + 0.64), "TeaGreen", bevel=0.02)
+        for part in _built[start:]:
+            x, y, height = part.location
+            part.location = (x * math.cos(angle) - y * math.sin(angle),
+                             x * math.sin(angle) + y * math.cos(angle), height)
+            part.rotation_euler.z += angle
 
 @asset
 def taipei101():
@@ -1442,16 +1878,22 @@ def _limb(p0, p1, r, material):
 
 def _rider(helmet, shirt):
     """Little rider sitting on the scooter seat, hands on the grips (scooter frame: front at -Y)."""
-    box((0.24, 0.2, 0.12), (0, 0.22, 0.7), "Jeans", bevel=0.04)                     # hips on the seat
-    box((0.26, 0.17, 0.3), (0, 0.13, 0.88), shirt, bevel=0.06, rot=(0.3, 0, 0))     # torso, leaning in
-    sphere(0.115, (0, 0.04, 1.12), "Skin")                                          # head
-    sphere(0.13, (0, 0.07, 1.16), helmet, scale=(1, 1, 0.82))                        # helmet
-    box((0.2, 0.05, 0.025), (0, -0.07, 1.245), "Visor", bevel=0.008)                # visor brim
-    for sx in (-0.04, 0.04):
-        sphere(0.016, (sx, -0.07, 1.1), "Eye", seg=6, rings=4)
+    sphere(0.15, (0, 0.18, 0.70), "Jeans", scale=(1, 0.94, 0.68))
+    sphere(0.193, (0, 0.10, 0.89), shirt, scale=(1, 0.89, 1.05))
+    # Match the pedestrians' head size after their different scene scales.
+    start = len(_built)
+    _villager_head(hair=False)
+    for part in _built[start:]:
+        part.location *= 0.76
+        part.location.y += 0.04
+        part.location.z += 0.63
+        part.scale *= 0.76
+    sphere(0.292, (0, 0.066, 1.35), helmet, scale=(1, 1, 0.90), seg=24, rings=16)
+    sphere(0.22, (0, -0.128, 1.40), helmet, scale=(1, 0.85, 0.13))
     for sx in (-1, 1):
-        _limb((sx * 0.14, 0.08, 0.98), (sx * 0.17, -0.4, 0.92), 0.035, shirt)        # arms to the grips
-        sphere(0.035, (sx * 0.17, -0.42, 0.92), "Skin", seg=8, rings=5)            # hands
+        _limb((sx * 0.157, 0.04, 0.97), (sx * 0.20, -0.18, 0.85), 0.056, shirt)
+        _limb((sx * 0.20, -0.18, 0.85), (sx * 0.20, -0.42, 0.80), 0.035, "Skin")
+        sphere(0.045, (sx * 0.20, -0.42, 0.80), "Skin", seg=12, rings=8)
         _limb((sx * 0.09, 0.2, 0.68), (sx * 0.11, -0.06, 0.62), 0.045, "Jeans")      # thighs
         _limb((sx * 0.11, -0.06, 0.62), (sx * 0.1, -0.12, 0.33), 0.04, "Jeans")      # shins
         box((0.08, 0.14, 0.06), (sx * 0.1, -0.15, 0.3), "Shoe", bevel=0.02)
@@ -1755,16 +2197,16 @@ def crane():
 @asset
 def bus():
     """Rounded city bus; long axis on Y, front at -Y."""
-    box((0.9, 2.4, 0.9), (0, 0, 0.6), "BusOrange", bevel=0.18)
-    box((0.92, 2.3, 0.34), (0, 0, 0.82), "BusCream", bevel=0.05)
-    for k in range(5):
-        y = -0.85 + k * 0.42
+    box((0.9, 3.8, 1.10), (0, 0, 0.71), "BusOrange", bevel=0.18)
+    box((0.92, 3.70, 0.43), (0, 0, 0.96), "BusCream", bevel=0.05)
+    for k in range(7):
+        y = -1.56 + k * 0.52
         for sx in (-1, 1):
-            box((0.02, 0.32, 0.24), (sx * 0.47, y, 0.82), "TrainWin")
-    box((0.7, 0.04, 0.34), (0, -1.21, 0.82), "TrainWin", bevel=0.02)
+            box((0.02, 0.43, 0.31), (sx * 0.47, y, 0.96), "TrainWin")
+    box((0.7, 0.04, 0.34), (0, -1.91, 0.96), "TrainWin", bevel=0.02)
     for sx in (-0.3, 0.3):
-        box((0.12, 0.04, 0.06), (sx, -1.22, 0.4), "Headlight")
-    for y in (-0.8, 0.8):
+        box((0.12, 0.04, 0.06), (sx, -1.92, 0.4), "Headlight")
+    for y in (-1.26, 1.26):
         for sx in (-1, 1):
             cyl(0.16, 0.1, (sx * 0.43, y, 0.17), "Tyre", verts=12, rot=(0, math.pi / 2, 0), smooth=True)
 
