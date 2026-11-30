@@ -743,7 +743,8 @@ describe('event card reveal', () => {
 describe('daily prices', () => {
   // unset = one full round of the three teams; otherwise exactly game.turnsPerDay team turns
   it.each([[undefined, 6], [6, 3]] as const)('prices only drift when a new day opens (turnsPerDay %s → %i days in 18 turns)', (turnsPerDay, wantDays) => {
-    const quiet: Config = { ...cfg, game: { ...cfg.game, turnsPerDay }, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
+    // no hidden whale: it trades mid-day on purpose, like Gary
+    const quiet: Config = { ...cfg, game: { ...cfg.game, turnsPerDay, whale: undefined }, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
     let s = initState(quiet, 31);
     s = reduce(s, { type: 'host:start' }, quiet).state;
     s = reduce(s, { type: 'host:drawTeams' }, quiet).state;
@@ -778,5 +779,77 @@ describe('saved decks', () => {
     const r = step(s, { type: 'card:reveal' });
     expect(r.error).toBeUndefined();
     expect(cfg.cards.some(c => c.id === r.state.lastCard?.cardId)).toBe(true);
+  });
+});
+
+describe('hidden whale', () => {
+  /** play n full team turns, passing on land and skipping minigames */
+  function play(s: GameState, n: number, c: Config = cfg) {
+    const fx: any[] = [];
+    for (let t = 0; t < n && s.phase !== 'SETTLEMENT'; t++) {
+      let r = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, c); s = r.state; fx.push(...r.fx);
+      let g = 0;
+      while (s.phase !== 'WAIT_ROLL' && s.phase !== 'SETTLEMENT' && g++ < 30) {
+        if (s.phase === 'BUY_DECISION') r = reduce(s, { type: 'host:pass' }, c);
+        else if (s.phase === 'MINIGAME') { s = tickMini(s, 100); continue; }
+        else r = reduce(s, adv(s), c);
+        s = r.state; fx.push(...r.fx);
+      }
+    }
+    return { s, fx };
+  }
+
+  it('secretly picks a celebrity, off when disabled', () => {
+    const s = initState(cfg, 7);
+    expect(cfg.characters!.map(c => c.id)).toContain(s.whale!.id);
+    expect(s.whale!.chips).toBe(cfg.game.whale!.startChips);
+    const off: Config = { ...cfg, game: { ...cfg.game, whale: { ...cfg.game.whale!, enabled: 0 } } };
+    expect(initState(off, 7).whale).toBeNull();
+  });
+
+  it('does not shift game randomness: same decks with or without a whale', () => {
+    const off: Config = { ...cfg, game: { ...cfg.game, whale: undefined } };
+    const a = initState(cfg, 9), b = initState(off, 9);
+    expect(a.deckGood).toEqual(b.deckGood);
+    expect(a.rngState).toBe(b.rngState);
+  });
+
+  it('accumulates, pumps, then dumps — at most once a day, on its own chip pool', () => {
+    const fast: Config = { ...cfg, game: { ...cfg.game, turnsPerDay: 3 } };
+    let s = initState(fast, 3);
+    for (const a of [{ type: 'host:start' }, { type: 'host:drawTeams' }, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }] as Action[]) s = reduce(s, a, fast).state;
+    ({ s } = play(s, 60, fast));
+    const w = s.whale!;
+    const kinds = w.records.map(r => r.kind);
+    expect(kinds.slice(0, 4)).toEqual(['accumulate', 'accumulate', 'accumulate', 'pump']);
+    expect(kinds).toContain('dump');
+    const days = w.records.map(r => r.round);
+    expect(new Set(days).size).toBe(days.length);
+    // the celebrity it hides behind keeps its ordinary wallet
+    const p = s.players[w.id];
+    expect(p.cash + SECTORS.reduce((a, x) => a + p.shares[x] * s.stocks[x].price, 0)).toBeLessThan(w.startChips);
+    // quiet buys stay under the rumor line, the pump crosses it
+    for (const r of w.records.filter(r => r.kind === 'accumulate')) expect(r.amount).toBeLessThan(cfg.game.boss.rumorThreshold);
+    for (const r of w.records.filter(r => r.kind === 'pump')) expect(r.amount).toBeGreaterThanOrEqual(cfg.game.boss.rumorThreshold);
+  });
+
+  it('stays hidden from every snapshot and log, then is revealed at the settlement', () => {
+    let { s } = play(start(3), 30);
+    expect(s.whale!.records.length).toBeGreaterThan(0);
+    expect(snapshotFor(s, 'screen').log.some((e: any) => e.kind === 'whaleTrade')).toBe(true);
+    for (const v of ['screen', 'host', 'boss', s.whale!.id, roller(s)]) {
+      const snap = snapshotFor(s, v);
+      expect(snap.whale, v).toBeNull();
+      // its pump-and-dump trades are logged without a name (its ordinary celebrity trades are logged as usual)
+      for (const e of snap.log.filter((e: any) => e.kind === 'whaleTrade')) expect(e.player).toBeUndefined();
+    }
+    s = reduce(s, { type: 'host:settle' }, cfg).state;
+    ({ s } = play(s, 3));
+    expect(s.phase).toBe('SETTLEMENT');
+    const rv = s.result!.whale!;
+    expect(rv.id).toBe(s.whale!.id);
+    expect(rv.name).toBe(s.players[rv.id].name);
+    expect(rv.records.length).toBe(s.whale!.records.length);
+    expect(snapshotFor(s, 'screen').whale).not.toBeNull();
   });
 });

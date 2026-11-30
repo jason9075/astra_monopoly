@@ -1,10 +1,12 @@
 import type {
   Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, ReduceResult, Sector, Team, Tile,
+  WhaleState,
 } from './types';
 import { SECTORS } from './types';
 import { Rng } from './rng';
 import { applyShock, backstory, bossImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
 import { familyDecision } from './family';
+import { whaleDecision, whaleNet } from './whale';
 import { MINI_KINDS, dropBomb, gradeOf, initMini, miniInput, miniPayouts, miniScores, miniTick } from './minigame';
 
 class EngineError extends Error {}
@@ -17,7 +19,7 @@ const TEAM_META = [
   { id: 'blue', name: '藍隊', color: '#3e63dd' },
   { id: 'green', name: '綠隊', color: '#30a46c' },
   { id: 'yellow', name: '黃隊', color: '#f5a524' },
-  { id: 'purple', name: '紫隊', color: '#8e4ec6' },
+  { id: 'pink', name: '粉紅隊', color: '#f472b6' },
 ] as const;
 export const MIN_TEAMS = 2;
 export const MAX_TEAMS = TEAM_META.length;
@@ -52,6 +54,7 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
     const open = g.stock.sectors[sec].open;
     stocks[sec] = { price: open, history: [open], candles: [...backstory(g, sec, past), { d: 0, o: open, h: open, l: open, c: open }] };
   }
+  const whale = pickWhale(cfg, new Rng((seed ^ 0x3a1e5) >>> 0)); // own stream: on/off never shifts game randomness
   const good = cfg.cards.filter(c => c.tone === 'good').map(c => c.id);
   const other = cfg.cards.filter(c => c.tone !== 'good').map(c => c.id);
   return {
@@ -61,7 +64,21 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
     stocks, deckGood: rng.shuffle(good), deckOther: rng.shuffle(other), rngState: rng.state,
     pending: { kind: 'none' }, minigame: null, lastCard: null,
     boss: { lastTradeRound: -1, records: [], gifts: [] },
+    whale,
     settleRequested: false, result: null, log: [], seq: 0,
+  };
+}
+
+/** Secretly pick the celebrity the hidden whale hides behind (null when off or no celebrities). */
+function pickWhale(cfg: Config, rng: Rng): WhaleState | null {
+  const wc = cfg.game.whale;
+  const chars = cfg.characters ?? [];
+  if (!wc?.enabled || !chars.length) return null;
+  return {
+    id: chars[rng.int(chars.length)].id,
+    chips: wc.startChips, startChips: wc.startChips, shares: zeroShares(),
+    phase: 'accumulate', target: null, cost: 0, buys: 0, pumpRound: -1, peopleAtPump: 0,
+    lastTradeRound: -1, records: [],
   };
 }
 
@@ -188,11 +205,12 @@ function endTurn(c: Ctx) {
   }
   macroNews(c);
   familyAI(c);
+  whaleAI(c, perDayOf(g) ? (s.dayTurns ?? 0) + 1 >= perDayOf(g) : s.currentTeam === s.teams.length - 1);
   s.step++;
   recordWealth(s);
   s.currentTeam = (s.currentTeam + 1) % s.teams.length;
   // a day is game.turnsPerDay team turns, or (unset) one full round of the teams
-  const perDay = g.turnsPerDay && g.turnsPerDay > 0 ? Math.round(g.turnsPerDay) : 0;
+  const perDay = perDayOf(g);
   if (perDay) s.dayTurns = (s.dayTurns ?? 0) + 1;
   if (perDay ? s.dayTurns! >= perDay : s.currentTeam === 0) {
     // a new day opens a fresh candle, then the market moves once for the whole day (one random step per team turn,
@@ -242,6 +260,51 @@ function macroNews(c: Ctx) {
   s.news = { id: ev.id, title: ev.title, text: ev.text, character: ev.character, name: ch?.name ?? ev.character, emoji: ch?.emoji ?? '📰', moves };
   s.lastMacroRound = s.round;
   c.fx.push({ type: 'fx:macro', ...s.news, duration: 0 });
+}
+
+const perDayOf = (g: GameConfig) => (g.turnsPerDay && g.turnsPerDay > 0 ? Math.round(g.turnsPerDay) : 0);
+
+/** Chance the hidden whale acts at a given turn end, so it doesn't always strike on the day's first turn. */
+const WHALE_TURN_CHANCE = 0.35;
+
+/**
+ * Hidden whale: at most once a day, at a random turn end (forced on the day's last turn), it places
+ * its next pump-and-dump order. Fills like Gary (eats half its own impact) but on its own chip pool.
+ * The log entry and the rumor flash carry no identity.
+ */
+function whaleAI(c: Ctx, lastTurnOfDay: boolean) {
+  const { s, g } = c;
+  const w = s.whale, wc = g.whale;
+  // no rng draw when there is no whale: seeded games without one replay exactly as before
+  if (!w || !wc || w.lastTradeRound >= s.round) return;
+  if (!lastTurnOfDay && c.rng.next() >= WHALE_TURN_CHANCE) return;
+  const opens = Object.fromEntries(SECTORS.map(x => [x, g.stock.sectors[x].open])) as Record<Sector, number>;
+  const o = whaleDecision(s, w, wc, crowdHoldings(s), opens);
+  if (!o) return;
+  const price = s.stocks[o.sector].price;
+  let shares: number, v: number, impact: number;
+  if (o.side === 'buy') {
+    const budget = Math.min(o.amount, w.chips);
+    impact = bossImpact(budget, 'buy', g) * wc.impactRate;
+    shares = Math.floor(budget / (price * (1 + impact / 2)));
+    if (shares < 1) return;
+    v = Math.round(shares * price * (1 + impact / 2));
+    w.chips -= v; w.shares[o.sector] += shares; w.cost += v;
+  } else {
+    shares = w.shares[o.sector];
+    impact = bossImpact(shares * price, 'sell', g) * wc.impactRate;
+    v = Math.round(shares * price * (1 + impact / 2));
+    w.chips += v; w.shares[o.sector] = 0; w.cost = 0;
+  }
+  setPrice(s, g, o.sector, price * (1 + impact)); touchHistory(s, o.sector);
+  w.lastTradeRound = s.round;
+  if (o.kind === 'accumulate') { w.target = o.sector; w.buys++; }
+  else if (o.kind === 'pump') { w.target = o.sector; w.phase = 'hold'; w.pumpRound = s.round; w.peopleAtPump = crowdHoldings(s)[o.sector].people; }
+  else { w.phase = 'accumulate'; w.target = null; w.buys = 0; }
+  const rec = { round: s.round, kind: o.kind, sector: o.sector, side: o.side, amount: v, pctImpact: impact };
+  w.records.push(rec);
+  log(c, 'whaleTrade', { sector: o.sector, side: o.side, amount: v, pctImpact: impact });
+  if (v >= g.boss.rumorThreshold) c.fx.push({ type: 'fx:rumor', duration: 0 });
 }
 
 /** Unclaimed family characters make their (personality-driven) move once per step. */
@@ -449,7 +512,12 @@ function settle(c: Ctx) {
     const total = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
     return { id: t.id, name: t.name, total, propValue };
   }).sort((a, b) => b.total - a.total);
-  s.result = { individual, teams };
+  const w = s.whale;
+  const ch = w ? s.players[w.id] : null;
+  s.result = {
+    individual, teams,
+    ...(w && ch ? { whale: { id: w.id, name: ch.name, emoji: ch.emoji ?? '🕵️', startChips: w.startChips, net: Math.round(whaleNet(s, w)), records: w.records } } : {}),
+  };
   if (s.wealth?.length && s.wealth[s.wealth.length - 1].step === s.step) s.wealth.pop();
   if (s.wealth) recordWealth(s); // final point at settlement prices
   s.settleRequested = false; s.pending = { kind: 'none' }; s.minigame = null;
@@ -760,14 +828,16 @@ export function crowdHoldings(s: GameState): Record<Sector, { shares: number; pe
   return Object.fromEntries(SECTORS.map(x => [x, { shares: hs.reduce((a, p) => a + Math.max(0, p.shares[x]), 0), people: hs.filter(p => p.shares[x] > 0).length }])) as Record<Sector, { shares: number; people: number }>;
 }
 export function snapshotFor(state: GameState, viewer: string): any {
-  if (viewer === 'screen' || viewer === 'host') return { ...state, rngState: 0, deckGood: [], deckOther: [], deckMacro: [] };
+  // the hidden whale stays hidden from everyone (main screen and host included) until the settlement reveal
+  const whale = state.phase === 'SETTLEMENT' ? state.whale : null;
+  if (viewer === 'screen' || viewer === 'host') return { ...state, whale, rngState: 0, deckGood: [], deckOther: [], deckMacro: [] };
   const me = state.players[viewer];
   const players: Record<string, Player> = {};
   for (const [id, p] of Object.entries(state.players)) {
     players[id] = id === viewer ? p : { ...p, cash: 0, shares: zeroShares() };
   }
   return {
-    ...state, players, rngState: 0, deckGood: [], deckOther: [], deckMacro: [], log: [],
+    ...state, whale, players, rngState: 0, deckGood: [], deckOther: [], deckMacro: [], log: [],
     // only your own wealth curve until the game is settled, then everyone's for the overview
     wealth: state.phase === 'SETTLEMENT' ? state.wealth : state.wealth?.map(w => ({ ...w, values: { [viewer]: w.values[viewer] } })),
     boss: me?.role === 'boss' ? state.boss : { lastTradeRound: state.boss.lastTradeRound, records: [], gifts: [] },

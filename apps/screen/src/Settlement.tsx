@@ -31,6 +31,8 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
   const worst = recs.reduce<any>((a, x) => (!a || x.empDelta < a.empDelta ? x : a), null);
   const gifts = state.boss.gifts;
   const bigGift = gifts.reduce<any>((a, x) => (!a || x.amount > a.amount ? x : a), null);
+  const whale = r.whale;
+  const WHALE_KIND = { accumulate: '吸籌', pump: '拉抬', dump: '倒貨' } as const;
   return (
     <div className="overlay settle">
       {table && <div className="wealthwrap"><WealthTable state={state} board={board} onClose={() => setTable(false)} /></div>}
@@ -57,6 +59,11 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
           {worst && <div className="line"><span>最狠一刀:第 {worst.round + 1} 天 {worst.side === 'buy' ? '▲買' : '▼賣'}{SECTOR_NAME[worst.sector]} <Gf v={worst.amount} /></span><b className="neg">{worst.affected} 人受影響 · {fmt(worst.empDelta)}</b></div>}
           {bigGift && <div className="line"><span>最佛心一次:施捨 <Gf v={bigGift.amount} /> → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}
           <div className="trades">{recs.map((x, i) => <span key={i} className="chip" style={{ borderColor: SECTOR_COLOR[x.sector] }}>D{x.round + 1} {x.side === 'buy' ? '▲' : '▼'}{SECTOR_NAME[x.sector]} <Gf v={x.amount} /></span>)}</div>
+        </div>)}
+      {shown >= total && whale && (
+        <div className="review pop"><h2>🕵️ 隱藏主力揭曉:{whale.emoji} {whale.name}</h2>
+          <div className="line"><span>主力淨值(籌碼 + 持股)</span><b><Gf v={whale.net} /> ({whale.net - whale.startChips >= 0 ? '+' : ''}{fmt(whale.net - whale.startChips)})</b></div>
+          <div className="trades">{whale.records.map((x, i) => <span key={i} className="chip" style={{ borderColor: SECTOR_COLOR[x.sector] }}>D{x.round + 1} {WHALE_KIND[x.kind]}{SECTOR_NAME[x.sector]} <Gf v={x.amount} /></span>)}</div>
         </div>)}
     </div>
   );

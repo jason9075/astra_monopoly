@@ -29,5 +29,10 @@
     "startChips": 100000, "perUnit": 500, "depth": 50000, "maxImpact": 0.18,
     "rumorThreshold": 5000, "maxTrade": 9000, "shortLimit": 60000
   },
+  "whale": {
+    "enabled": 1, "startChips": 60000, "impactRate": 0.6,
+    "accumulateAmount": 2500, "accumulateDays": 3, "pumpAmount": 9000,
+    "takeProfit": 0.15, "holdDays": 3
+  },
   "hostPin": "8888"
 }

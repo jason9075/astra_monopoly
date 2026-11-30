@@ -86,8 +86,45 @@ export interface GameConfig {
     /** how far Gary may short a sector (GF at the sale price); shares go negative and must be bought back */
     shortLimit?: number;
   };
+  /** hidden whale: one celebrity secretly picked at game start runs a pump-and-dump; unset = off */
+  whale?: WhaleConfig;
   hostPin: string;
 }
+/** Hidden-whale tuning. Impact uses Gary's depth/maxImpact scaled by impactRate. */
+export interface WhaleConfig {
+  /** 1 = pick a hidden whale when a new game starts, 0 = off */
+  enabled: number;
+  startChips: number;
+  /** share of Gary's price impact (0–1) */
+  impactRate: number;
+  /** GF per quiet daily buy (keep it under boss.rumorThreshold) and how many before the pump */
+  accumulateAmount: number; accumulateDays: number;
+  pumpAmount: number;
+  /** dump once the price is this far above the average cost (0.15 = +15%) … */
+  takeProfit: number;
+  /** … or this many days after the pump at the latest */
+  holdDays: number;
+}
+export interface WhaleRecord { round: number; kind: 'accumulate' | 'pump' | 'dump'; sector: Sector; side: 'buy' | 'sell'; amount: number; pctImpact: number }
+/** Hidden-whale state. Stripped from every snapshot until the settlement reveal. */
+export interface WhaleState {
+  /** the celebrity it hides behind (a role 'family' player id) */
+  id: string;
+  /** its own pool, never on the celebrity's Player */
+  chips: number; startChips: number; shares: Record<Sector, number>;
+  phase: 'accumulate' | 'hold';
+  target: Sector | null;
+  /** GF paid for the current position (for the average cost) */
+  cost: number;
+  /** quiet buys done in this cycle */
+  buys: number;
+  pumpRound: number; peopleAtPump: number;
+  lastTradeRound: number;
+  records: WhaleRecord[];
+}
+/** Settlement reveal of the hidden whale. */
+export interface WhaleReveal { id: string; name: string; emoji: string; startChips: number; net: number; records: WhaleRecord[] }
+
 export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[]; characters?: CharacterConfig[]; macro?: MacroEvent[] }
 
 export type MiniKind = 'catch' | 'whack' | 'rps' | 'clicker';
@@ -144,10 +181,12 @@ export interface GameState {
    *  open card from state alone, e.g. after a reload while waiting for the host's 繼續 */
   lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[]; card?: Card; summary?: Fx[] } | null;
   boss: { lastTradeRound: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
+  /** hidden whale (unset in old saves or when off); snapshots strip it before the settlement */
+  whale?: WhaleState | null;
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
   wealth?: { step: number; round: number; values: Record<string, number> }[];
   settleRequested: boolean;
-  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
+  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[]; whale?: WhaleReveal };
   log: GameEvent[];
   seq: number;
 }

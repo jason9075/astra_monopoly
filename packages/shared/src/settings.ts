@@ -54,6 +54,17 @@ export const SETTINGS: SettingDef[] = [
   { path: 'boss.maxImpact', group: 'Gary 主力', label: '單筆影響上限', min: 0, max: 1, step: 0.01, pct: true },
   { path: 'boss.shortLimit', group: 'Gary 主力', label: '放空上限 GF', min: 0, max: 10_000_000, step: 1000 },
   { path: 'boss.rumorThreshold', group: 'Gary 主力', label: '跳出傳聞的金額', min: 0, max: 10_000_000, step: 500 },
+
+  { path: 'whale.enabled', group: '隱藏主力', label: '啟用(1 開 / 0 關)', min: 0, max: 1, step: 1, nextGame: true,
+    hint: '開局秘密抽一位 AI 名人當主力:先低調吸籌、再拉抬、最後倒貨,結算時才揭曉' },
+  { path: 'whale.startChips', group: '隱藏主力', label: '起始籌碼', min: 0, max: 10_000_000, step: 1000, nextGame: true },
+  { path: 'whale.impactRate', group: '隱藏主力', label: '影響力(Gary 的幾成)', min: 0, max: 1, step: 0.05, pct: true },
+  { path: 'whale.accumulateAmount', group: '隱藏主力', label: '每次吸籌 GF', min: 0, max: 10_000_000, step: 500,
+    hint: '低於「跳出傳聞的金額」才不會被發現' },
+  { path: 'whale.accumulateDays', group: '隱藏主力', label: '吸籌幾次後拉抬', min: 0, max: 20, step: 1 },
+  { path: 'whale.pumpAmount', group: '隱藏主力', label: '拉抬 GF', min: 0, max: 10_000_000, step: 500 },
+  { path: 'whale.takeProfit', group: '隱藏主力', label: '漲多少就倒貨', min: 0, max: 2, step: 0.01, pct: true },
+  { path: 'whale.holdDays', group: '隱藏主力', label: '最多抱幾天', min: 1, max: 20, step: 1 },
 ];
 
 const DEF_BY_PATH = new Map(SETTINGS.map(d => [d.path, d]));

@@ -145,9 +145,11 @@ function TileProps({ cfg, state }: { cfg: Cfg; state: GameState }) {
  * `faceCam` turns them to look into the live camera instead (while it frames them); `throwAt` (epoch ms)
  * plays the dice-throw gesture from that moment.
  */
-function Villager({ player, color, pos, label = true, lie = false, face = 0, faceCam = false, throwAt }: {
+function Villager({ player, color, pos, label = true, lie = false, face = 0, faceCam = false, throwAt, size = 1 }: {
   player: Player; color: string; pos: [number, number, number]; label?: boolean; lie?: boolean; face?: number;
   faceCam?: boolean; throwAt?: number;
+  /** body scale on top of the default (crowded tiles shrink everyone a little) */
+  size?: number;
 }) {
   const g = useRef<THREE.Group>(null!);
   const body = useRef<THREE.Group>(null!);
@@ -182,7 +184,8 @@ function Villager({ player, color, pos, label = true, lie = false, face = 0, fac
     const pitch = throwing && rig.current ? poseThrow(rig.current, tu) : 0;
     pose.current.rotation.z = Math.sin(w.phase) * 0.18 * w.amt; // waddle side to side with each step
     const squash = lying ? 0 : Math.sin(t * 3 + bob.current) * 0.035 * (1 - w.amt);
-    body.current.scale.set(0.9 * (1 - squash * 0.5), 0.9 * (1 + squash), 0.9 * (1 - squash * 0.5));
+    const sz = 0.9 * size;
+    body.current.scale.set(sz * (1 - squash * 0.5), sz * (1 + squash), sz * (1 - squash * 0.5));
     // feet stay on the ground: follow the surface underfoot (tile top / road), a small bob per step while
     // walking; standing still breathes by squashing the body instead of hopping off the floor
     ground.current += ((lie && moving ? 0.12 : pos[1]) - ground.current) * (1 - Math.pow(1e-4, dt));
@@ -269,7 +272,7 @@ function useArrests(state: GameState, fx: TimedFx[], out: MutableRefObject<Arres
         const key = `${f.t0}-${id}`, p = state.players[id];
         const ti = state.teams.findIndex(t => t.id === p?.teamId);
         if (seen.includes(key) || ti < 0) continue;
-        out.current.push({ key, player: id, team: p.teamId!, kind: e.type as Arrest['kind'], start: f.t0, pos: onTile(state.teams[ti].position, -0.28, laneOf(ti, state.teams.length)) });
+        out.current.push({ key, player: id, team: p.teamId!, kind: e.type as Arrest['kind'], start: f.t0, pos: slotPos(state.teams[ti].position, slotOf(state, ti, standingTeams(state))) });
       }
     }
   }
@@ -278,8 +281,41 @@ function useArrests(state: GameState, fx: TimedFx[], out: MutableRefObject<Arres
 }
 
 const ease = (u: number) => u * u * (3 - 2 * u);
-/** Sideways slot of team `ti` of `n` on a shared tile, centred; tighter past 3 teams so 5 still fit. */
-const laneOf = (ti: number, n: number) => (ti - (n - 1) / 2) * (n > 3 ? 0.35 : 0.5);
+/** How far toward the park side (negative `out`) pawns stand from a tile centre. */
+const PAWN_OUT = -0.28;
+/** Offsets [out, along] for 1–5 teams sharing a tile, featured slot first. Two rows use the tile's
+ *  depth instead of one line along the road; five form the dice-five with the featured team centred. */
+const FORMATIONS: [number, number][][] = [
+  [[0, 0]],
+  [[0, -0.35], [0, 0.35]],
+  [[0.2, 0], [-0.3, -0.45], [-0.3, 0.45]],
+  [[0.2, -0.4], [0.2, 0.4], [-0.35, -0.4], [-0.35, 0.4]],
+  [[0, 0], [0.3, -0.55], [0.3, 0.55], [-0.4, -0.55], [-0.4, 0.55]],
+];
+/** Body scale by how many share a tile, so neighbours in the formation don't touch. */
+const CROWD_SIZE = [1, 1, 1, 0.9, 0.8];
+interface Slot { out: number; along: number; size: number }
+const LONE: Slot = { out: PAWN_OUT, along: 0, size: 1 };
+
+/** Indices of teams that stand settled on the board (have members, not walking, not excluded). */
+function standingTeams(state: GameState, skip: (team: Team, ti: number) => boolean = () => false): number[] {
+  return state.teams.flatMap((t, ti) =>
+    !skip(t, ti) && Object.values(state.players).some(p => p.teamId === t.id) ? [ti] : []);
+}
+/** Where team `ti` stands among the `standing` teams on its tile: the team whose turn it is takes the
+ *  featured slot, the rest follow in team order. Only teams actually sharing the tile count, so a
+ *  team alone stands centred. */
+function slotOf(state: GameState, ti: number, standing: number[]): Slot {
+  const at = state.teams[ti].position;
+  const group = standing.filter(x => state.teams[x].position === at);
+  if (!group.includes(ti)) return LONE;
+  const cur = state.currentTeam;
+  const order = [...group].sort((a, b) => (a === cur ? -1 : b === cur ? 1 : a - b));
+  const f = FORMATIONS[Math.min(order.length, FORMATIONS.length) - 1];
+  const [o, al] = f[order.indexOf(ti)] ?? [0, 0];
+  return { out: PAWN_OUT + o, along: al, size: CROWD_SIZE[Math.min(order.length, CROWD_SIZE.length) - 1] };
+}
+const slotPos = (tile: number, s: Slot) => onTile(tile, s.out, s.along);
 function ArrestVan({ a }: { a: Arrest }) {
   const g = useRef<THREE.Group>(null!);
   useFrame(() => {
@@ -324,13 +360,17 @@ function Pieces({ state, fx, arrestsRef }: { state: GameState; fx: TimedFx[]; ar
     if (now - a.start < ARREST.drive) out.push(<Villager key={`ghost-${a.key}`} player={state.players[a.player]} color={team.color} pos={a.pos} />);
     if (now >= a.start) out.push(<ArrestVan key={`van-${a.key}`} a={a} />);
   }
-  // one model per team on the road: whoever rolled last, or the next active teammate
+  // one model per team on the road: whoever rolled last, or the next active teammate.
+  // Teams sharing a tile stand in formation; a walking team keeps to the middle of the road and joins
+  // the formation on arrival (everyone else glides to their new slot).
+  const walking = (t: Team) => tileFor(t.id, t.position) !== t.position;
+  const standing = standingTeams(state, t => busy.some(a => a.team === t.id) || walking(t));
   state.teams.forEach((team, ti) => {
     if (!Object.values(state.players).some(p => p.teamId === team.id)) return;
     if (busy.some(a => a.team === team.id)) return;
     const idx = tileFor(team.id, team.position);
-    // teams sharing a tile stand side by side along the road, on the park side of the tile
-    const pos = onTile(idx, -0.28, laneOf(ti, state.teams.length));
+    const slot = walking(team) ? LONE : slotOf(state, ti, standing);
+    const pos = onTile(idx, slot.out, slot.along);
     // whose turn it is: the next roller steps up and looks into the camera; once they roll, the dice
     // throw plays (the roll makes them the rep, so the same model carries on into the walk)
     const mine = ti === state.currentTeam;
@@ -341,7 +381,7 @@ function Pieces({ state, fx, arrestsRef }: { state: GameState; fx: TimedFx[]; ar
     const rep = next && next.status === 'active' ? next : repOf(state, team);
     const roll = [...fx].reverse().find(f => f.type === 'fx:dice' && f.team === team.id && now - f.t0 < THROW_MS + 300);
     if (rep) out.push(<Villager key={`rep-${team.id}-${rep.id}`} player={rep} color={team.color} pos={pos} face={roadFacing(idx)}
-      faceCam={inFocus} throwAt={roll?.t0} />);
+      faceCam={inFocus} throwAt={roll?.t0} size={slot.size} />);
     else out.push(<TeamFlag key={`flag-${team.id}`} team={team} pos={pos} />);
   });
   // held players wait in the jail / hospital yards: each gets a cell or a ward bed out front

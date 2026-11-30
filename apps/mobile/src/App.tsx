@@ -284,6 +284,7 @@ function Result({ state, player }: { state: GameState; player: Player }) {
       <div className="row"><span>股票</span><b style={{ textAlign: 'right' }}><Gf v={mine.stockValue} /></b></div>
       <div className="row"><span>地產</span><b style={{ textAlign: 'right' }}><Gf v={mine.landValue ?? 0} /></b></div>
       <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={mine.net} /></b></div>
+      {r.whale && <div className="row"><span>🕵️ 隱藏主力</span><b style={{ textAlign: 'right' }}>{r.whale.emoji} {r.whale.name}</b></div>}
       <div className="mut" style={{ marginTop: 8 }}>經歷事件:{state.log.length ? '' : '(詳細請看主畫面)'}</div>
     </div>
   );
