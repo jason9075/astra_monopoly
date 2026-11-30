@@ -893,3 +893,21 @@ describe('roster', () => {
     expect(reduce(s, { type: 'host:roster', players: cfg.players.filter(p => p.role !== 'boss') }, cfg).error).toMatch(/老闆/);
   });
 });
+
+describe('cash privacy in phone snapshots', () => {
+  it('the roller picking a buyer sees teammates\' cash; nobody else sees others\' cash', () => {
+    const s0 = start(5);
+    const rid = nextRoller(s0, s0.teams[s0.currentTeam].id)!.id;
+    const team = s0.players[rid].teamId!;
+    const mate = Object.values(s0.players).find(p => p.role === 'staff' && p.teamId === team && p.id !== rid)!;
+    const rival = Object.values(s0.players).find(p => p.role === 'staff' && p.teamId && p.teamId !== team)!;
+    const s: GameState = { ...s0, phase: 'BUY_DECISION', rollerId: rid, pending: { kind: 'buy', tileId: 1, price: 500, allowProxy: true } as any };
+    const roller = snapshotFor(s, rid);
+    expect(roller.players[mate.id].cash).toBe(mate.cash);
+    expect(roller.players[mate.id].shares.TECH).toBe(0);
+    expect(roller.players[rival.id].cash).toBe(0);
+    // the teammate doesn't see the roller's cash, and outside a buy decision nobody sees anyone's
+    expect(snapshotFor(s, mate.id).players[rid].cash).toBe(0);
+    expect(snapshotFor({ ...s, phase: 'WAIT_ROLL', pending: { kind: 'none' } }, rid).players[mate.id].cash).toBe(0);
+  });
+});

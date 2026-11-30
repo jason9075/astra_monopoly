@@ -857,9 +857,14 @@ export function snapshotFor(state: GameState, viewer: string): any {
   const whale = state.phase === 'SETTLEMENT' ? state.whale : null;
   if (viewer === 'screen' || viewer === 'host') return { ...state, whale, rngState: 0, deckGood: [], deckOther: [], deckMacro: [] };
   const me = state.players[viewer];
+  // everyone's money is private, except that the roller picking who pays for land has to see what
+  // their teammates can afford (shares stay hidden either way)
+  const picksBuyer = state.phase === 'BUY_DECISION' && state.pending.kind === 'buy' && viewer === state.rollerId;
   const players: Record<string, Player> = {};
   for (const [id, p] of Object.entries(state.players)) {
-    players[id] = id === viewer ? p : { ...p, cash: 0, shares: zeroShares() };
+    if (id === viewer) players[id] = p;
+    else if (picksBuyer && p.role === 'staff' && p.teamId === me?.teamId) players[id] = { ...p, shares: zeroShares() };
+    else players[id] = { ...p, cash: 0, shares: zeroShares() };
   }
   return {
     ...state, whale, players, rngState: 0, deckGood: [], deckOther: [], deckMacro: [], log: [],
