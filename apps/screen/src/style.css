@@ -170,3 +170,15 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .newsmoves .up{color:var(--red)}.newsmoves .down{color:#1e9e5a}.newsmoves small{color:#777;font-weight:500;font-size:14px}
 @keyframes newsin{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 .hpanel .hlink{display:inline-flex;align-items:center;padding:6px 12px;border-radius:10px;background:#f2f2f2;color:var(--fg);text-decoration:none;font-size:inherit}
+/* host: mid-game QR + who's online (JoinModal) */
+.hbtn+.hbtn{margin-left:6px}
+.overlay.joinmodal{position:fixed;z-index:55;cursor:pointer}
+.joinbox{position:relative;cursor:default;display:flex;flex-direction:column;align-items:center;gap:12px;background:#141a33f2;border-radius:20px;padding:26px 34px;max-width:min(1200px,94vw);max-height:92vh;overflow:auto;box-shadow:0 5px 0 var(--acc) inset,0 8px 30px #0008}
+.joinbox h1{font-size:44px}
+.joinclose{position:absolute;top:12px;right:14px;background:#ffffff20;color:#fff;border:0;border-radius:10px;font-size:22px;padding:4px 12px;cursor:pointer}
+.joinqr{background:#fff;padding:10px;border-radius:15px;box-shadow:0 5px 0 var(--acc) inset}
+.joinlist{display:flex;flex-direction:column;gap:10px;text-align:left;max-width:640px}
+.jointeam{display:flex;gap:10px;align-items:flex-start}
+.jtag{flex:none;min-width:72px;text-align:center;color:#fff;font-weight:800;padding:6px 10px;border-radius:10px;margin-top:4px}
+.jtag.boss{background:#5b5f73}.jtag.free{background:#ffffff30}
+.joinbox .latecomer{justify-content:center;background:#fff;color:var(--fg);padding:10px 14px;border-radius:12px;width:auto}

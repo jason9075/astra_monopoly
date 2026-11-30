@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { SECTORS, fmtPct, netWorth, nextRoller } from '@astra/shared';
+import { SECTORS, fmtPct, netWorth, nextRoller, teamMembers } from '@astra/shared';
 import type { GameState, NewsShown } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
@@ -60,7 +60,7 @@ export function App() {
       {state.news && <NewsFlash key={state.step} news={state.news} hostOk={hostOk} />}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
-      <HostPanel state={state} />
+      <HostPanel state={state} publicUrl={cfg.publicUrl} />
     </div>
   );
 }
@@ -131,12 +131,22 @@ function LobbyStart({ online, total }: { online: number; total: number }) {
   );
 }
 
-function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: boolean; publicUrl?: string }) {
+/** Phone login URL and its QR code (PUBLIC_URL when the server knows it, else this screen's origin). */
+function useJoinQr(publicUrl?: string) {
   const [qr, setQr] = useState('');
   const url = `${publicUrl ?? location.origin}/m/`;
-  useEffect(() => { QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr); }, [url]);
-  // celebrity characters are AI-only, so they never count as people to wait for
-  const ps = Object.values(state.players).filter(p => p.role !== 'family');
+  useEffect(() => {
+    QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr).catch(e => console.error('[qr] could not render', url, e));
+  }, [url]);
+  return { qr, url };
+}
+
+/** Everyone who can log in on a phone; celebrity characters are AI-only, so they never count. */
+const humans = (state: GameState) => Object.values(state.players).filter(p => p.role !== 'family');
+
+function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: boolean; publicUrl?: string }) {
+  const { qr, url } = useJoinQr(publicUrl);
+  const ps = humans(state);
   if (compact) {
     // test mode: never block the board, host panel or anything underneath
     return <div className="lobby-mini"><b>等待開始</b> · {ps.filter(p => p.connected).length}/{ps.length} 在線 · 到「⚙ 主持人」開始</div>;
@@ -149,6 +159,43 @@ function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: bool
           <div className="mut">{ps.filter(p => p.connected).length} / {ps.length} 已上線</div></div></div>
       <div className="mut">{url}</div>
       <LobbyStart online={ps.filter(p => p.connected).length} total={ps.length} />
+    </div>
+  );
+}
+
+/**
+ * Mid-game join sheet: the lobby's QR plus who is online, grouped by team colour. Staff already on a
+ * team just scan and land back in their team; anyone not lined up can be added to a team right here.
+ */
+function JoinModal({ state, publicUrl, onClose }: { state: GameState; publicUrl?: string; onClose: () => void }) {
+  const { qr, url } = useJoinQr(publicUrl);
+  const ps = humans(state);
+  const online = ps.filter(p => p.connected).length;
+  const free = ps.filter(p => p.role === 'staff' && !p.teamId);
+  const boss = ps.filter(p => p.role === 'boss');
+  const chip = (p: GameState['players'][string]) => <span key={p.id} className={'chip' + (p.connected ? ' on' : '')}>{p.name}</span>;
+  return (
+    <div className="overlay joinmodal" onClick={onClose}>
+      <div className="joinbox" onClick={e => e.stopPropagation()}>
+        <button className="joinclose" onClick={onClose} aria-label="關閉">✕</button>
+        <h1>掃 QR code 加入</h1>
+        <div className="lobbyrow">
+          {qr && <img className="joinqr" src={qr} width={300} height={300} />}
+          <div className="joinlist">
+            {state.teams.map(t => {
+              const ms = teamMembers(state, t.id);
+              if (!ms.length) return null;
+              return <div key={t.id} className="jointeam"><span className="jtag" style={{ background: t.color }}>{t.name}</span><div>{ms.map(chip)}</div></div>;
+            })}
+            {!!boss.length && <div className="jointeam"><span className="jtag boss">👔 主力</span><div>{boss.map(chip)}</div></div>}
+            {!!free.length && <div className="jointeam"><span className="jtag free">未分組</span><div>{free.map(chip)}</div></div>}
+            <div className="mut">{online} / {ps.length} 已上線 · 亮起來 = 手機已連線</div>
+          </div>
+        </div>
+        <div className="mut">{url}</div>
+        <div className="mut">已分組的人掃碼登入後直接回到自己那組;還沒分組的人,在下面把他排進某一組。</div>
+        {!['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(state.phase) && <AddLatecomer state={state} />}
+      </div>
     </div>
   );
 }
@@ -241,13 +288,17 @@ function PauseCover({ state }: { state: GameState }) {
   return <div className="overlay pause"><h1>⏸ 暫停中</h1></div>;
 }
 
-function HostPanel({ state }: { state: GameState }) {
+function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string }) {
+  const [join, setJoin] = useState(false);
   const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState<'settle' | 'restart' | null>(null);
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   const p = state.phase;
   return (
     <div className="host">
       <button className="hbtn" onClick={() => setOpen(!open)}>⚙ 主持人</button>
+      {/* the lobby already shows the QR full screen; afterwards latecomers need it one tap away */}
+      {state.phase !== 'LOBBY' && <button className="hbtn" onClick={() => setJoin(true)}>📱 加入 / 上線</button>}
+      {join && <JoinModal state={state} publicUrl={publicUrl} onClose={() => setJoin(false)} />}
       {open && (
         <div className="hpanel">
           <>
