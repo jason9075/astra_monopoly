@@ -11,7 +11,9 @@ html,body,#root{margin:0;height:100%;background:#1a1a1a;overflow:hidden;font-fam
 .topbar{position:absolute;top:0;left:0;right:0;display:flex;gap:24px;align-items:center;padding:8px 24px;background:#fffffff0;color:var(--fg);border-bottom:4px solid var(--acc);box-shadow:0 2px 12px #0002;font-size:20px;z-index:5}
 .logo{font-weight:800;font-size:24px;color:var(--navy)}.logoimg{height:30px;margin-right:-12px}.pill{background:var(--acc);color:var(--fg);font-weight:600;border-radius:99px;padding:2px 14px;font-size:16px}
 .panel{position:absolute;top:66px;width:250px;background:#ffffffeb;color:var(--fg);border-radius:15px;padding:10px 14px;z-index:4;backdrop-filter:blur(4px);box-shadow:0 5px 0 var(--acc) inset,0 4px 16px #0003}
-.panel.left{left:16px}.panel.right{right:16px;width:210px}.panel h3{margin:8px 0 4px;font-size:15px;color:var(--navy)}
+.panel.left{left:16px;width:200px}.panel.right{right:16px;width:180px}.panel h3{margin:8px 0 4px;font-size:15px;color:var(--navy)}
+/* narrow side panels: a long name gets an ellipsis instead of pushing the amount onto a new line */
+.panel .line span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .line{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:15px}.line.big{font-size:28px}
 .neg{color:var(--down)}.pos{color:var(--up)}.up{color:var(--up)}.down{color:var(--down)}
 .stock{padding:6px 0;border-bottom:1px solid var(--line)}.sline{display:flex;justify-content:space-between}
