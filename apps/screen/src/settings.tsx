@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SETTINGS, type SettingDef } from '@astra/shared';
+import { PLAYER_NAME_MAX, SETTINGS, type CharacterConfig, type PlayerConfig, type SettingDef } from '@astra/shared';
 import { socket } from './net';
 import './style.css';
 import './settings.css';
 
 interface SettingView { path: string; value: number | undefined; base: number | undefined }
-type Ack = { ok: boolean; error?: string; settings?: SettingView[] };
+interface RosterView { players: PlayerConfig[]; base: PlayerConfig[]; models: string[]; characters: CharacterConfig[] }
+type Ack = { ok: boolean; error?: string; settings?: SettingView[] } & Partial<RosterView>;
 
 const PIN_KEY = 'astra.hostPin';
 const loadPin = (): string => { try { return localStorage.getItem(PIN_KEY) ?? ''; } catch { return ''; } };
@@ -25,6 +26,100 @@ const fromInput = (d: SettingDef, s: string): number => {
 };
 
 const GROUPS = [...new Set(SETTINGS.map(d => d.group))];
+
+/** A new player's id: an ASCII slug of the name when there is one, else p1, p2… (ids name tokens and files). */
+function newId(name: string, taken: Set<string>): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
+  if (slug && !taken.has(slug)) return slug;
+  let n = 1;
+  while (taken.has(`p${n}`)) n++;
+  return `p${n}`;
+}
+
+/** Player list: rename, pick a pawn model, add or remove people. Saved on its own, apart from the numbers. */
+function RosterSection() {
+  const [view, setView] = useState<RosterView | null>(null);
+  const [draft, setDraft] = useState<PlayerConfig[]>([]);
+  const [newName, setNewName] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = (v: RosterView) => { setView(v); setDraft(v.players); };
+  useEffect(() => {
+    void emit('host:roster').then(r => {
+      if (r.ok && r.players) load(r as RosterView);
+      else setMsg({ ok: false, text: `讀取名單失敗:${r.error}` });
+    });
+  }, []);
+  if (!view) return <section><h2>👥 玩家名單</h2>{msg ? <div className="err">{msg.text}</div> : <div className="mut">讀取中…</div>}</section>;
+
+  const known = new Map([...view.characters, ...view.base, ...view.players].map(p => [p.id, p.name]));
+  const modelLabel = (m: string) => (known.has(m) ? `${known.get(m)}(${m})` : m);
+  const saved = new Map(view.players.map(p => [p.id, p]));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(view.players);
+  const edit = (id: string, patch: Partial<PlayerConfig>) => setDraft(draft.map(p => {
+    if (p.id !== id) return p;
+    const next = { ...p, ...patch };
+    if (!next.model) delete next.model; // '' in the select = automatic
+    return next;
+  }));
+  const add = () => {
+    const name = newName.trim();
+    if (!name) return;
+    const id = newId(name, new Set([...draft.map(p => p.id), ...view.characters.map(c => c.id)]));
+    setDraft([...draft, { id, name, role: 'staff', avatar: `avatars/${id}.png` }]);
+    setNewName('');
+  };
+  const save = async () => {
+    const r = await emit('host:rosterSet', { players: draft });
+    if (r.ok && r.players) { load(r as RosterView); setMsg({ ok: true, text: '名單已儲存' }); }
+    else setMsg({ ok: false, text: `儲存失敗:${r.error}` });
+  };
+
+  return (
+    <section className="roster">
+      <h2>👥 玩家名單</h2>
+      <div className="mut">大廳階段立即生效;遊戲中新增的人沒有隊伍,用主持人面板的「➕ 加人」排進隊伍。
+        已經在隊伍裡的人要等重新開始後才能移除。模型長相可到 <a href="/pawns.html" target="_blank" rel="noopener">/pawns.html</a> 看。
+        名單存在 data/players.json,不會動到 config/players.json。</div>
+      {draft.map(p => {
+        const was = saved.get(p.id);
+        const changed = !was || JSON.stringify(was) !== JSON.stringify(p);
+        return (
+          <div key={p.id} className={'srow prow' + (changed ? ' dirty' : '')}>
+            <div className="sl">
+              <input className="pname" value={p.name} maxLength={PLAYER_NAME_MAX} onChange={e => edit(p.id, { name: e.target.value })} />
+              {p.role === 'boss' && <span className="tag">老闆</span>}
+              {!was && <span className="tag">新</span>}
+              <div className="mut">id: {p.id}</div>
+            </div>
+            <div className="sv">
+              <select value={p.model ?? ''} onChange={e => edit(p.id, { model: e.target.value })}>
+                <option value="">自動{view.models.includes(p.id) ? `(${modelLabel(p.id)})` : '(通用村民)'}</option>
+                {view.models.map(m => <option key={m} value={m}>{modelLabel(m)}</option>)}
+              </select>
+              <button type="button" className="reset" disabled={p.role === 'boss'} title={p.role === 'boss' ? '老闆不能移除' : '移除'}
+                onClick={() => setDraft(draft.filter(x => x.id !== p.id))}>✕ 移除</button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="srow prow">
+        <div className="sl">
+          <input className="pname" placeholder="新玩家名字" value={newName} maxLength={PLAYER_NAME_MAX}
+            onChange={e => setNewName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
+        </div>
+        <div className="sv">
+          <button type="button" className="ghost" disabled={!newName.trim()} onClick={add}>➕ 新增</button>
+        </div>
+      </div>
+      <div className="rfoot">
+        {msg && <span className={msg.ok ? 'ok' : 'err'}>{msg.text}</span>}
+        <button className="ghost" disabled={!dirty} onClick={() => setDraft(view.players)}>取消變更</button>
+        <button className="startbtn" disabled={!dirty} onClick={save}>儲存名單</button>
+      </div>
+    </section>
+  );
+}
 
 function SettingsPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -87,6 +182,7 @@ function SettingsPage() {
         <div className="mut">大部分設定下一回合就生效;標 <span className="tag">下局</span> 的要「重新開始」新的一局才會用到。
           改過的值存在 data/settings.json,不會動到 config/game.json。</div>
       </header>
+      <RosterSection />
       {GROUPS.map(g => (
         <section key={g}>
           <h2>{g}</h2>

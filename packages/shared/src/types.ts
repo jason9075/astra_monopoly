@@ -16,6 +16,8 @@ export interface Player {
   /** celebrity characters (role 'family'): emoji avatar; `ai` is always true for them */
   emoji?: string;
   ai?: boolean;
+  /** 3D pawn: `villager_<model>.glb`; unset = the player's own model if there is one, else a generic villager */
+  model?: string;
 }
 export interface Team {
   id: string; name: string; position: number; color: string;
@@ -47,7 +49,11 @@ export interface NewsShown {
 
 export interface MacroEvent { id: string; character: string; title: string; text: string; effects: { sector: Sector; pct: number }[] }
 
-export interface PlayerConfig { id: string; name: string; role: 'staff' | 'boss'; avatar: string }
+export interface PlayerConfig {
+  id: string; name: string; role: 'staff' | 'boss'; avatar: string;
+  /** 3D pawn model id (`villager_<model>.glb`); unset = `villager_<id>` when it exists, else generic */
+  model?: string;
+}
 /** AI trading personality for a celebrity character. */
 export type FamilyStyle = 'tariff' | 'momentum' | 'tech' | 'meme' | 'follower' | 'steady' | 'contrarian' | 'value' | 'inverse';
 /** Celebrity characters (role 'family'): always played by the AI, they only trade stocks and move the market. */
@@ -200,6 +206,8 @@ export type Action =
   | { type: 'host:setTeams'; teams: { id: string; members: string[] }[] }
   /** add a latecomer without a team to the end of a team's rotation */
   | { type: 'host:assign'; playerId: string; teamId: string }
+  /** settings page roster: add / rename / re-model players; removing someone already on a team is refused */
+  | { type: 'host:roster'; players: PlayerConfig[] }
   | { type: 'host:pause' } | { type: 'host:resume' } | { type: 'host:settle' }
   | { type: 'turn:roll'; playerId: string; step: number }
   | { type: 'anim:done'; step: number; phase: Phase }

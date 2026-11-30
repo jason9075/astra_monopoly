@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniTick, miniPayouts, gradeOf, fluctuate } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniTick, miniPayouts, gradeOf, fluctuate, rosterError } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -851,5 +851,45 @@ describe('hidden whale', () => {
     expect(rv.name).toBe(s.players[rv.id].name);
     expect(rv.records.length).toBe(s.whale!.records.length);
     expect(snapshotFor(s, 'screen').whale).not.toBeNull();
+  });
+});
+
+describe('roster', () => {
+  const staffOf = (s: GameState) => Object.values(s.players).filter(p => p.role === 'staff');
+
+  it('rosterError rejects bad ids, duplicates, celebrity ids, two bosses and unknown models', () => {
+    const ok = cfg.players;
+    expect(rosterError(ok, cfg.characters)).toBeNull();
+    expect(rosterError([...ok, { ...ok[1] }], cfg.characters)).toMatch(/重複/);
+    expect(rosterError([...ok, { id: 'Bad Id', name: 'x', role: 'staff', avatar: '' }], cfg.characters)).toMatch(/小寫/);
+    expect(rosterError([...ok, { id: cfg.characters![0].id, name: 'x', role: 'staff', avatar: '' }], cfg.characters)).toMatch(/AI 名人/);
+    expect(rosterError([...ok, { id: 'b2', name: 'x', role: 'boss', avatar: '' }], cfg.characters)).toMatch(/老闆/);
+    expect(rosterError([...ok, { id: 'n1', name: 'x', role: 'staff', avatar: '', model: 'nope' }], cfg.characters, ['gary'])).toMatch(/模型/);
+    expect(rosterError([...ok, { id: 'n1', name: '  ', role: 'staff', avatar: '' }], cfg.characters)).toMatch(/名字/);
+  });
+
+  it('lobby: adds, renames, re-models and removes players', () => {
+    const s0 = initState(cfg, 1);
+    const [boss, a, b, ...rest] = cfg.players;
+    const players = [boss, { ...a, name: 'Renamed', model: 'gary' }, ...rest, { id: 'newbie', name: '新人', role: 'staff' as const, avatar: 'avatars/newbie.png' }];
+    const r = reduce(s0, { type: 'host:roster', players }, cfg);
+    expect(r.error).toBeUndefined();
+    expect(r.state.players[b.id]).toBeUndefined();
+    expect(r.state.players[a.id]).toMatchObject({ name: 'Renamed', model: 'gary' });
+    expect(r.state.players.newbie).toMatchObject({ role: 'staff', teamId: null, cash: cfg.game.startCash });
+    // clearing the model goes back to automatic
+    const r2 = reduce(r.state, { type: 'host:roster', players: players.map(p => ({ ...p, model: undefined })) }, cfg);
+    expect(r2.state.players[a.id].model).toBeUndefined();
+  });
+
+  it('mid-game: newcomers join teamless, team members and the boss cannot be removed', () => {
+    const s = start();
+    const onTeam = staffOf(s).find(p => p.teamId)!;
+    const withNew = [...cfg.players, { id: 'late', name: 'Late', role: 'staff' as const, avatar: '' }];
+    const r = reduce(s, { type: 'host:roster', players: withNew }, cfg);
+    expect(r.state.players.late).toMatchObject({ teamId: null });
+    expect(reduce(r.state, { type: 'host:assign', playerId: 'late', teamId: s.teams[0].id }, cfg).error).toBeUndefined();
+    expect(reduce(s, { type: 'host:roster', players: cfg.players.filter(p => p.id !== onTeam.id) }, cfg).error).toMatch(/隊伍/);
+    expect(reduce(s, { type: 'host:roster', players: cfg.players.filter(p => p.role !== 'boss') }, cfg).error).toMatch(/老闆/);
   });
 });

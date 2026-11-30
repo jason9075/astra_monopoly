@@ -1,6 +1,6 @@
 import type {
-  Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, ReduceResult, Sector, Team, Tile,
-  WhaleState,
+  Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, PlayerConfig, ReduceResult, Sector, Team,
+  Tile, WhaleState,
 } from './types';
 import { SECTORS } from './types';
 import { Rng } from './rng';
@@ -31,16 +31,20 @@ export function initialTeams(g: GameConfig): Team[] {
 }
 const zeroShares = (): Record<Sector, number> => ({ TECH: 0, FIN: 0, SHIP: 0, ENERGY: 0, TOUR: 0 });
 
+/** A fresh staff / boss player from its roster entry. */
+function newPlayer(p: PlayerConfig, g: GameConfig): Player {
+  return {
+    id: p.id, name: p.name, role: p.role, teamId: null, avatarUrl: p.avatar,
+    cash: p.role === 'boss' ? g.boss.startChips : g.startCash, shares: zeroShares(), status: 'active', connected: false,
+    ...(p.model ? { model: p.model } : {}),
+  };
+}
+
 export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
   const g = cfg.game;
   const rng = new Rng(seed);
   const players: Record<string, Player> = {};
-  for (const p of cfg.players) {
-    players[p.id] = {
-      id: p.id, name: p.name, role: p.role, teamId: null, avatarUrl: p.avatar,
-      cash: p.role === 'boss' ? g.boss.startChips : g.startCash, shares: zeroShares(), status: 'active', connected: false,
-    };
-  }
+  for (const p of cfg.players) players[p.id] = newPlayer(p, g);
   // employees' family play celebrity characters; until someone claims one, the AI trades for it
   for (const ch of cfg.characters ?? []) {
     players[ch.id] = {
@@ -608,6 +612,27 @@ function run(c: Ctx, a: Action) {
       p.teamId = team.id; p.seat = ms.length ? (ms[ms.length - 1].seat ?? ms.length - 1) + 1 : 0;
       if (!team.repId) ensureRep(s, team.id);
       log(c, 'assign', { player: p.id, team: team.id });
+      return;
+    }
+    case 'host:roster': {
+      // shape is checked by rosterError on the server; here only what depends on the running game
+      const next = new Map(a.players.map(p => [p.id, p]));
+      const gone = Object.values(s.players).filter(p => p.role !== 'family' && !next.has(p.id));
+      const playing = gone.find(p => p.teamId);
+      if (playing) fail(`${playing.name} 已經在隊伍裡,這局結束(重新開始)後才能移除`);
+      if (gone.some(p => p.role === 'boss')) fail('老闆不能移除');
+      if (a.players.some(p => p.role === 'boss' && s.players[p.id] && s.players[p.id].role !== 'boss')) fail('不能把員工改成老闆');
+      if (a.players.some(p => p.role === 'staff' && s.players[p.id]?.role === 'boss')) fail('不能把老闆改成員工');
+      const added = a.players.filter(p => !s.players[p.id]).map(p => p.id);
+      for (const p of gone) delete s.players[p.id];
+      for (const pc of a.players) {
+        const p = s.players[pc.id];
+        // newcomers mid-game join without a team; the host puts them in with 加人
+        if (!p) { s.players[pc.id] = newPlayer(pc, g); continue; }
+        p.name = pc.name; p.avatarUrl = pc.avatar;
+        if (pc.model) p.model = pc.model; else delete p.model;
+      }
+      log(c, 'roster', { added, removed: gone.map(p => p.id) });
       return;
     }
     case 'host:pause':

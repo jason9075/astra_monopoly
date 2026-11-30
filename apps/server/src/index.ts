@@ -9,6 +9,7 @@ import { Store } from './store.js';
 import { Game } from './game.js';
 import { attachSockets } from './sockets.js';
 import { SettingsStore } from './settings.js';
+import { RosterStore, listModels } from './roster.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
@@ -22,6 +23,8 @@ const cfg = loadConfig(configDir);
 const store = new Store(dataDir);
 // host overrides from the settings page, applied onto cfg.game before anything reads it
 const settings = new SettingsStore(join(dataDir, 'settings.json'), cfg.game);
+// host-edited player list from the settings page; replaces cfg.players before the game is built
+const roster = new RosterStore(join(dataDir, 'players.json'), cfg, listModels(configDir));
 
 if (process.argv.includes('--restore-s3')) {
   const ok = await store.restoreFromS3();
@@ -41,7 +44,7 @@ const game = new Game(cfg, store, {
 // Gary's login check (ID card last digits); kept out of git, set in .env / the deploy environment
 const bossPin = process.env.BOSS_PIN?.trim() || undefined;
 if (!bossPin) console.warn('[astra] BOSS_PIN not set: anyone can log in as the boss');
-attachSockets(io, game, cfg, settings, bossPin);
+attachSockets(io, game, cfg, settings, roster, bossPin);
 
 app.get('/healthz', (_q, r) => void r.send('ok'));
 app.use('/avatars', express.static(join(configDir, 'avatars')));

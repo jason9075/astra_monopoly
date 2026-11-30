@@ -26,7 +26,7 @@ export function CatchRunners({ state }: { state: GameState }) {
       <PropBoundary>
         <Suspense fallback={null}>
           {m.participants.map((id, i) => (
-            <Runner key={id} id={id} row={i} x={d.baskets[id] ?? 0.5} color={colorOf(id)}
+            <Runner key={id} id={id} model={state.players[id]?.model} row={i} x={d.baskets[id] ?? 0.5} color={colorOf(id)}
               label={`${state.players[id]?.name ?? id} ${Math.max(0, d.scores[id] ?? 0)}`} />
           ))}
         </Suspense>
@@ -35,7 +35,7 @@ export function CatchRunners({ state }: { state: GameState }) {
   );
 }
 
-function Runner({ id, row, x, color, label }: { id: string; row: number; x: number; color: string; label: string }) {
+function Runner({ id, model, row, x, color, label }: { id: string; model?: string; row: number; x: number; color: string; label: string }) {
   const { viewport } = useThree();
   const g = useRef<THREE.Group>(null!);
   const body = useRef<THREE.Group>(null!);
@@ -61,7 +61,7 @@ function Runner({ id, row, x, color, label }: { id: string; row: number; x: numb
   return (
     // later participants a touch nearer the camera so overlapping pawns sort predictably
     <group ref={g} position={[(x - 0.5) * viewport.width, floor, row * 0.5]}>
-      <group ref={body}><Prop {...pawnOf(id, color)} shadow={false} /></group>
+      <group ref={body}><Prop {...pawnOf(id, color, model)} shadow={false} /></group>
       <Html position={[0, 1.55 + row * 0.3, 0]} center zIndexRange={[1, 1]} style={{ pointerEvents: 'none' }}>
         <div className="bk static" style={{ borderColor: color }}>{label}</div>
       </Html>

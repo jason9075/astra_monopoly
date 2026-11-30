@@ -7,3 +7,4 @@ export * from './family';
 export * from './board-layout';
 export * from './settings';
 export * from './whale';
+export * from './roster';

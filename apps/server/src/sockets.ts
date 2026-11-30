@@ -1,9 +1,10 @@
 import type { Server, Socket } from 'socket.io';
-import { nextRoller } from '@astra/shared';
-import type { Action, Config } from '@astra/shared';
+import { cleanRoster, nextRoller } from '@astra/shared';
+import type { Action, Config, PlayerConfig } from '@astra/shared';
 import { AutoPlay } from './autoplay.js';
 import type { Game } from './game.js';
 import type { SettingsPatch, SettingsStore } from './settings.js';
+import type { RosterStore } from './roster.js';
 
 type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
 
@@ -11,7 +12,7 @@ type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
  * Socket handlers. `bossPin`: when set, logging in as the boss (first time, or from a new device
  * without its token) must also send it as `pin`.
  */
-export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, bossPin?: string) {
+export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, roster: RosterStore, bossPin?: string) {
   const auto = new AutoPlay(game, cfg, st => io.emit('test:autoState', st));
   // host switch: stand in for anyone whose phone isn't connected (off by default, not persisted)
   const proxy = new AutoPlay(game, cfg, st => io.emit('host:proxyState', { on: st.on, last: st.last }), 'offline');
@@ -108,6 +109,24 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       console.log('[settings] updated', msg.patch);
       game.applyLobbySettings();
       ack?.({ ok: true, settings: settings.view() });
+    });
+    // settings page: player list (names + pawn model). The running game must accept it first
+    // (someone already on a team can't be removed mid-game), then it is persisted.
+    const rosterView = () => ({ players: roster.players, base: roster.base, models: roster.models, characters: cfg.characters ?? [] });
+    sock.on('host:roster', (_: unknown, ack?: Ack) => {
+      if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+      ack?.({ ok: true, ...rosterView() });
+    });
+    sock.on('host:rosterSet', (msg: { players?: unknown }, ack?: Ack) => {
+      if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+      const bad = roster.check(msg?.players);
+      if (bad) return ack?.({ ok: false, error: bad });
+      const players = cleanRoster(msg.players as PlayerConfig[]);
+      const err = game.dispatch({ type: 'host:roster', players });
+      if (err) return ack?.({ ok: false, error: err });
+      roster.save(players);
+      console.log(`[roster] updated: ${players.map(p => p.id).join(', ')}`);
+      ack?.({ ok: true, ...rosterView() });
     });
     const hostAction = (ev: string, build: (msg: any) => Action | null) =>
       sock.on(ev, (msg: any, ack?: Ack) => {

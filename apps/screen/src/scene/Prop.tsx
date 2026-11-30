@@ -148,9 +148,15 @@ export class PropBoundary extends Component<{ children: ReactNode }, { failed: b
 
 const HAIR = ['#4a3426', '#2b211c', '#7a4a2a', '#c98b4a', '#e8c37a', '#9a5b8f', '#3f5d8f', '#d06a5a'];
 const hairOf = (id: string) => HAIR[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HAIR.length];
-/** Personal pawn keeps its modelled hair colour; only the shirt (Body) takes the team colour. */
-export const pawnOf = (id: string, color: string): { name: PropName; tint: Record<string, string> } =>
-  PEOPLE.includes(id) ? { name: `villager_${id}`, tint: { Body: color } } : { name: 'villager', tint: { Body: color, Hair: hairOf(id) } };
+/**
+ * Personal pawn keeps its modelled hair colour; only the shirt (Body) takes the team colour.
+ * `model` is the one picked on the settings page (always a file on the server); without it a player
+ * with their own `villager_<id>` uses that, anyone else the generic villager with a hair colour from the id.
+ */
+export const pawnOf = (id: string, color: string, model?: string): { name: PropName; tint: Record<string, string> } => {
+  const own = model ?? (PEOPLE.includes(id) ? id : undefined);
+  return own ? { name: `villager_${own}`, tint: { Body: color } } : { name: 'villager', tint: { Body: color, Hair: hairOf(id) } };
+};
 
 /** Where one live instance is this frame. `walk` = walk-cycle phase (limbs swing); hidden = not drawn. */
 export interface LivePose { x: number; y: number; z: number; rotY: number; scale: number; walk?: number; hidden?: boolean }

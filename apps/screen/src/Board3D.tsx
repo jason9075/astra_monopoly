@@ -207,7 +207,7 @@ function Villager({ player, color, pos, label = true, lie = false, face = 0, fac
   return (
     <group ref={g} position={start}>
       <group ref={body} scale={0.9}>
-        <group ref={pose}><Prop {...pawnOf(player.id, color)} /></group>
+        <group ref={pose}><Prop {...pawnOf(player.id, color, player.model)} /></group>
       </group>
       {label && (
         <Html zIndexRange={[0, 0]} position={[0, 1.55, 0]} center distanceFactor={12} style={{ pointerEvents: 'none' }}>
