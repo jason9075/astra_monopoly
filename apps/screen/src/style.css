@@ -187,3 +187,7 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .dayopen .dayhead{font-size:40px;font-weight:900;color:var(--navy)}
 .dayopen .daymoves{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:8px;font-size:22px}
 @keyframes dayopen{0%{opacity:0;transform:translate(-50%,-12px)}8%{opacity:1;transform:translate(-50%,0)}85%{opacity:1}100%{opacity:0}}
+/* settlement: everyone from 4th place down, in a compact grid */
+.rank.all{width:min(1100px,94vw);display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
+.rank.all .line{font-size:20px;padding:6px 14px;border-left:8px solid;display:flex;justify-content:space-between;gap:10px}
+.rank.all small{display:inline-block;min-width:28px;font-size:16px}

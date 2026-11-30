@@ -9,16 +9,20 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
 export function Settlement({ state, board }: { state: GameState; board?: Tile[] }) {
   const r = state.result!;
   const [table, setTable] = useState(false);
-  // reveal order: teams from last to champion, then the top 5 players from 5th up, then Gary's review
+  // reveal order: teams from last to champion, then every player — 4th place and below all at once,
+  // then 3rd, 2nd, 1st one by one — then Gary's review
   const nt = r.teams.length;
   const ranked = r.individual;
-  const top = ranked.slice(0, 5);
-  // teams → top 5 → Gary
-  const total = nt + top.length + 1;
+  const podium = Math.min(3, ranked.length);
+  const playerSteps = podium + (ranked.length > podium ? 1 : 0);
+  const total = nt + playerSteps + 1;
   const [shown, setShown] = useState(0);
   useEffect(() => { const i = setInterval(() => setShown(s => Math.min(s + 1, total)), 2200); return () => clearInterval(i); }, [total]);
   const teamsShown = r.teams.slice(nt - Math.min(shown, nt));
-  const topShown = top.slice(top.length - Math.min(Math.max(shown - nt, 0), top.length));
+  const ps = Math.min(Math.max(shown - nt, 0), playerSteps); // player reveal steps done
+  const restShown = ranked.length > podium && ps >= 1;
+  const podiumShown = Math.max(0, ps - (ranked.length > podium ? 1 : 0));
+  const visible = ranked.slice(podium - podiumShown, restShown ? ranked.length : podium);
   const teamColor = (id: string) => state.teams.find(t => t.id === id)?.color;
   const boss = Object.values(state.players).find(p => p.role === 'boss')!;
   const bossNet = Math.round(netWorth(state, boss));
@@ -37,9 +41,13 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
         <div key={t.id} className={'line pop ' + (place === 1 ? 'top first' : '')} style={{ borderLeftColor: teamColor(t.id) }}>
           <span>{place === 1 ? '🏆 冠軍' : `第 ${place} 名`} · <b style={{ color: teamColor(t.id) }}>{t.name}</b></span><b><Gf v={t.total} /></b></div>); })}</div>
       {shown > nt && <>
-        <h2 className="stitle">個人 Top {top.length}</h2>
-        <div className="rank">{topShown.map(i => { const place = ranked.indexOf(i) + 1; return (
-          <div key={i.id} className={'line pop ' + (place <= 3 ? 'top' : '')}><span>{['🥇', '🥈', '🥉'][place - 1] ?? `第 ${place} 名`} {i.name}</span><b><Gf v={i.net} /></b></div>); })}</div>
+        <h2 className="stitle">個人排名(全部 {ranked.length} 人)</h2>
+        <div className="rank">{visible.filter(i => ranked.indexOf(i) < podium).map(i => { const place = ranked.indexOf(i) + 1; return (
+          <div key={i.id} className="line pop top" style={{ borderLeft: `10px solid ${teamColor(state.players[i.id]?.teamId ?? '') ?? '#ccc'}` }}>
+            <span>{['🥇', '🥈', '🥉'][place - 1]} {i.name}</span><b><Gf v={i.net} /></b></div>); })}</div>
+        {restShown && <div className="rank all">{ranked.slice(podium).map((i, k) => (
+          <div key={i.id} className="line pop" style={{ borderLeftColor: teamColor(state.players[i.id]?.teamId ?? '') ?? '#ccc' }}>
+            <span><small className="mut">{podium + k + 1}</small> {i.name}</span><b><Gf v={i.net} /></b></div>))}</div>}
       </>}
       {shown >= total && (
         <div className="review"><h2>👔 Gary 的主力紀錄</h2>
