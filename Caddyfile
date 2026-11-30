@@ -1,4 +1,5 @@
 # Point your subdomain at the EC2 instance; Caddy fetches the HTTPS cert automatically.
 {$DOMAIN:monopoly.example.com} {
+	encode zstd gzip
 	reverse_proxy game:8080
 }
