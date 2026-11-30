@@ -114,17 +114,24 @@ const DAY_OPEN_MS = 5000;
 function DayOpen({ state }: { state: GameState }) {
   return (
     <div className="dayopen">
-      <div className="dayhead">☀️ 第 {state.round + 1} 天 · 股市開盤!</div>
-      <div className="daymoves">{SECTORS.map(s => {
-        const st = state.stocks[s], c = st.candles ?? [];
-        const prev = c.length > 1 ? c[c.length - 2].c : st.history[0];
-        const pct = ((st.price - prev) / prev) * 100;
-        return (
-          <span key={s} className={pct >= 0 ? 'up' : 'down'}>
-            <b style={{ color: SECTOR_COLOR[s] }}>{SECTOR_NAME[s]}</b> {fmt(st.price)} {pct >= 0 ? '▲' : '▼'}{fmtPct(pct)}
-          </span>
-        );
-      })}</div>
+      <table>
+        <caption>☀️ 第 {state.round + 1} 天 · 股市開盤</caption>
+        <thead><tr><th scope="col">類股</th><th scope="col">股價（GF）</th><th scope="col">較昨收</th></tr></thead>
+        <tbody>{SECTORS.map(s => {
+          const st = state.stocks[s], c = st.candles ?? [];
+          const prev = c.length > 1 ? c[c.length - 2].c : st.history[0];
+          const pct = ((st.price - prev) / prev) * 100;
+          return (
+            <tr key={s}>
+              <th scope="row">{SECTOR_NAME[s]}</th>
+              <td className="dayprice">{fmt(st.price)}</td>
+              <td className={pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat'}>
+                {pct === 0 ? '平盤' : (pct > 0 ? '▲ ' : '▼ ') + fmtPct(pct)}
+              </td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
     </div>
   );
 }

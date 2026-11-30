@@ -189,9 +189,14 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .jtag.boss{background:#5b5f73}.jtag.free{background:#ffffff30}
 .joinbox .latecomer{justify-content:center;background:#fff;color:var(--fg);padding:10px 14px;border-radius:12px;width:auto}
 /* new day: market-open notice (DayOpen), fades out on its own */
-.dayopen{position:absolute;top:22%;left:50%;transform:translateX(-50%);z-index:9;pointer-events:none;background:#fffffff5;color:var(--fg);border-radius:18px;padding:14px 28px;box-shadow:0 5px 0 var(--acc) inset,0 6px 24px #0005;text-align:center;animation:dayopen 5s ease forwards}
-.dayopen .dayhead{font-size:40px;font-weight:900;color:var(--navy)}
-.dayopen .daymoves{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:8px;font-size:22px}
+.dayopen{position:absolute;top:22%;left:50%;transform:translateX(-50%);z-index:9;pointer-events:none;background:#fff;color:var(--fg);border-radius:18px;width:min(540px,94vw);box-sizing:border-box;padding:14px clamp(12px,3vw,28px);box-shadow:0 5px 0 var(--acc) inset,0 6px 24px #0005;animation:dayopen 5s ease forwards}
+.dayopen table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dayopen caption{padding-bottom:8px;font-size:clamp(24px,3vw,36px);font-weight:900;color:var(--navy)}
+.dayopen th:first-child{text-align:left}
+.dayopen thead th{padding:4px 0;color:var(--mut);font-size:clamp(14px,1.5vw,18px)}
+.dayopen tbody th,.dayopen td{border-top:1px solid var(--line);padding:4px 0;font-size:clamp(17px,2vw,24px);font-weight:700}
+.dayopen .dayprice{font-size:clamp(21px,2.4vw,30px)}
+.dayopen .flat{color:var(--mut)}
 @keyframes dayopen{0%{opacity:0;transform:translate(-50%,-12px)}8%{opacity:1;transform:translate(-50%,0)}85%{opacity:1}100%{opacity:0}}
 /* settlement: everyone from 4th place down, in a compact grid */
 .rank.all{width:min(1100px,94vw);display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
