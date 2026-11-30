@@ -45,11 +45,11 @@ describe('server smoke', () => {
     const lurker = await connect(); const lv = lastState(lurker);
 
     const phones: Record<string, Socket> = {}; const tokens: Record<string, string> = {};
-    const names = ['gary', 'jonas', 'marco', 'milo', 'kelly', 'ray', 'mei', 'jason', 'vera', 'stella', 'joe', 'max', 'li', 'liv', 'tim', 'ching'];
+    const names = ['p01', 'p02', 'p03', 'p04', 'p05', 'p06', 'p07', 'p08', 'p09', 'p10', 'p11', 'p12', 'p13', 'p14', 'p15', 'p16'];
     for (const n of names) { phones[n] = await connect(); const r = await emit(phones[n], 'player:join', { playerId: n }); expect(r.ok).toBe(true); tokens[n] = r.token; }
     // taking someone's identity while they're connected is refused
     const thief = await connect();
-    expect((await emit(thief, 'player:join', { playerId: 'jonas' })).error).toBe('taken');
+    expect((await emit(thief, 'player:join', { playerId: 'p02' })).error).toBe('taken');
     // a phone can't spoof another player's action
     expect((await emit(thief, 'turn:roll', { step: 0 })).error).toBe('not joined');
 
@@ -60,11 +60,11 @@ describe('server smoke', () => {
     let st = sv();
     expect(st.phase).toBe('WAIT_ROLL');
     // mobile snapshots hide other people's money
-    let jonasView: any; phones.jonas.on('state:sync', x => (jonasView = x));
-    await emit(phones.marco, 'stock:trade', { sector: 'TECH', qty: 1 });
+    let jonasView: any; phones.p02.on('state:sync', x => (jonasView = x));
+    await emit(phones.p03, 'stock:trade', { sector: 'TECH', qty: 1 });
     await sleep(200);
-    expect(jonasView.players.marco.cash).toBe(0);
-    expect(jonasView.players.jonas.cash).toBeGreaterThan(0);
+    expect(jonasView.players.p03.cash).toBe(0);
+    expect(jonasView.players.p02.cash).toBeGreaterThan(0);
 
     const team = st.teams[st.currentTeam].id;
     const mate = names.slice(1).filter(n => st.players[n].teamId === team);
@@ -81,11 +81,11 @@ describe('server smoke', () => {
     await boot();
     const screen2 = await connect(); const sv2 = lastState(screen2);
     await emit(screen2, 'screen:join', { pin: '8888' }); await sleep(100);
-    expect(sv2().players.marco.shares.TECH).toBe(1);
+    expect(sv2().players.p03.shares.TECH).toBe(1);
     // reconnect with saved token resumes the same identity
     const p2 = await connect();
-    const res = await emit(p2, 'player:resume', { token: tokens.marco });
-    expect(res).toMatchObject({ ok: true, playerId: 'marco' });
+    const res = await emit(p2, 'player:resume', { token: tokens.p03 });
+    expect(res).toMatchObject({ ok: true, playerId: 'p03' });
     await sleep(14000); // auto-advance after restore (move→landing→...)
     expect(['WAIT_ROLL', 'BUY_DECISION', 'CARD', 'MINIGAME', 'END_TURN']).toContain(sv2().phase);
     expect(sv2().step).toBeGreaterThanOrEqual(0);
@@ -97,7 +97,7 @@ describe('server smoke', () => {
     const screen = await connect(); const sv = lastState(screen);
     await emit(screen, 'screen:join', { pin: '8888' });
     const jonas = await connect();
-    expect((await emit(jonas, 'player:join', { playerId: 'jonas' })).ok).toBe(true);
+    expect((await emit(jonas, 'player:join', { playerId: 'p02' })).ok).toBe(true);
     // 1 of 16 online is enough to start and draw teams
     expect((await emit(screen, 'host:start')).ok).toBe(true);
     expect((await emit(screen, 'host:drawTeams')).ok).toBe(true);
@@ -114,11 +114,11 @@ describe('server smoke', () => {
     expect(sv().phase).toBe('MOVING');
     // a latecomer can still join mid-game and lands in their drawn team
     const late = await connect();
-    const r = await emit(late, 'player:join', { playerId: 'ching' });
+    const r = await emit(late, 'player:join', { playerId: 'p16' });
     expect(r.ok).toBe(true);
     await sleep(100);
-    expect(sv().players.ching.teamId).toBeTruthy();
-    expect(sv().players.ching.connected).toBe(true);
+    expect(sv().players.p16.teamId).toBeTruthy();
+    expect(sv().players.p16.connected).toBe(true);
     await stop();
   }, 30000);
 });

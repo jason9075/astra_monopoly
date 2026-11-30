@@ -99,8 +99,8 @@ describe('setup', () => {
     const s = start();
     expect(s.phase).toBe('WAIT_ROLL');
     for (const t of s.teams) expect(Object.values(s.players).filter(p => p.teamId === t.id)).toHaveLength(5);
-    expect(s.players.gary.teamId).toBeNull();
-    expect(s.players.gary.cash).toBe(100000);
+    expect(s.players.p01.teamId).toBeNull();
+    expect(s.players.p01.cash).toBe(100000);
   });
 
   it('game.teamCount sets how many teams the draw deals into (clamped to 2–5)', () => {
@@ -169,12 +169,12 @@ describe('trading rules', () => {
   });
   it('boss cooldown once per round, can gift without cooldown', () => {
     let s = start();
-    let r = step(s, { type: 'boss:trade', playerId: 'gary', sector: 'TECH', amount: 5000, side: 'buy' });
+    let r = step(s, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' });
     expect(r.error).toBeUndefined();
     expect(r.state.stocks.TECH.price).toBeGreaterThan(100);
     expect(r.fx.some(f => f.type === 'fx:rumor')).toBe(true);
-    expect(step(r.state, { type: 'boss:trade', playerId: 'gary', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBe('cooldown');
-    expect(step(r.state, { type: 'boss:gift', playerId: 'gary', to: 'red', amount: 1000 }).error).toBeUndefined();
+    expect(step(r.state, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBe('cooldown');
+    expect(step(r.state, { type: 'boss:gift', playerId: 'p01', to: 'red', amount: 1000 }).error).toBeUndefined();
   });
 });
 
@@ -246,7 +246,7 @@ function playGame(seed: number, turns: number) {
       if (!r.error) s = r.state;
     }
     if (brng.next() < 0.1) {
-      const r = reduce(s, { type: 'boss:trade', playerId: 'gary', sector: SECTORS[brng.int(5)], amount: 1000 + brng.int(20000), side: brng.next() < 0.5 ? 'buy' : 'sell' }, cfg);
+      const r = reduce(s, { type: 'boss:trade', playerId: 'p01', sector: SECTORS[brng.int(5)], amount: 1000 + brng.int(20000), side: brng.next() < 0.5 ? 'buy' : 'sell' }, cfg);
       if (!r.error) s = r.state;
     }
     if (!a) throw new Error('stuck in ' + s.phase);
@@ -308,13 +308,13 @@ describe('full game simulation', () => {
 
 describe('Gary as a whale', () => {
   const trade = (s: GameState, side: 'buy' | 'sell', amount: number) =>
-    reduce(s, { type: 'boss:trade', playerId: 'gary', sector: 'SHIP', amount, side }, cfg);
+    reduce(s, { type: 'boss:trade', playerId: 'p01', sector: 'SHIP', amount, side }, cfg);
   it('fills at the average of the before/after price', () => {
     const s = start(21); const p0 = s.stocks.SHIP.price;
     const r = trade(s, 'buy', 9000); expect(r.error).toBeUndefined();
     const imp = Math.min(cfg.game.boss.maxImpact, 9000 / cfg.game.boss.depth);
     expect(r.state.stocks.SHIP.price).toBeCloseTo(p0 * (1 + imp), 1);
-    expect(r.state.players.gary.shares.SHIP).toBe(Math.floor(9000 / (p0 * (1 + imp / 2))));
+    expect(r.state.players.p01.shares.SHIP).toBe(Math.floor(9000 / (p0 * (1 + imp / 2))));
   });
   it('enforces the single-order limit', () => {
     expect(trade(start(22), 'buy', cfg.game.boss.maxTrade! + 1).error).toBe('over trade limit');
@@ -323,9 +323,9 @@ describe('Gary as a whale', () => {
     let s = start(23);
     const r = trade(s, 'sell', 9000); expect(r.error).toBeUndefined();
     s = r.state;
-    expect(s.players.gary.shares.SHIP).toBeLessThan(0);
-    expect(s.players.gary.cash).toBeGreaterThan(cfg.game.boss.startChips);
-    expect(netWorth(s, s.players.gary)).toBeLessThan(s.players.gary.cash);
+    expect(s.players.p01.shares.SHIP).toBeLessThan(0);
+    expect(s.players.p01.cash).toBeGreaterThan(cfg.game.boss.startChips);
+    expect(netWorth(s, s.players.p01)).toBeLessThan(s.players.p01.cash);
     let blocked = false;
     for (let i = 0; i < 8; i++) {
       s.boss.lastTradeRound = -1; // skip the daily cooldown
@@ -461,8 +461,8 @@ describe('roll rotation', () => {
     for (const i of s.result!.individual) expect(last.values[i.id]).toBe(i.net);
     // phones only see their own curve before settlement
     const mid = { ...s, phase: 'WAIT_ROLL' as const };
-    const snap = snapshotFor(mid, 'jonas');
-    expect(Object.keys(snap.wealth[0].values)).toEqual(['jonas']);
+    const snap = snapshotFor(mid, 'p02');
+    expect(Object.keys(snap.wealth[0].values)).toEqual(['p02']);
   });
 });
 
@@ -631,10 +631,10 @@ describe('manual teams', () => {
     return step(s, { type: 'anim:done', step: 0, phase: 'TEAM_DRAW' }).state;
   }
   it('follows the host line-up: team order, roll order, empty teams and unlisted staff sit out', () => {
-    let s = manual([{ id: 'blue', members: ['ray', 'mei'] }, { id: 'red', members: ['jonas', 'marco', 'milo'] }, { id: 'green', members: [] }]);
+    let s = manual([{ id: 'blue', members: ['p06', 'p07'] }, { id: 'red', members: ['p02', 'p03', 'p04'] }, { id: 'green', members: [] }]);
     expect(s.teams.map(t => t.id)).toEqual(['blue', 'red']);
-    expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['jonas', 'marco', 'milo']);
-    expect(s.players.kelly.teamId).toBeNull();
+    expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['p02', 'p03', 'p04']);
+    expect(s.players.p05.teamId).toBeNull();
     const rolls: string[] = [];
     for (let i = 0; i < 6; i++) {
       const who = nextRoller(s, s.teams[s.currentTeam].id)!.id;
@@ -651,22 +651,22 @@ describe('manual teams', () => {
         for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
       }
     }
-    expect(rolls).toEqual(['ray', 'jonas', 'mei', 'marco', 'ray', 'milo']);
+    expect(rolls).toEqual(['p06', 'p02', 'p07', 'p03', 'p06', 'p04']);
     // left-out staff aren't ranked and can't trade
-    expect(reduce(s, { type: 'stock:trade', playerId: 'kelly', sector: 'TECH', qty: 1 }, cfg).error).toBe('not in this game');
+    expect(reduce(s, { type: 'stock:trade', playerId: 'p05', sector: 'TECH', qty: 1 }, cfg).error).toBe('not in this game');
     s = step(s, { type: 'host:settle' }).state;
-    expect(s.result!.individual.map(i => i.id).sort()).toEqual(['jonas', 'marco', 'mei', 'milo', 'ray']);
+    expect(s.result!.individual.map(i => i.id).sort()).toEqual(['p02', 'p03', 'p04', 'p06', 'p07']);
     expect(s.result!.teams).toHaveLength(2);
   });
   it('rejects a bad line-up and lets a latecomer join the end of a rotation', () => {
     let s = step(initState(cfg, 5), { type: 'host:start' }).state;
-    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: ['jonas', 'jonas'] }] }, cfg).error).toBe('listed twice');
+    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: ['p02', 'p02'] }] }, cfg).error).toBe('listed twice');
     expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: [] }] }, cfg).error).toBe('empty line-up');
-    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: ['gary'] }] }, cfg).error).toBe('not staff');
-    s = manual([{ id: 'red', members: ['jonas'] }, { id: 'blue', members: ['ray'] }]);
-    s = step(s, { type: 'host:assign', playerId: 'kelly', teamId: 'red' }).state;
-    expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['jonas', 'kelly']);
-    expect(reduce(s, { type: 'host:assign', playerId: 'kelly', teamId: 'blue' }, cfg).error).toBe('already on a team');
+    expect(reduce(s, { type: 'host:setTeams', teams: [{ id: 'red', members: ['p01'] }] }, cfg).error).toBe('not staff');
+    s = manual([{ id: 'red', members: ['p02'] }, { id: 'blue', members: ['p06'] }]);
+    s = step(s, { type: 'host:assign', playerId: 'p05', teamId: 'red' }).state;
+    expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['p02', 'p05']);
+    expect(reduce(s, { type: 'host:assign', playerId: 'p05', teamId: 'blue' }, cfg).error).toBe('already on a team');
   });
 });
 
@@ -726,7 +726,7 @@ describe('AI celebrity characters', () => {
   it('count as holders for Gary\'s impact but never in the ranking or minigames', () => {
     let s = start(22);
     for (const p of Object.values(s.players)) if (p.role !== 'boss') p.shares.SHIP = p.id === 'buffett' ? 10 : 0;
-    s = step(s, { type: 'boss:trade', playerId: 'gary', sector: 'SHIP', amount: 5000, side: 'sell' }).state;
+    s = step(s, { type: 'boss:trade', playerId: 'p01', sector: 'SHIP', amount: 5000, side: 'sell' }).state;
     expect(s.boss.records.at(-1)!.affected).toBe(1);
     s = step(s, { type: 'host:settle' }).state;
     expect(s.result!.individual.some(i => s.players[i.id].role === 'family')).toBe(false);

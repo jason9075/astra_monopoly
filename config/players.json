@@ -1,98 +1,114 @@
 [
   {
-    "id": "gary",
+    "id": "p01",
     "name": "Gary",
     "role": "boss",
-    "avatar": "avatars/gary.png"
+    "avatar": "avatars/gary.png",
+    "model": "gary"
   },
   {
-    "id": "jonas",
+    "id": "p02",
     "name": "Jonas",
     "role": "staff",
-    "avatar": "avatars/jonas.png"
+    "avatar": "avatars/jonas.png",
+    "model": "jonas"
   },
   {
-    "id": "marco",
+    "id": "p03",
     "name": "Marco",
     "role": "staff",
-    "avatar": "avatars/marco.png"
+    "avatar": "avatars/marco.png",
+    "model": "marco"
   },
   {
-    "id": "milo",
+    "id": "p04",
     "name": "Milo",
     "role": "staff",
-    "avatar": "avatars/milo.png"
+    "avatar": "avatars/milo.png",
+    "model": "milo"
   },
   {
-    "id": "kelly",
+    "id": "p05",
     "name": "Kelly",
     "role": "staff",
-    "avatar": "avatars/kelly.png"
+    "avatar": "avatars/kelly.png",
+    "model": "kelly"
   },
   {
-    "id": "ray",
+    "id": "p06",
     "name": "Ray",
     "role": "staff",
-    "avatar": "avatars/ray.png"
+    "avatar": "avatars/ray.png",
+    "model": "ray"
   },
   {
-    "id": "mei",
+    "id": "p07",
     "name": "Mei",
     "role": "staff",
-    "avatar": "avatars/mei.png"
+    "avatar": "avatars/mei.png",
+    "model": "mei"
   },
   {
-    "id": "jason",
+    "id": "p08",
     "name": "Jason",
     "role": "staff",
-    "avatar": "avatars/jason.png"
+    "avatar": "avatars/jason.png",
+    "model": "jason"
   },
   {
-    "id": "vera",
+    "id": "p09",
     "name": "Vera",
     "role": "staff",
-    "avatar": "avatars/vera.png"
+    "avatar": "avatars/vera.png",
+    "model": "vera"
   },
   {
-    "id": "stella",
+    "id": "p10",
     "name": "Stella",
     "role": "staff",
-    "avatar": "avatars/stella.png"
+    "avatar": "avatars/stella.png",
+    "model": "stella"
   },
   {
-    "id": "joe",
+    "id": "p11",
     "name": "Joe",
     "role": "staff",
-    "avatar": "avatars/joe.png"
+    "avatar": "avatars/joe.png",
+    "model": "joe"
   },
   {
-    "id": "max",
+    "id": "p12",
     "name": "Max",
     "role": "staff",
-    "avatar": "avatars/max.png"
+    "avatar": "avatars/max.png",
+    "model": "max"
   },
   {
-    "id": "li",
+    "id": "p13",
     "name": "Li",
     "role": "staff",
-    "avatar": "avatars/li.png"
+    "avatar": "avatars/li.png",
+    "model": "li"
   },
   {
-    "id": "liv",
-    "name": "LiVi",
+    "id": "p14",
+    "name": "Livi",
     "role": "staff",
-    "avatar": "avatars/liv.png"
+    "avatar": "avatars/liv.png",
+    "model": "liv"
   },
   {
-    "id": "tim",
+    "id": "p15",
     "name": "Tim",
     "role": "staff",
-    "avatar": "avatars/tim.png"
+    "avatar": "avatars/tim.png",
+    "model": "tim"
   },
   {
-    "id": "ching",
+    "id": "p16",
     "name": "Ching",
     "role": "staff",
-    "avatar": "avatars/ching.png"
+    "avatar": "avatars/ching.png",
+    "model": "ching"
   }
 ]

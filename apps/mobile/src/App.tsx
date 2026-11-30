@@ -51,7 +51,7 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
       <div className="mut" style={{ marginBottom: 10 }}>點選自己的名字登入(會要求動作感測權限,搖晃遊戲用)</div>
       {err && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>{err}</div>}
       <div className="grid names">
-        {players.map(p => <button key={p.id} className="b" style={{ padding: 16, fontSize: 17 }} onClick={() => join(p.id)}>{p.name}{p.id === 'gary' ? ' 👔' : ''}</button>)}
+        {players.map(p => <button key={p.id} className="b" style={{ padding: 16, fontSize: 17 }} onClick={() => join(p.id)}>{p.name}{p.role === 'boss' ? ' 👔' : ''}</button>)}
       </div>
     </main>
   );

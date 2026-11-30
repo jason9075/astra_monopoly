@@ -28,8 +28,8 @@ function Phone({ players, value, onChange, state }: { players: { id: string; nam
 
 function TestPage() {
   const { state, cfg } = useScreen();
-  const [a, setA] = useState('jonas');
-  const [b, setB] = useState('gary');
+  const [a, setA] = useState('p02');
+  const [b, setB] = useState('p01');
   const [msg, setMsg] = useState('');
   const [auto, setAuto] = useState<{ on: boolean; fast: boolean; days: number; actions: number; last: string } | null>(null);
   const [fast, setFast] = useState(false);
