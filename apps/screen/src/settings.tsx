@@ -181,6 +181,10 @@ function SettingsPage() {
         <h1>⚙️ 遊戲設定</h1>
         <div className="mut">大部分設定下一回合就生效;標 <span className="tag">下局</span> 的要「重新開始」新的一局才會用到。
           改過的值存在 data/settings.json,不會動到 config/game.json。</div>
+        <nav aria-label="測試工具">
+          <a href="/test.html" target="_blank" rel="noopener">開啟遊戲測試台 ↗</a>
+          <a href="/pawns.html" target="_blank" rel="noopener">開啟人物模型測試台 ↗</a>
+        </nav>
       </header>
       <RosterSection />
       {GROUPS.map(g => (

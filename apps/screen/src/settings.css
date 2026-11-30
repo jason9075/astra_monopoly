@@ -2,6 +2,7 @@
 html,body,#root{overflow:auto;background:var(--cream2);color:var(--fg)}
 .settings{max-width:860px;margin:0 auto;padding:24px 20px 110px}
 .settings header h1{margin:0 0 6px;font-size:30px;color:var(--navy)}
+.settings header nav{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}
 .settings .mut{color:var(--mut);font-size:14px}
 .settings section{background:var(--card);border-radius:16px;padding:6px 18px 10px;margin-top:18px;box-shadow:0 4px 0 var(--acc) inset,0 2px 10px #0001}
 .settings h2{font-size:18px;margin:14px 0 4px}
