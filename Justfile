@@ -10,19 +10,10 @@ default:
 install:
     pnpm install
 
-# 開發模式:server :8080、主畫面 :5173、手機端 :5174/m/
+# 開發模式:server :8080、主畫面 :5173、手機端 :5174/m/;測試頁 /test.html(免 PIN)
 dev:
     trap 'kill 0' EXIT; \
     pnpm dev:server & pnpm dev:screen & pnpm dev:mobile & wait
-
-# 測試模式:免 PIN、手機可扮演任何人;開 http://localhost:5173/test.html
-dev-test:
-    trap 'kill 0' EXIT; \
-    TEST_MODE=1 pnpm dev:server & pnpm dev:screen & pnpm dev:mobile & wait
-
-# 建置後以測試模式啟動(單一 port):http://localhost:8080/test.html
-run-test: build
-    TEST_MODE=1 pnpm dev:server
 
 # 只跑 server
 server:
@@ -45,7 +36,7 @@ build:
     pnpm --filter @astra/screen build
     pnpm --filter @astra/mobile build
 
-# 建置後啟動(正式模式,server 同時提供 / 與 /m/)
+# 建置後啟動(server 同時提供 /、/m/ 與 /test.html)
 run: build
     pnpm dev:server
 

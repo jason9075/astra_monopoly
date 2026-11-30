@@ -15,7 +15,7 @@ const boot = async (dataDir = data) => {
   // a leftover server on this port would silently answer with stale state — refuse instead
   if (await up()) throw new Error(`port ${PORT} already in use (stale server?)`);
   // run node directly (not via npx) so kill() reaches the actual server process
-  proc = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, TEST_MODE: '' }, stdio: 'pipe' });
+  proc = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir }, stdio: 'pipe' });
   for (let i = 0; i < 100; i++) { if (await up()) return; await sleep(100); }
   throw new Error('server did not start');
 };

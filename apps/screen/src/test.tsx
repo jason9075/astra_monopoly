@@ -8,7 +8,7 @@ import './style.css';
 
 // Dev server serves the phone app on :5174; in production both live on the same origin.
 const MOBILE_BASE = location.port === '5173' ? `${location.protocol}//${location.hostname}:5174/m/` : '/m/';
-const SCREEN_URL = '/';
+const SCREEN_URL = '/?test';
 
 function Phone({ players, value, onChange, state }: { players: { id: string; name: string }[]; value: string; onChange: (v: string) => void; state: any }) {
   return (
@@ -39,7 +39,6 @@ function TestPage() {
   useEffect(() => { const f = (st: any) => setAuto(st); socket.on('test:autoState', f); return () => { socket.off('test:autoState', f); }; }, []);
   const toggleAuto = () => socket.emit('test:auto', { on: !auto?.on, fast, days }, (r: any) => r && setAuto(r));
   if (!cfg) return <div style={{ padding: 20 }}>連線中…</div>;
-  if (!cfg.testMode) return <div style={{ padding: 20 }}>Server 不是測試模式。請用 <code>just dev-test</code>(TEST_MODE=1)啟動。</div>;
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : `${ev}: ${r.error}`); };
   const reset = () => { if (confirm('重置整場遊戲?')) socket.emit('test:reset', {}, () => {}); };
   // family characters too: picking one in test mode claims it for the first employee

@@ -10,11 +10,13 @@ export interface TimedFx extends Fx { t0: number }
 const PIN_KEY = 'astra.hostPin';
 const loadPin = () => { try { return localStorage.getItem(PIN_KEY) ?? ''; } catch { return ''; } };
 const savePin = (p: string) => { try { localStorage.setItem(PIN_KEY, p); } catch { /* private mode: ask again next time */ } };
+/** True on /test.html and on the screen it embeds (`/?test`): these join as host without the PIN. */
+export const isTestView = location.pathname.endsWith('/test.html') || new URLSearchParams(location.search).has('test');
 export function useScreen() {
   const [state, setState] = useState<GameState | null>(null);
   const [fx, setFx] = useState<TimedFx[]>([]);
   const [connected, setConnected] = useState(false);
-  const [cfg, setCfg] = useState<{ board: Config['board']; players: Config['players']; testMode?: boolean; publicUrl?: string } | null>(null);
+  const [cfg, setCfg] = useState<{ board: Config['board']; players: Config['players']; publicUrl?: string } | null>(null);
   const [hostOk, setHostOk] = useState(false);
   const [checked, setChecked] = useState(false); // first join answered (so we know whether to ask for the PIN)
   const pin = useRef<string>(loadPin());
@@ -23,7 +25,7 @@ export function useScreen() {
     // the main screen is the host console: it joins with the host PIN (remembered in this browser)
     const join = () => {
       setConnected(true);
-      socket.emit('screen:join', { pin: pin.current }, (r: any) => { setHostOk(!!r?.ok); setChecked(true); });
+      socket.emit('screen:join', { pin: pin.current, test: isTestView }, (r: any) => { setHostOk(!!r?.ok); setChecked(true); });
     };
     socket.on('connect', join); socket.on('disconnect', () => setConnected(false));
     socket.on('state:sync', setState);

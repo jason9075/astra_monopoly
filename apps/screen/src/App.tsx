@@ -4,7 +4,7 @@ import { SECTORS, fmtPct, netWorth, nextRoller } from '@astra/shared';
 import type { GameState, NewsShown } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
-import { send, useScreen, type TimedFx } from './net';
+import { isTestView, send, useScreen, type TimedFx } from './net';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 import { MiniView } from './MiniView';
 import { Settlement } from './Settlement';
@@ -38,10 +38,10 @@ export function App() {
       <Board3D state={state} fx={fx} cfg={cfg} />
       {!connected && <div className="offline">連線中斷,自動重連…</div>}
       <TopBar state={state} teamName={team.name} color={team.color} />
-      {cfg.testMode && <div className="testbadge">TEST MODE</div>}
+      {isTestView && <div className="testbadge">TEST</div>}
       {!settled && <Scoreboard state={state} />}
       {!settled && <StockBoard state={state} />}
-      {state.phase === 'LOBBY' && <Lobby state={state} compact={!!cfg.testMode} publicUrl={cfg.publicUrl} />}
+      {state.phase === 'LOBBY' && <Lobby state={state} compact={isTestView} publicUrl={cfg.publicUrl} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
       {state.phase === 'TEAM_DRAW' && !draw && hostOk && !Object.values(state.players).some(p => p.teamId) && <TeamSetup state={state} />}
       {state.phase === 'WAIT_ROLL' && (

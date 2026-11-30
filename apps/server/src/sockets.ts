@@ -11,16 +11,18 @@ type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
  * Socket handlers. `bossPin`: when set, logging in as the boss (first time, or from a new device
  * without its token) must also send it as `pin`.
  */
-export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, testMode = false, bossPin?: string) {
-  const auto = testMode ? new AutoPlay(game, cfg, st => io.emit('test:autoState', st)) : null;
+export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, bossPin?: string) {
+  const auto = new AutoPlay(game, cfg, st => io.emit('test:autoState', st));
   const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
   const isHost = (s: Socket) => s.data.host === true;
 
   io.on('connection', (sock: Socket) => {
     // --- identity ---
-    // The main screen *is* the host console: entering it takes the host PIN once (test mode: none).
-    sock.on('screen:join', (msg: { pin?: string } | undefined, ack?: Ack) => {
-      if (!testMode && msg?.pin !== cfg.game.hostPin) return ack?.({ ok: false, error: 'bad pin' });
+    // The main screen *is* the host console: entering it takes the host PIN once. The test page
+    // (and the screen embedded in it) joins with `test` and skips the PIN on purpose: it is a
+    // dev tool that can already reset the game, so gating it buys nothing.
+    sock.on('screen:join', (msg: { pin?: string; test?: boolean } | undefined, ack?: Ack) => {
+      if (!msg?.test && msg?.pin !== cfg.game.hostPin) return ack?.({ ok: false, error: 'bad pin' });
       sock.data.viewer = 'screen';
       sock.data.host = true;
       sock.emit('state:sync', game.snapshot('screen'));
@@ -70,33 +72,31 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       if (still === 0) game.dispatch({ type: 'conn', playerId: pid, connected: false });
     });
 
-    // --- test mode only: act as any player without a token, reset the game ---
-    if (testMode) {
-      sock.on('test:join', (msg: { playerId?: string }, ack?: Ack) => {
-        const pid = msg?.playerId;
-        if (!pid || !game.state.players[pid]) return ack?.({ ok: false, error: 'unknown player' });
-        const tp = game.state.players[pid];
-        if (tp.role === 'family' && tp.ai) {
-          const rel = Object.values(game.state.players).find(p => p.role === 'staff')!;
-          game.dispatch({ type: 'family:claim', playerId: pid, familyOf: rel.id });
-        }
-        sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
-        game.dispatch({ type: 'conn', playerId: pid, connected: true });
-        ack?.({ ok: true, playerId: pid });
-        sock.emit('state:sync', game.snapshot(pid));
-      });
-      sock.on('test:reset', (_: unknown, ack?: Ack) => { auto?.stop(); game.reset(); ack?.({ ok: true }); });
-      // bots play every phone (rolls, land, stocks, minigames) and Gary (trades, gifts, bombs)
-      sock.on('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number }, ack?: Ack) => {
-        if (msg?.on) auto!.start({ fast: !!msg.fast, days: Number(msg.days) || 0 }); else auto!.stop();
-        ack?.({ ok: true, ...auto!.status() });
-      });
-      sock.emit('test:autoState', auto!.status());
-    }
+    // --- test page: act as any player without a token, reset the game, autoplay (unprotected) ---
+    sock.on('test:join', (msg: { playerId?: string }, ack?: Ack) => {
+      const pid = msg?.playerId;
+      if (!pid || !game.state.players[pid]) return ack?.({ ok: false, error: 'unknown player' });
+      const tp = game.state.players[pid];
+      if (tp.role === 'family' && tp.ai) {
+        const rel = Object.values(game.state.players).find(p => p.role === 'staff')!;
+        game.dispatch({ type: 'family:claim', playerId: pid, familyOf: rel.id });
+      }
+      sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
+      game.dispatch({ type: 'conn', playerId: pid, connected: true });
+      ack?.({ ok: true, playerId: pid });
+      sock.emit('state:sync', game.snapshot(pid));
+    });
+    sock.on('test:reset', (_: unknown, ack?: Ack) => { auto.stop(); game.reset(); ack?.({ ok: true }); });
+    // bots play every phone (rolls, land, stocks, minigames) and Gary (trades, gifts, bombs)
+    sock.on('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number }, ack?: Ack) => {
+      if (msg?.on) auto.start({ fast: !!msg.fast, days: Number(msg.days) || 0 }); else auto.stop();
+      ack?.({ ok: true, ...auto.status() });
+    });
+    sock.emit('test:autoState', auto.status());
 
     // --- host (PIN protected) ---
     sock.on('host:auth', (msg: { pin?: string }, ack?: Ack) => {
-      if (testMode || msg?.pin === cfg.game.hostPin) { sock.data.host = true; ack?.({ ok: true }); }
+      if (msg?.pin === cfg.game.hostPin) { sock.data.host = true; ack?.({ ok: true }); }
       else ack?.({ ok: false, error: 'bad pin' });
     });
     // settings page: read every tunable, or apply a patch (path → number, null = back to config/game.json)
@@ -116,7 +116,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       sock.on(ev, (msg: any, ack?: Ack) => {
         if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
         if (ev === 'host:restore') return ack?.({ ok: game.restoreFromDisk() });
-        if (ev === 'host:restart') { auto?.stop(); game.reset(); return ack?.({ ok: true }); }
+        if (ev === 'host:restart') { auto.stop(); game.reset(); return ack?.({ ok: true }); }
         const a = build(msg); if (!a) return ack?.({ ok: false, error: 'bad request' });
         const err = game.dispatch(a);
         ack?.(err ? { ok: false, error: err } : { ok: true });
