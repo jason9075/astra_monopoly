@@ -4,7 +4,8 @@ import type { Game } from './game.js';
 
 export interface AutoOpts { fast: boolean; days: number }
 /** `all`: the test page's bot plays everyone, host included. `offline`: only stands in for players
- *  whose phone isn't connected (rolls, card flips, buy/upgrade, minigame input); never the host. */
+ *  whose phone isn't connected (rolls, card flips, buy/upgrade, minigame input); it presses the host's
+ *  continue / start only when every player concerned is offline. */
 export type AutoMode = 'all' | 'offline';
 export interface AutoStatus { on: boolean; fast: boolean; days: number; actions: number; last: string }
 
@@ -12,6 +13,9 @@ const DECIDE_MS = 1200;   // a "human" beat before rolling / deciding, so the ma
 const RULES_MS = 2500;    // how long the minigame rules stay up before the bot host presses start
 // offline mode: give a phone that just dropped (screen lock, Wi-Fi hop) a moment to reconnect first
 const OFFLINE_GRACE_MS = 3000;
+// offline mode: how long a rules card / event card stays up before the bot continues for the host,
+// when nobody it concerns has a phone online (otherwise the game would wait for a button forever)
+const OFFLINE_HOST_MS = 5000;
 
 /**
  * Test-mode bot: plays every phone and Gary straight through the reducer (same rules as real input).
@@ -107,9 +111,19 @@ export class AutoPlay {
       case 'CARD':
         if (s.pending.kind === 'cardReveal' && this.actsFor(s.rollerId) && waited(OFFLINE_GRACE_MS))
           this.do({ type: 'card:reveal', playerId: s.rollerId }, `${this.name(s.rollerId)} 離線,代翻事件卡`);
+        else if (s.pending.kind === 'card' && this.actsFor(s.rollerId) && waited(OFFLINE_HOST_MS))
+          this.do({ type: 'host:cardClose' }, `${this.name(s.rollerId)} 離線,代按繼續`);
         return;
       case 'BUY_DECISION': if (waited(OFFLINE_GRACE_MS)) this.decide(s); return;
-      case 'MINIGAME': this.minigame(s, false); return;
+      case 'MINIGAME': {
+        // the rules card waits for the host; if every player in it is offline there is nobody to
+        // wait for, so start it ourselves (with anyone online, the host still decides when to go)
+        const m = s.minigame;
+        if (m?.started === false && m.participants.every(id => this.actsFor(id)) && waited(OFFLINE_HOST_MS))
+          this.do({ type: 'host:miniStart' }, `${m.participants.map(this.name).join('、')} 都離線,自動開始小遊戲`);
+        else this.minigame(s, false);
+        return;
+      }
       default: return;
     }
   }
