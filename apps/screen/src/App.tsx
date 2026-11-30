@@ -170,6 +170,17 @@ function useJoinQr(publicUrl?: string) {
 /** Everyone who can log in on a phone; celebrity characters are AI-only, so they never count. */
 const humans = (state: GameState) => Object.values(state.players).filter(p => p.role !== 'family');
 
+/** Count under the name chips, with a lit / unlit sample so it's obvious what a lit chip means. */
+function OnlineLegend({ online, total }: { online: number; total: number }) {
+  return (
+    <div className="olegend">
+      <b>{online} / {total}</b> 已上線
+      <span className="chip on mini">亮起來</span>= 手機已連線
+      <span className="chip mini">暗的</span>= 還沒連
+    </div>
+  );
+}
+
 function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: boolean; publicUrl?: string }) {
   const { qr, url } = useJoinQr(publicUrl);
   const ps = humans(state);
@@ -182,7 +193,7 @@ function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: bool
       <h1>掃 QR code 登入</h1>
       <div className="lobbyrow">{qr && <img src={qr} width={300} height={300} />}
         <div className="joined">{ps.map(p => <span key={p.id} className={'chip' + (p.connected ? ' on' : '')}>{p.name}</span>)}
-          <div className="mut">{ps.filter(p => p.connected).length} / {ps.length} 已上線</div></div></div>
+          <OnlineLegend online={ps.filter(p => p.connected).length} total={ps.length} /></div></div>
       <div className="mut">{url}</div>
       <LobbyStart online={ps.filter(p => p.connected).length} total={ps.length} />
     </div>
@@ -215,7 +226,7 @@ function JoinModal({ state, publicUrl, onClose }: { state: GameState; publicUrl?
             })}
             {!!boss.length && <div className="jointeam"><span className="jtag boss">👔 主力</span><div>{boss.map(chip)}</div></div>}
             {!!free.length && <div className="jointeam"><span className="jtag free">未分組</span><div>{free.map(chip)}</div></div>}
-            <div className="mut">{online} / {ps.length} 已上線 · 亮起來 = 手機已連線</div>
+            <OnlineLegend online={online} total={ps.length} />
           </div>
         </div>
         <div className="mut">{url}</div>
@@ -314,43 +325,89 @@ function PauseCover({ state }: { state: GameState }) {
   return <div className="overlay pause"><h1>⏸ 暫停中</h1></div>;
 }
 
+const PHASE_LABEL: Record<GameState['phase'], string> = {
+  LOBBY: '大廳', TEAM_DRAW: '分組', WAIT_ROLL: '等擲骰', MOVING: '移動中', BUY_DECISION: '買地決定',
+  CARD: '命運卡', MINIGAME: '小遊戲', END_TURN: '回合結束', PAUSED: '暫停中', SETTLEMENT: '已結算',
+};
+
+/** The one thing the host most likely has to press right now (null when the game runs by itself). */
+function primaryAction(state: GameState): { ev: string; label: string }[] {
+  const p = state.phase;
+  if (p === 'LOBBY') return [{ ev: 'host:start', label: '▶ 開始遊戲' }];
+  if (p === 'TEAM_DRAW') return [{ ev: 'host:drawTeams', label: '🎲 分組抽籤' }];
+  if (p === 'WAIT_ROLL') return [{ ev: 'host:roll', label: '🎲 代擲骰' }];
+  if (p === 'BUY_DECISION') return state.pending.kind === 'upgrade'
+    ? [{ ev: 'host:upgrade', label: '⬆ 代為升級' }, { ev: 'host:pass', label: '不升級' }]
+    : [{ ev: 'host:buy', label: '🏠 代為買地' }, { ev: 'host:pass', label: '放棄' }];
+  if (p === 'MINIGAME' && state.minigame?.started === false) return [{ ev: 'host:miniStart', label: '🎮 開始小遊戲' }];
+  if (p === 'PAUSED') return [{ ev: 'host:resume', label: '▶ 恢復' }];
+  return [];
+}
+
+/** Bottom-left host dock: a status pill that opens a panel of grouped controls. */
 function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string }) {
   const [join, setJoin] = useState(false);
   const proxy = useProxy();
   const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState<'settle' | 'restart' | null>(null);
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   const p = state.phase;
+  const ps = humans(state);
+  const online = ps.filter(x => x.connected).length;
+  const primary = primaryAction(state);
+  const running = !['LOBBY', 'SETTLEMENT'].includes(p);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
   return (
     <div className="host">
-      <button className="hbtn" onClick={() => setOpen(!open)}>⚙ 主持人</button>
-      {/* the lobby already shows the QR full screen; afterwards latecomers need it one tap away */}
-      {state.phase !== 'LOBBY' && <button className="hbtn" onClick={() => setJoin(true)}>📱 加入 / 上線</button>}
-      {proxy.on && <span className="proxybadge" title={proxy.last}>🤖 離線代打中{proxy.last ? ` · ${proxy.last}` : ''}</span>}
-      {join && <JoinModal state={state} publicUrl={publicUrl} onClose={() => setJoin(false)} />}
       {open && (
         <div className="hpanel">
-          <>
-            {p === 'LOBBY' && <button onClick={() => act('host:start')}>開始遊戲</button>}
-            {p === 'TEAM_DRAW' && <button onClick={() => act('host:drawTeams')}>🎲 分組抽籤</button>}
-            {p === 'WAIT_ROLL' && <button onClick={() => act('host:roll')} title="這組沒人在線時用">🎲 代擲骰</button>}
-            {p === 'BUY_DECISION' && (state.pending.kind === 'upgrade'
-              ? <><button onClick={() => act('host:upgrade')}>⬆ 代為升級</button><button onClick={() => act('host:pass')}>不升級</button></>
-              : <><button onClick={() => act('host:buy')}>🏠 代為買地</button><button onClick={() => act('host:pass')}>放棄</button></>)}
-            {p === 'MINIGAME' && state.minigame?.started === false && <button onClick={() => act('host:miniStart')}>🎮 開始小遊戲</button>}
-            {p === 'PAUSED' ? <button onClick={() => act('host:resume')}>▶ 恢復</button> : !['LOBBY', 'SETTLEMENT'].includes(p) && <button onClick={() => act('host:pause')}>⏸ 暫停</button>}
-            {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('settle')}>🏁 結算</button>}
-            {p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
-            <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
-            <button className={proxy.on ? 'on' : ''} onClick={async () => { const r = await proxy.toggle(); if (!r.ok) setMsg(r.error ?? '失敗'); }}
-              title="開啟後,輪到沒連線的玩家時由系統自動擲骰、翻牌、決定買地、玩小遊戲">
-              🤖 離線自動代打:{proxy.on ? '開' : '關'}</button>
-            <a className="hlink" href="/settings.html" target="_blank" rel="noopener">⚙️ 遊戲設定</a>
-            {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
-            {!['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(p) && <AddLatecomer state={state} />}
-          </>
+          <div className="hhead">
+            <b>主持人</b><span className="hphase">{PHASE_LABEL[p]}</span>
+            <button className="hx" onClick={() => setOpen(false)} aria-label="收合">✕</button>
+          </div>
+
+          {primary.length > 0 && <div className="hrow">{primary.map((a, i) =>
+            <button key={a.ev} className={i === 0 ? 'hmain' : 'hsub'} onClick={() => act(a.ev)}>{a.label}</button>)}</div>}
+
+          <div className="hgrid">
+            {running && p !== 'PAUSED' && <button className="htile" onClick={() => act('host:pause')}>⏸<span>暫停</span></button>}
+            {p !== 'LOBBY' && <button className="htile" onClick={() => { setJoin(true); setOpen(false); }}>📱<span>加入 / 上線</span></button>}
+            <a className="htile" href="/settings.html" target="_blank" rel="noopener">⚙️<span>遊戲設定</span></a>
+            <button className="htile" onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩<span>還原存檔</span></button>
+          </div>
+
+          <label className={'hswitch' + (proxy.on ? ' on' : '')} title="開啟後,輪到沒連線的玩家時由系統自動擲骰、翻牌、決定買地、玩小遊戲">
+            <input type="checkbox" checked={proxy.on} onChange={async () => { const r = await proxy.toggle(); if (!r.ok) setMsg(r.error ?? '失敗'); }} />
+            <span className="knob" />
+            <span className="hsw-text"><b>🤖 離線自動代打</b><small>{proxy.on ? proxy.last || '待命中' : '沒連線的玩家由系統代玩'}</small></span>
+          </label>
+
+          {!['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(p) && <AddLatecomer state={state} />}
+          {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
+
+          {p !== 'LOBBY' && (
+            <div className="hdanger">
+              {p !== 'SETTLEMENT' && <button onClick={() => setConfirm('settle')}>🏁 結算</button>}
+              <button onClick={() => setConfirm('restart')}>🔄 重新開始</button>
+            </div>
+          )}
           {msg && <div className="err">{msg}</div>}
         </div>
       )}
+      <div className="hdock">
+        <button className={'hbtn' + (open ? ' open' : '')} onClick={() => setOpen(!open)}>
+          ⚙ 主持人<span className="hphase">{PHASE_LABEL[p]}</span>
+        </button>
+        {/* the lobby already shows the QR full screen; afterwards latecomers need it one tap away */}
+        {p !== 'LOBBY' && <button className="hbtn" onClick={() => setJoin(true)} title="掃碼加入 / 看誰在線">
+          📱 <span className={'hdot' + (online ? ' on' : '')} />{online}/{ps.length}</button>}
+        {proxy.on && <span className="proxybadge" title={proxy.last}>🤖 代打中{proxy.last ? ` · ${proxy.last}` : ''}</span>}
+      </div>
+      {join && <JoinModal state={state} publicUrl={publicUrl} onClose={() => setJoin(false)} />}
       {/* at the end of the night the host shouldn't have to dig into the panel to start another round */}
       {p === 'SETTLEMENT' && <button className="restartbtn" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
       {confirm === 'settle' && <div className="overlay confirm"><div className="cardbox"><h1>確定要結算嗎?</h1><p>將鎖定所有交易並公布排名,無法復原。</p>
@@ -361,7 +418,6 @@ function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string 
   );
 }
 
-/** Someone who wasn't lined up (late, or left out) joins the end of a team's roll order. */
 function AddLatecomer({ state }: { state: GameState }) {
   const free = Object.values(state.players).filter(p => p.role === 'staff' && !p.teamId);
   const [pid, setPid] = useState(''); const [tid, setTid] = useState(state.teams[0]?.id ?? ''); const [msg, setMsg] = useState('');
