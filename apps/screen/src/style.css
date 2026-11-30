@@ -23,7 +23,7 @@ html,body,#root{margin:0;height:100%;background:#1a1a1a;overflow:hidden;font-fam
 .lobbyrow{display:flex;gap:40px;align-items:center}.joined{max-width:520px;display:flex;flex-wrap:wrap;gap:10px}
 .lobby img{background:#fff;padding:10px;border-radius:15px;box-shadow:0 5px 0 var(--acc) inset,0 4px 16px #0002}
 .chip{display:inline-block;padding:6px 14px;border-radius:99px;background:#ffffff20;border:2px solid #ffffff30;margin:3px;font-size:18px}.chip.on{background:var(--acc);border-color:var(--acc);color:var(--fg);font-weight:600}
-.teams{display:flex;gap:30px}.tcol{min-width:220px;min-height:300px;border:4px solid;border-radius:18px;padding:12px;background:#0006}
+.teams{display:flex;gap:30px;flex-wrap:wrap;justify-content:center}.tcol{min-width:220px;min-height:300px;border:4px solid;border-radius:18px;padding:12px;background:#0006}
 .pop{animation:pop .4s ease-out;font-size:26px;padding:4px}@keyframes pop{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
 .banner{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);background:#fffffff2;color:var(--fg);border:4px solid var(--acc);border-radius:18px;padding:12px 28px;font-size:30px;z-index:6;box-shadow:0 6px 20px #0004}
 .toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);background:#fffffff5;color:var(--fg);border-radius:15px;box-shadow:0 5px 0 var(--acc) inset,0 4px 16px #0004;padding:12px 24px;font-size:26px;z-index:8}.toast.big{font-size:30px;top:120px}

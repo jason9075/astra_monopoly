@@ -110,6 +110,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       const err = settings.apply(msg.patch);
       if (err) return ack?.({ ok: false, error: err });
       console.log('[settings] updated', msg.patch);
+      game.applyLobbySettings();
       ack?.({ ok: true, settings: settings.view() });
     });
     const hostAction = (ev: string, build: (msg: any) => Action | null) =>

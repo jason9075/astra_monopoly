@@ -56,6 +56,8 @@ export interface CharacterConfig { id: string; name: string; emoji: string; tagl
 
 export interface GameConfig {
   startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
+  /** teams a new game starts with (2–5, default 3); changed in the lobby it applies right away */
+  teamCount?: number;
   /** team turns (one roll each) per day; unset = one round of every team. A day closes the daily candle,
    *  moves the market and resets Gary's once-a-day trade. */
   turnsPerDay?: number;

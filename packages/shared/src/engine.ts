@@ -1,5 +1,5 @@
 import type {
-  Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, ReduceResult, Sector, Tile,
+  Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, ReduceResult, Sector, Team, Tile,
 } from './types';
 import { SECTORS } from './types';
 import { Rng } from './rng';
@@ -16,7 +16,17 @@ const TEAM_META = [
   { id: 'red', name: '紅隊', color: '#e5484d' },
   { id: 'blue', name: '藍隊', color: '#3e63dd' },
   { id: 'green', name: '綠隊', color: '#30a46c' },
-];
+  { id: 'yellow', name: '黃隊', color: '#f5a524' },
+  { id: 'purple', name: '紫隊', color: '#8e4ec6' },
+] as const;
+export const MIN_TEAMS = 2;
+export const MAX_TEAMS = TEAM_META.length;
+
+/** The empty teams a new game starts with: `game.teamCount` of them (default 3, clamped to 2–5). */
+export function initialTeams(g: GameConfig): Team[] {
+  const n = Math.min(MAX_TEAMS, Math.max(MIN_TEAMS, Math.round(g.teamCount ?? 3)));
+  return TEAM_META.slice(0, n).map(t => ({ ...t, position: 0 }));
+}
 const zeroShares = (): Record<Sector, number> => ({ TECH: 0, FIN: 0, SHIP: 0, ENERGY: 0, TOUR: 0 });
 
 export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
@@ -46,7 +56,7 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
   const other = cfg.cards.filter(c => c.tone !== 'good').map(c => c.id);
   return {
     phase: 'LOBBY', step: 0, round: 0, currentTeam: 0, rollerId: null,
-    players, teams: TEAM_META.map(t => ({ ...t, position: 0 })),
+    players, teams: initialTeams(g),
     properties: cfg.board.filter(t => t.type === 'land').map(t => ({ tileId: t.id, teamId: null, ownerId: null, level: 0, invested: 0 })),
     stocks, deckGood: rng.shuffle(good), deckOther: rng.shuffle(other), rngState: rng.state,
     pending: { kind: 'none' }, minigame: null, lastCard: null,

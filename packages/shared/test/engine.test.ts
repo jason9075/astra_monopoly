@@ -102,6 +102,19 @@ describe('setup', () => {
     expect(s.players.gary.teamId).toBeNull();
     expect(s.players.gary.cash).toBe(100000);
   });
+
+  it('game.teamCount sets how many teams the draw deals into (clamped to 2–5)', () => {
+    const withTeams = (n: number) => ({ ...cfg, game: { ...cfg.game, teamCount: n } });
+    for (const n of [2, 5]) {
+      let s = initState(withTeams(n), 1);
+      expect(s.teams).toHaveLength(n);
+      s = reduce(s, { type: 'host:start' }, withTeams(n)).state;
+      s = reduce(s, { type: 'host:drawTeams' }, withTeams(n)).state;
+      for (const t of s.teams) expect(Object.values(s.players).some(p => p.teamId === t.id)).toBe(true);
+    }
+    expect(initState(withTeams(9), 1).teams).toHaveLength(5);
+    expect(initState(withTeams(1), 1).teams).toHaveLength(2);
+  });
 });
 
 describe('formulas', () => {

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { initState, reduce, snapshotFor } from '@astra/shared';
+import { initState, initialTeams, reduce, snapshotFor } from '@astra/shared';
 import type { Action, Config, Fx, GameState } from '@astra/shared';
 import type { Store } from './store.js';
 
@@ -107,6 +107,19 @@ export class Game {
     const prev = this.state.players;
     this.state = initState(this.cfg);
     for (const p of Object.values(this.state.players)) p.connected = prev[p.id]?.connected ?? false;
+    this.persist();
+    this.out.broadcastState(v => snapshotFor(this.state, v));
+  }
+
+  /**
+   * Settings changed: a game still in the lobby has no team assignments yet, so it takes the new
+   * team count right away instead of waiting for the next game.
+   */
+  applyLobbySettings() {
+    if (this.state.phase !== 'LOBBY') return;
+    const teams = initialTeams(this.cfg.game);
+    if (teams.length === this.state.teams.length) return;
+    this.state = { ...this.state, teams, currentTeam: 0 };
     this.persist();
     this.out.broadcastState(v => snapshotFor(this.state, v));
   }

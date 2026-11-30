@@ -20,6 +20,8 @@ const SECTOR_LABEL: Record<Sector, string> = { TECH: '💻 科技', FIN: '🏦 �
 
 /** Everything the host settings page can change. hostPin is deliberately not here. */
 export const SETTINGS: SettingDef[] = [
+  { path: 'teamCount', group: '隊伍', label: '隊伍數', min: 2, max: 5, step: 1, nextGame: true,
+    hint: '大廳階段改了立即生效;遊戲進行中改的話下一局才會套用' },
   { path: 'turnsPerDay', group: '節奏', label: '每幾回合過一天', min: 1, max: 100, step: 1,
     hint: '一回合 = 一組擲一次骰。換日時 K 線收一根、股市結算一次,Gary 每天只能出手一次' },
   { path: 'buyDecisionSeconds', group: '節奏', label: '買地決策秒數', min: 5, max: 120, step: 1 },

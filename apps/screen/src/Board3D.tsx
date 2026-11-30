@@ -269,7 +269,7 @@ function useArrests(state: GameState, fx: TimedFx[], out: MutableRefObject<Arres
         const key = `${f.t0}-${id}`, p = state.players[id];
         const ti = state.teams.findIndex(t => t.id === p?.teamId);
         if (seen.includes(key) || ti < 0) continue;
-        out.current.push({ key, player: id, team: p.teamId!, kind: e.type as Arrest['kind'], start: f.t0, pos: onTile(state.teams[ti].position, -0.28, (ti - 1) * 0.5) });
+        out.current.push({ key, player: id, team: p.teamId!, kind: e.type as Arrest['kind'], start: f.t0, pos: onTile(state.teams[ti].position, -0.28, laneOf(ti, state.teams.length)) });
       }
     }
   }
@@ -278,6 +278,8 @@ function useArrests(state: GameState, fx: TimedFx[], out: MutableRefObject<Arres
 }
 
 const ease = (u: number) => u * u * (3 - 2 * u);
+/** Sideways slot of team `ti` of `n` on a shared tile, centred; tighter past 3 teams so 5 still fit. */
+const laneOf = (ti: number, n: number) => (ti - (n - 1) / 2) * (n > 3 ? 0.35 : 0.5);
 function ArrestVan({ a }: { a: Arrest }) {
   const g = useRef<THREE.Group>(null!);
   useFrame(() => {
@@ -328,7 +330,7 @@ function Pieces({ state, fx, arrestsRef }: { state: GameState; fx: TimedFx[]; ar
     if (busy.some(a => a.team === team.id)) return;
     const idx = tileFor(team.id, team.position);
     // teams sharing a tile stand side by side along the road, on the park side of the tile
-    const pos = onTile(idx, -0.28, (ti - 1) * 0.5);
+    const pos = onTile(idx, -0.28, laneOf(ti, state.teams.length));
     // whose turn it is: the next roller steps up and looks into the camera; once they roll, the dice
     // throw plays (the roll makes them the rep, so the same model carries on into the walk)
     const mine = ti === state.currentTeam;
