@@ -29,6 +29,7 @@ export function App() {
   const gift = live(fx, 'fx:gift', now, 3000);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
+  const newDay = live(fx, 'fx:newDay', now, DAY_OPEN_MS);
   const team = state.teams[state.currentTeam];
   const settled = state.phase === 'SETTLEMENT';
 
@@ -57,6 +58,7 @@ export function App() {
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🪙 Gary 施捨 <Gf v={gift.amount} /> 給 {state.teams.find(t => t.id === gift.to)?.name ?? state.players[gift.to]?.name}!</div>}
+      {newDay && !settled && <DayOpen key={newDay.t0} state={state} />}
       {state.news && <NewsFlash key={state.step} news={state.news} hostOk={hostOk} />}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
@@ -99,6 +101,30 @@ function StockBoard({ state }: { state: GameState }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+const DAY_OPEN_MS = 5000;
+
+/**
+ * A new day just started: the market opens with the day's moves already applied, so show each
+ * sector against yesterday's close (the previous daily candle). Non-blocking; fades by itself.
+ */
+function DayOpen({ state }: { state: GameState }) {
+  return (
+    <div className="dayopen">
+      <div className="dayhead">☀️ 第 {state.round + 1} 天 · 股市開盤!</div>
+      <div className="daymoves">{SECTORS.map(s => {
+        const st = state.stocks[s], c = st.candles ?? [];
+        const prev = c.length > 1 ? c[c.length - 2].c : st.history[0];
+        const pct = ((st.price - prev) / prev) * 100;
+        return (
+          <span key={s} className={pct >= 0 ? 'up' : 'down'}>
+            <b style={{ color: SECTOR_COLOR[s] }}>{SECTOR_NAME[s]}</b> {fmt(st.price)} {pct >= 0 ? '▲' : '▼'}{fmtPct(pct)}
+          </span>
+        );
+      })}</div>
     </div>
   );
 }
