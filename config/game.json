@@ -3,7 +3,6 @@
   "family": { "startCash": 10000 },
   "salary": 1000,
   "hospitalFee": 500,
-  "buyDecisionSeconds": 15,
   "teamCount": 3,
   "turnsPerDay": 15,
   "macroChance": 0.3,

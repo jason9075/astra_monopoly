@@ -54,7 +54,7 @@ export type FamilyStyle = 'tariff' | 'momentum' | 'tech' | 'meme' | 'follower' |
 export interface CharacterConfig { id: string; name: string; emoji: string; tagline: string; style: FamilyStyle; favorite: Sector[]; activity: number }
 
 export interface GameConfig {
-  startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
+  startCash: number; salary: number; hospitalFee: number;
   /** teams a new game starts with (2–5, default 3); changed in the lobby it applies right away */
   teamCount?: number;
   /** team turns (one roll each) per day; unset = one round of every team. A day closes the daily candle,
@@ -164,10 +164,10 @@ export type Action =
   | { type: 'host:pause' } | { type: 'host:resume' } | { type: 'host:settle' }
   | { type: 'turn:roll'; playerId: string; step: number }
   | { type: 'anim:done'; step: number; phase: Phase }
-  | { type: 'land:buy'; playerId: string; step: number }
+  /** `buyerId`: the roller names the teammate who pays and owns it (default: the sender) */
+  | { type: 'land:buy'; playerId: string; step: number; buyerId?: string }
   | { type: 'land:pass'; playerId: string; step: number }
   | { type: 'land:upgrade'; playerId: string; step: number }
-  | { type: 'land:timeout'; step: number }
   | { type: 'stock:trade'; playerId: string; sector: Sector; qty: number }
   | { type: 'boss:trade'; playerId: string; sector: Sector; amount: number; side: 'buy' | 'sell' }
   | { type: 'boss:gift'; playerId: string; to: string; amount: number }

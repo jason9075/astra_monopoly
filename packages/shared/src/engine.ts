@@ -285,15 +285,13 @@ function resolveLanding(c: Ctx) {
     const price = tile.price!;
     if (!prop.teamId) {
       s.pending = { kind: 'buy', tileId: tile.id, price, allowProxy: roller.cash < price || roller.cash < 0 };
-      setPhase(c, 'BUY_DECISION');
-      c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
+      setPhase(c, 'BUY_DECISION'); // no time limit: the roller (or the host) decides
     } else if (prop.teamId === curTeam(s).id) {
       const owner = prop.ownerId ? s.players[prop.ownerId] : null;
       const cost = Math.floor(price * g.upgradeCostRate);
       if (owner && owner.status === 'active' && prop.level < g.maxLevel && owner.cash >= cost && owner.cash >= 0) {
         s.pending = { kind: 'upgrade', tileId: tile.id, cost, deciderId: owner.id };
         setPhase(c, 'BUY_DECISION');
-        c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
       } else endTurn(c);
     } else payRent(c, tile);
   } else if (tile.type === 'event') promptCard(c);
@@ -550,8 +548,7 @@ function run(c: Ctx, a: Action) {
     case 'host:resume': {
       if (s.phase !== 'PAUSED' || !s.pausedFrom) fail('not paused');
       const from = s.pausedFrom; delete s.pausedFrom; setPhase(c, from);
-      if (from === 'BUY_DECISION') c.fx.push({ type: 'fx:buyPrompt', duration: secs(g.buyDecisionSeconds * 1000) });
-      else if (['MOVING', 'CARD', 'END_TURN', 'TEAM_DRAW'].includes(from))
+      if (['MOVING', 'CARD', 'END_TURN', 'TEAM_DRAW'].includes(from))
         c.fx.push({ type: 'fx:resume', duration: 600, phase: from });
       return;
     }
@@ -581,9 +578,14 @@ function run(c: Ctx, a: Action) {
     case 'land:buy': {
       const pd = s.pending;
       if (s.phase !== 'BUY_DECISION' || pd.kind !== 'buy' || a.step !== s.step) fail('nothing to buy');
-      const p = s.players[a.playerId];
-      if (!p || p.role !== 'staff' || p.teamId !== curTeam(s).id || p.status !== 'active') fail('not on this team');
-      if (p.id !== s.rollerId && !pd.allowProxy) fail('only roller can decide');
+      const onTeam = (x: Player | undefined): x is Player => !!x && x.role === 'staff' && x.teamId === curTeam(s).id && x.status === 'active';
+      const actor = s.players[a.playerId];
+      if (!onTeam(actor)) fail('not on this team');
+      // the roller may name any active teammate to pay for (and own) the land; without a name it's the actor
+      if (a.buyerId && actor.id !== s.rollerId) fail('only roller can pick the buyer');
+      const p = a.buyerId ? s.players[a.buyerId] : actor;
+      if (!onTeam(p)) fail('buyer not on this team');
+      if (actor.id !== s.rollerId && !pd.allowProxy) fail('only roller can decide');
       if (p.cash < 0 || p.cash < pd.price) fail('insufficient cash');
       p.cash -= pd.price;
       const prop = propOf(s, pd.tileId);
@@ -623,10 +625,6 @@ function run(c: Ctx, a: Action) {
       const pd = s.pending;
       if (s.phase !== 'BUY_DECISION' || pd.kind !== 'upgrade') fail('nothing to upgrade');
       return run(c, { type: 'land:upgrade', playerId: pd.deciderId, step: s.step });
-    }
-    case 'land:timeout': {
-      if (s.phase !== 'BUY_DECISION' || a.step !== s.step) return;
-      endTurn(c); return;
     }
     case 'land:upgrade': {
       const pd = s.pending;

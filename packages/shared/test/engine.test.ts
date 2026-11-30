@@ -57,7 +57,7 @@ describe('命運 cards and market news', () => {
     s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news).state;
     let g = 0;
     while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
-      const r = s.phase === 'BUY_DECISION' ? reduce(s, { type: 'land:timeout', step: s.step }, news)
+      const r = s.phase === 'BUY_DECISION' ? reduce(s, { type: 'host:pass' }, news)
         : s.phase === 'MINIGAME' ? { state: tickMini(s, 100), fx: [] } : reduce(s, adv(s), news);
       s = r.state; fx.push(...r.fx);
     }
@@ -84,7 +84,7 @@ describe('命運 cards and market news', () => {
     while (s.round < 10 && g++ < 5000) {
       if (s.news) { days.push(s.lastMacroRound!); s = reduce(s, { type: 'host:newsClose' }, news).state; continue; }
       const r = s.phase === 'WAIT_ROLL' ? reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news)
-        : s.phase === 'BUY_DECISION' ? reduce(s, { type: 'land:timeout', step: s.step }, news)
+        : s.phase === 'BUY_DECISION' ? reduce(s, { type: 'host:pass' }, news)
         : s.phase === 'MINIGAME' ? { state: tickMini(s, 100), fx: [] } : reduce(s, adv(s), news);
       s = r.state;
     }
@@ -208,7 +208,7 @@ function finishTurn(s: GameState) {
   let g = 0;
   while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
     if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
-    else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
+    else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, cfg).state;
     else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
   }
   return s;
@@ -229,7 +229,7 @@ function playGame(seed: number, turns: number) {
       const who = p.kind === 'upgrade' ? p.deciderId : s.rollerId!;
       a = brng.next() < 0.7 ? { type: p.kind === 'upgrade' ? 'land:upgrade' : 'land:buy', playerId: who, step: s.step } as Action : { type: 'land:pass', playerId: who, step: s.step };
       const r0 = reduce(s, a, cfg);
-      if (r0.error) a = { type: 'land:timeout', step: s.step };
+      if (r0.error) a = { type: 'host:pass' };
     } else if (s.phase === 'MINIGAME') {
       if (s.minigame!.started === false) { s = reduce(s, { type: 'host:miniStart' }, cfg).state; continue; }
       const m = s.minigame!;
@@ -270,7 +270,7 @@ describe('full game simulation', () => {
       let g = 0;
       while (s.phase !== 'SETTLEMENT' && g++ < 50) {
         if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
-        else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
+        else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, cfg).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
       expect(s.phase).toBe('SETTLEMENT');
@@ -297,7 +297,7 @@ describe('full game simulation', () => {
       let g = 0;
       while (s.phase !== 'WAIT_ROLL' && g++ < 20) {
         if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
-        else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, cfg).state;
+        else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, cfg).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
       if (i === 0) expect(s.players[p.id].status).toBe('jail');
@@ -607,7 +607,7 @@ describe('manual teams', () => {
       let g = 0;
       while (s.phase !== 'WAIT_ROLL' && s.phase !== 'SETTLEMENT' && g++ < 30) {
         if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = step(s, adv(s)).state;
-        else if (s.phase === 'BUY_DECISION') s = step(s, { type: 'land:timeout', step: s.step }).state;
+        else if (s.phase === 'BUY_DECISION') s = step(s, { type: 'host:pass' }).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 60);
         for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
       }
@@ -628,6 +628,40 @@ describe('manual teams', () => {
     s = step(s, { type: 'host:assign', playerId: 'kelly', teamId: 'red' }).state;
     expect(teamMembers(s, 'red').map(p => p.id)).toEqual(['jonas', 'kelly']);
     expect(reduce(s, { type: 'host:assign', playerId: 'kelly', teamId: 'blue' }, cfg).error).toBe('already on a team');
+  });
+});
+
+describe('buy decision', () => {
+  /** Land the current team's roller on the first unowned land tile. */
+  function atLand(seed: number) {
+    let s = start(seed);
+    const team = s.teams[s.currentTeam];
+    const [roller, mate] = teamMembers(s, team.id);
+    const tile = cfg.board.find(t => t.type === 'land')!;
+    s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: tile.id };
+    s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, cfg).state;
+    return { s, roller, mate, tile };
+  }
+  it('has no time limit: nothing ends the decision but a choice', () => {
+    const { s } = atLand(31);
+    expect(s.phase).toBe('BUY_DECISION');
+    expect(reduce(s, { type: 'land:timeout' as any, step: s.step }, cfg).state.phase).toBe('BUY_DECISION');
+  });
+  it('the roller can name a teammate who pays and owns the land', () => {
+    const { s, roller, mate, tile } = atLand(32);
+    const before = s.players[mate.id].cash;
+    const r = reduce(s, { type: 'land:buy', playerId: roller.id, buyerId: mate.id, step: s.step }, cfg);
+    expect(r.error).toBeUndefined();
+    expect(r.state.players[mate.id].cash).toBe(before - tile.price!);
+    expect(r.state.properties.find(p => p.tileId === tile.id)!.ownerId).toBe(mate.id);
+  });
+  it('only the roller names a buyer, and only a teammate who can pay', () => {
+    const { s, roller, mate } = atLand(33);
+    const other = Object.values(s.players).find(p => p.role === 'staff' && p.teamId && p.teamId !== roller.teamId)!;
+    expect(reduce(s, { type: 'land:buy', playerId: mate.id, buyerId: mate.id, step: s.step }, cfg).error).toBe('only roller can pick the buyer');
+    expect(reduce(s, { type: 'land:buy', playerId: roller.id, buyerId: other.id, step: s.step }, cfg).error).toBe('buyer not on this team');
+    s.players[mate.id].cash = 0;
+    expect(reduce(s, { type: 'land:buy', playerId: roller.id, buyerId: mate.id, step: s.step }, cfg).error).toBe('insufficient cash');
   });
 });
 
@@ -721,7 +755,7 @@ describe('daily prices', () => {
       s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, quiet).state;
       let g = 0;
       while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
-        if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'land:timeout', step: s.step }, quiet).state;
+        if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, quiet).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
         else s = reduce(s, adv(s), quiet).state;
       }

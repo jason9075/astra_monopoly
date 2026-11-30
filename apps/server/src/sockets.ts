@@ -160,7 +160,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       });
     playerAction('turn:roll', (playerId, m) => ({ type: 'turn:roll', playerId, step: Number(m.step) }));
     playerAction('card:reveal', playerId => ({ type: 'card:reveal', playerId })); // the roller flips their own card
-    playerAction('land:buy', (playerId, m) => ({ type: 'land:buy', playerId, step: Number(m.step) }));
+    playerAction('land:buy', (playerId, m) => ({ type: 'land:buy', playerId, step: Number(m.step), ...(m.buyerId ? { buyerId: String(m.buyerId) } : {}) }));
     playerAction('land:pass', (playerId, m) => ({ type: 'land:pass', playerId, step: Number(m.step) }));
     playerAction('land:upgrade', (playerId, m) => ({ type: 'land:upgrade', playerId, step: Number(m.step) }));
     playerAction('stock:trade', (playerId, m) => ({ type: 'stock:trade', playerId, sector: m.sector, qty: Math.trunc(Number(m.qty)) }));

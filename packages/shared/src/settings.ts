@@ -24,7 +24,6 @@ export const SETTINGS: SettingDef[] = [
     hint: '大廳階段改了立即生效;遊戲進行中改的話下一局才會套用' },
   { path: 'turnsPerDay', group: '節奏', label: '每幾回合過一天', min: 1, max: 100, step: 1,
     hint: '一回合 = 一組擲一次骰。換日時 K 線收一根、股市結算一次,Gary 每天只能出手一次' },
-  { path: 'buyDecisionSeconds', group: '節奏', label: '買地決策秒數', min: 5, max: 120, step: 1 },
 
   { path: 'startCash', group: '金錢', label: '員工起始 GF', min: 0, max: 1_000_000, step: 500, nextGame: true },
   { path: 'family.startCash', group: '金錢', label: 'AI 名人起始 GF', min: 0, max: 1_000_000, step: 500, nextGame: true },

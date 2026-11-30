@@ -88,34 +88,61 @@ export function App() {
   );
 }
 
-function useCountdown(deadline: number) {
-  const [, tick] = useState(0);
-  useEffect(() => { const i = setInterval(() => tick(x => x + 1), 250); return () => clearInterval(i); }, []);
-  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-}
+const BUY_ERR: Record<string, string> = { 'insufficient cash': '現金不足', 'buyer not on this team': '這位隊友現在不能出錢', 'nothing to buy': '已經決定了' };
 
+/**
+ * Buy / upgrade decision, no time limit. Buying: the roller picks which active teammate pays for and
+ * owns the land (themselves by default). Upgrading: only the owner decides.
+ */
 function BuyBox({ state, player }: { state: GameState; player: Player }) {
   const pd = state.pending as any;
-  const [deadline] = useState(() => Date.now() + 15000);
-  const left = useCountdown(deadline);
   const tile = pd.tileId;
   const isUpgrade = pd.kind === 'upgrade';
   const decider = isUpgrade ? pd.deciderId : state.rollerId;
   const roller = state.players[state.rollerId!];
-  const price = isUpgrade ? pd.cost : pd.price;
+  const price: number = isUpgrade ? pd.cost : pd.price;
   const mine = player.id === decider;
   const canProxy = !isUpgrade && pd.allowProxy && player.teamId === roller.teamId && player.status === 'active';
-  const afford = player.cash >= price && player.cash >= 0;
-  if (!mine && !canProxy) return <div className="card"><h2>{isUpgrade ? '升級決策中' : '買地決策中'}</h2><div className="mut">{state.players[decider].name} 正在決定…</div></div>;
+  const affords = (p: Player) => p.cash >= price && p.cash >= 0;
+  const mates = teamMembers(state, roller.teamId!).filter(p => p.status === 'active');
+  const [buyer, setBuyer] = useState<string>(() => (affords(player) ? player : mates.find(affords) ?? player).id);
+  const [msg, setMsg] = useState('');
+  const act = async (ev: string, extra: Record<string, unknown> = {}) => {
+    const r = await send(ev, { step: state.step, ...extra });
+    setMsg(r.ok ? '' : BUY_ERR[r.error!] ?? r.error!);
+  };
+  if (!mine && !canProxy) return <div className="card"><h2>{isUpgrade ? '升級決策中' : '買地決策中'}</h2><div className="mut">{state.players[decider].name} 正在決定{isUpgrade ? '' : '(可以指定由哪位隊友出錢)'}…</div></div>;
+  if (isUpgrade || !mine) {
+    const afford = affords(player);
+    return (
+      <div className="card">
+        <h2>{isUpgrade ? '升級這塊地?' : `${roller.name} 錢不夠,你要代買嗎?`}</h2>
+        <div className="mut" style={{ textAlign: 'center', marginBottom: 10 }}>格子 #{tile} · <Gf v={price} />{!afford && ' · 現金不足'}</div>
+        <div className="row">
+          <button className="b g" disabled={!afford} onClick={() => act(isUpgrade ? 'land:upgrade' : 'land:buy')}>{isUpgrade ? '升級' : '買下'}</button>
+          {mine && <button className="b r" onClick={() => act('land:pass')}>放棄</button>}
+        </div>
+        {msg && <div className="mut" style={{ color: 'var(--bad)', marginTop: 6 }}>{msg}</div>}
+      </div>
+    );
+  }
+  const chosen = state.players[buyer];
   return (
     <div className="card">
-      <h2>{isUpgrade ? '升級這塊地?' : mine ? '要買這塊地嗎?' : `${roller.name} 錢不夠,你要代買嗎?`}</h2>
-      <div className="timer">{left}</div>
-      <div className="mut" style={{ textAlign: 'center', marginBottom: 10 }}>格子 #{tile} · <Gf v={price} />{!afford && ' · 現金不足'}</div>
-      <div className="row">
-        <button className="b g" disabled={!afford} onClick={() => send(isUpgrade ? 'land:upgrade' : 'land:buy', { step: state.step })}>{isUpgrade ? '升級' : '買下'}</button>
-        {mine && <button className="b r" onClick={() => send('land:pass', { step: state.step })}>放棄</button>}
+      <h2>要買這塊地嗎?</h2>
+      <div className="mut" style={{ textAlign: 'center', marginBottom: 10 }}>格子 #{tile} · <Gf v={price} /></div>
+      <div className="mut">由誰出錢(地產歸他):</div>
+      <div className="buyers">{mates.map(p => (
+        <button key={p.id} className={'buyer' + (buyer === p.id ? ' on' : '')} disabled={!affords(p)} onClick={() => setBuyer(p.id)}>
+          <b>{p.id === player.id ? `${p.name}(我)` : p.name}</b><small><Gf v={p.cash} /></small>
+        </button>
+      ))}</div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="b g" disabled={!chosen || !affords(chosen)} onClick={() => act('land:buy', buyer === player.id ? {} : { buyerId: buyer })}>
+          {chosen && affords(chosen) ? `買下(${chosen.id === player.id ? '我' : chosen.name}出錢)` : '沒人買得起'}</button>
+        <button className="b r" onClick={() => act('land:pass')}>放棄</button>
       </div>
+      {msg && <div className="mut" style={{ color: 'var(--bad)', marginTop: 6 }}>{msg}</div>}
     </div>
   );
 }

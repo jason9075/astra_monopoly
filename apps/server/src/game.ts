@@ -73,11 +73,6 @@ export class Game {
       const step = s.step, phase = s.phase;
       this.later(ms, () => this.dispatch({ type: 'anim:done', step, phase }));
     }
-    const prompt = fx.find(f => f.type === 'fx:buyPrompt');
-    if (prompt) {
-      const step = s.step;
-      this.later(prompt.duration, () => this.dispatch({ type: 'land:timeout', step }));
-    }
   }
   private later(ms: number, fn: () => void) {
     const t = setTimeout(() => { this.timers.delete(t); fn(); }, ms);
@@ -88,8 +83,6 @@ export class Game {
     const s = this.state;
     if (s.phase === 'MOVING' || s.phase === 'CARD' || s.phase === 'END_TURN')
       this.later(1500, () => this.dispatch({ type: 'anim:done', step: s.step, phase: s.phase }));
-    else if (s.phase === 'BUY_DECISION')
-      this.later(this.cfg.game.buyDecisionSeconds * 1000, () => this.dispatch({ type: 'land:timeout', step: s.step }));
     else if (s.phase === 'TEAM_DRAW' && Object.values(s.players).some(p => p.teamId))
       this.later(1500, () => this.dispatch({ type: 'anim:done', step: s.step, phase: 'TEAM_DRAW' }));
   }
