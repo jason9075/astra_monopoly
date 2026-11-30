@@ -56,6 +56,9 @@ export interface CharacterConfig { id: string; name: string; emoji: string; tagl
 
 export interface GameConfig {
   startCash: number; salary: number; hospitalFee: number; buyDecisionSeconds: number;
+  /** team turns (one roll each) per day; unset = one round of every team. A day closes the daily candle,
+   *  moves the market and resets Gary's once-a-day trade. */
+  turnsPerDay?: number;
   /** chance that market news (Config.macro) breaks at the end of a turn; 0 / unset = never */
   macroChance?: number;
   /** no news before this day (round index, 0 = day 1); default 3 */
@@ -129,6 +132,8 @@ export interface GameState {
   deckMacro?: string[];
   /** market news on screen; blocks the next roll until the host presses 繼續 (host:newsClose) */
   news?: NewsShown | null;
+  /** turns played in the current day (only used when game.turnsPerDay is set) */
+  dayTurns?: number;
   /** round the last news broke (for macroGapDays) */
   lastMacroRound?: number;
   rngState: number;

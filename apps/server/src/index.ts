@@ -8,6 +8,7 @@ import { loadConfig } from './config.js';
 import { Store } from './store.js';
 import { Game } from './game.js';
 import { attachSockets } from './sockets.js';
+import { SettingsStore } from './settings.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
@@ -21,6 +22,8 @@ const publicUrl = process.env.PUBLIC_URL?.replace(/\/+$/, '') || undefined;
 
 const cfg = loadConfig(configDir);
 const store = new Store(dataDir);
+// host overrides from the settings page, applied onto cfg.game before anything reads it
+const settings = new SettingsStore(join(dataDir, 'settings.json'), cfg.game);
 
 if (process.argv.includes('--restore-s3')) {
   const ok = await store.restoreFromS3();
@@ -40,7 +43,7 @@ const game = new Game(cfg, store, {
 // Gary's login check (ID card last digits); kept out of git, set in .env / the deploy environment
 const bossPin = process.env.BOSS_PIN?.trim() || undefined;
 if (!bossPin) console.warn('[astra] BOSS_PIN not set: anyone can log in as the boss');
-attachSockets(io, game, cfg, testMode, bossPin);
+attachSockets(io, game, cfg, settings, testMode, bossPin);
 if (testMode) console.log('[astra] TEST MODE: no host PIN, /test.html enabled');
 
 app.get('/healthz', (_q, r) => void r.send('ok'));

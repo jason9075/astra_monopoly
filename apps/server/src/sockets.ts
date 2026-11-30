@@ -3,6 +3,7 @@ import { nextRoller } from '@astra/shared';
 import type { Action, Config } from '@astra/shared';
 import { AutoPlay } from './autoplay.js';
 import type { Game } from './game.js';
+import type { SettingsPatch, SettingsStore } from './settings.js';
 
 type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
 
@@ -10,7 +11,7 @@ type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
  * Socket handlers. `bossPin`: when set, logging in as the boss (first time, or from a new device
  * without its token) must also send it as `pin`.
  */
-export function attachSockets(io: Server, game: Game, cfg: Config, testMode = false, bossPin?: string) {
+export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, testMode = false, bossPin?: string) {
   const auto = testMode ? new AutoPlay(game, cfg, st => io.emit('test:autoState', st)) : null;
   const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
   const isHost = (s: Socket) => s.data.host === true;
@@ -97,6 +98,19 @@ export function attachSockets(io: Server, game: Game, cfg: Config, testMode = fa
     sock.on('host:auth', (msg: { pin?: string }, ack?: Ack) => {
       if (testMode || msg?.pin === cfg.game.hostPin) { sock.data.host = true; ack?.({ ok: true }); }
       else ack?.({ ok: false, error: 'bad pin' });
+    });
+    // settings page: read every tunable, or apply a patch (path → number, null = back to config/game.json)
+    sock.on('host:settings', (_: unknown, ack?: Ack) => {
+      if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+      ack?.({ ok: true, settings: settings.view() });
+    });
+    sock.on('host:settingsSet', (msg: { patch?: SettingsPatch }, ack?: Ack) => {
+      if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+      if (!msg?.patch || typeof msg.patch !== 'object') return ack?.({ ok: false, error: 'bad request' });
+      const err = settings.apply(msg.patch);
+      if (err) return ack?.({ ok: false, error: err });
+      console.log('[settings] updated', msg.patch);
+      ack?.({ ok: true, settings: settings.view() });
     });
     const hostAction = (ev: string, build: (msg: any) => Action | null) =>
       sock.on(ev, (msg: any, ack?: Ack) => {

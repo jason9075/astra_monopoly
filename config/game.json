@@ -4,6 +4,7 @@
   "salary": 1000,
   "hospitalFee": 500,
   "buyDecisionSeconds": 15,
+  "turnsPerDay": 15,
   "macroChance": 0.3,
   "macroStartRound": 3,
   "macroGapDays": 3,

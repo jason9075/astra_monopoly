@@ -1,0 +1,26 @@
+/* Host settings page: a plain scrolling form (style.css locks the body for the 3D screen) */
+html,body,#root{overflow:auto;background:var(--cream2);color:var(--fg)}
+.settings{max-width:860px;margin:0 auto;padding:24px 20px 110px}
+.settings header h1{margin:0 0 6px;font-size:30px;color:var(--navy)}
+.settings .mut{color:var(--mut);font-size:14px}
+.settings section{background:var(--card);border-radius:16px;padding:6px 18px 10px;margin-top:18px;box-shadow:0 4px 0 var(--acc) inset,0 2px 10px #0001}
+.settings h2{font-size:18px;margin:14px 0 4px}
+.srow{display:flex;gap:16px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:default}
+.srow:first-of-type{border-top:0}
+.srow.dirty{background:linear-gradient(90deg,var(--cream) 0 4px,transparent 4px)}
+.srow .sl{flex:1;min-width:0;padding-left:10px}
+.srow .sv{display:flex;align-items:center;gap:6px}
+.srow input{width:130px;font-size:17px;padding:7px 10px;border-radius:10px;border:2px solid var(--line);font-family:var(--font);text-align:right}
+.srow input:focus{outline:none;border-color:var(--acc)}
+.srow .unit{width:14px;color:var(--mut)}
+.srow .reset{min-width:96px;font-size:13px;padding:6px 8px;border-radius:8px;border:0;background:#f2f2f2;color:var(--fg);font-family:var(--font);cursor:pointer;text-align:left}
+.srow .reset:disabled{opacity:.4;cursor:default}
+.tag{display:inline-block;margin-left:8px;font-size:12px;font-weight:700;background:var(--peach);color:var(--cta-d);border-radius:99px;padding:1px 8px;vertical-align:2px}
+.settings footer{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:12px 24px;background:#fffffff2;border-top:3px solid var(--acc)}
+.settings footer .ok{color:var(--down);font-weight:600;margin-right:auto}
+.settings footer .err{color:var(--red);font-weight:600;margin-right:auto}
+.settings footer .startbtn{margin:0}
+.settings footer .startbtn:disabled{opacity:.45}
+.settings footer .ghost{color:var(--fg);font-size:16px;padding:10px 18px;border-radius:12px;border:2px solid var(--line);background:#fff;font-family:var(--font);cursor:pointer}
+.settings footer .ghost:disabled{opacity:.45}
+@media (max-width:600px){.srow{flex-direction:column;align-items:stretch}.srow .sl{padding-left:6px}}

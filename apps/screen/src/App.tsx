@@ -267,6 +267,7 @@ function HostPanel({ state }: { state: GameState }) {
             {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('settle')}>🏁 結算</button>}
             {p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
+            <a className="hlink" href="/settings.html" target="_blank" rel="noopener">⚙️ 遊戲設定</a>
             {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
             {!['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(p) && <AddLatecomer state={state} />}
           </>

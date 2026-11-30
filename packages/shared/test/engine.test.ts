@@ -726,8 +726,9 @@ describe('event card reveal', () => {
 });
 
 describe('daily prices', () => {
-  it('prices only drift when a new day opens (cards and Gary aside)', () => {
-    const quiet: Config = { ...cfg, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
+  // unset = one full round of the three teams; otherwise exactly game.turnsPerDay team turns
+  it.each([[undefined, 6], [6, 3]] as const)('prices only drift when a new day opens (turnsPerDay %s → %i days in 18 turns)', (turnsPerDay, wantDays) => {
+    const quiet: Config = { ...cfg, game: { ...cfg.game, turnsPerDay }, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
     let s = initState(quiet, 31);
     s = reduce(s, { type: 'host:start' }, quiet).state;
     s = reduce(s, { type: 'host:drawTeams' }, quiet).state;
@@ -746,8 +747,8 @@ describe('daily prices', () => {
       if (s.round === round) expect(snap()).toBe(before);      // same day: frozen
       else { days++; if (snap() !== before) moved++; }          // new day: the market moved
     }
-    expect(days).toBe(6);
-    expect(moved).toBe(6);
+    expect(days).toBe(wantDays);
+    expect(moved).toBe(wantDays);
   });
 });
 
