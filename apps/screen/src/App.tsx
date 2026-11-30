@@ -4,7 +4,7 @@ import { SECTORS, fmtPct, netWorth, nextRoller, teamMembers } from '@astra/share
 import type { GameState, NewsShown } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
-import { isTestView, send, useScreen, type TimedFx } from './net';
+import { isTestView, send, useProxy, useScreen, type TimedFx } from './net';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 import { MiniView } from './MiniView';
 import { Settlement } from './Settlement';
@@ -316,6 +316,7 @@ function PauseCover({ state }: { state: GameState }) {
 
 function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string }) {
   const [join, setJoin] = useState(false);
+  const proxy = useProxy();
   const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState<'settle' | 'restart' | null>(null);
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   const p = state.phase;
@@ -324,6 +325,7 @@ function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string 
       <button className="hbtn" onClick={() => setOpen(!open)}>⚙ 主持人</button>
       {/* the lobby already shows the QR full screen; afterwards latecomers need it one tap away */}
       {state.phase !== 'LOBBY' && <button className="hbtn" onClick={() => setJoin(true)}>📱 加入 / 上線</button>}
+      {proxy.on && <span className="proxybadge" title={proxy.last}>🤖 離線代打中{proxy.last ? ` · ${proxy.last}` : ''}</span>}
       {join && <JoinModal state={state} publicUrl={publicUrl} onClose={() => setJoin(false)} />}
       {open && (
         <div className="hpanel">
@@ -339,6 +341,9 @@ function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string 
             {p !== 'SETTLEMENT' && p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('settle')}>🏁 結算</button>}
             {p !== 'LOBBY' && <button className="danger" onClick={() => setConfirm('restart')}>🔄 重新開始</button>}
             <button onClick={() => { if (window.confirm('從最後存檔還原?')) act('host:restore'); }}>↩ 還原存檔</button>
+            <button className={proxy.on ? 'on' : ''} onClick={async () => { const r = await proxy.toggle(); if (!r.ok) setMsg(r.error ?? '失敗'); }}
+              title="開啟後,輪到沒連線的玩家時由系統自動擲骰、翻牌、決定買地、玩小遊戲">
+              🤖 離線自動代打:{proxy.on ? '開' : '關'}</button>
             <a className="hlink" href="/settings.html" target="_blank" rel="noopener">⚙️ 遊戲設定</a>
             {state.settleRequested && <div className="mut">結算已排程,等本步結束</div>}
             {!['LOBBY', 'TEAM_DRAW', 'SETTLEMENT'].includes(p) && <AddLatecomer state={state} />}

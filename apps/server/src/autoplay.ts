@@ -3,10 +3,15 @@ import type { Action, Config, GameState, Player } from '@astra/shared';
 import type { Game } from './game.js';
 
 export interface AutoOpts { fast: boolean; days: number }
+/** `all`: the test page's bot plays everyone, host included. `offline`: only stands in for players
+ *  whose phone isn't connected (rolls, card flips, buy/upgrade, minigame input); never the host. */
+export type AutoMode = 'all' | 'offline';
 export interface AutoStatus { on: boolean; fast: boolean; days: number; actions: number; last: string }
 
 const DECIDE_MS = 1200;   // a "human" beat before rolling / deciding, so the main screen can be followed
 const RULES_MS = 2500;    // how long the minigame rules stay up before the bot host presses start
+// offline mode: give a phone that just dropped (screen lock, Wi-Fi hop) a moment to reconnect first
+const OFFLINE_GRACE_MS = 3000;
 
 /**
  * Test-mode bot: plays every phone and Gary straight through the reducer (same rules as real input).
@@ -22,7 +27,13 @@ export class AutoPlay {
   private phaseSince = 0;
   private campaign: { sec: (typeof SECTORS)[number]; side: 'buy' | 'sell'; left: number } | null = null;
 
-  constructor(private game: Game, private cfg: Config, private notify: (st: AutoStatus) => void) {}
+  constructor(private game: Game, private cfg: Config, private notify: (st: AutoStatus) => void, private mode: AutoMode = 'all') {}
+
+  /** Whether this bot may act for `pid`: everyone in `all` mode, only disconnected players in `offline`. */
+  private actsFor(pid: string | null | undefined): pid is string {
+    if (!pid) return false;
+    return this.mode === 'all' || this.game.state.players[pid]?.connected === false;
+  }
 
   status(): AutoStatus { return { on: !!this.timer, ...this.opts, actions: this.actions, last: this.last }; }
 
@@ -52,6 +63,7 @@ export class AutoPlay {
     const key = `${s.step}:${s.phase}:${s.minigame?.started ?? ''}`;
     if (key !== this.phaseKey) { this.phaseKey = key; this.phaseSince = Date.now(); }
     const waited = (ms: number) => this.opts.fast || Date.now() - this.phaseSince >= ms;
+    if (this.mode === 'offline') return this.tickOffline(s, waited);
 
     this.sideTrades(s);
     // market news holds the next roll until the host closes it
@@ -83,16 +95,37 @@ export class AutoPlay {
     }
   }
 
+  /** Only the moves a player's own phone would make, and only for players who aren't connected. */
+  private tickOffline(s: GameState, waited: (ms: number) => boolean) {
+    if (s.news) return; // the host closes market news
+    switch (s.phase) {
+      case 'WAIT_ROLL': {
+        const who = nextRoller(s, s.teams[s.currentTeam].id);
+        if (who && this.actsFor(who.id) && waited(OFFLINE_GRACE_MS)) this.do({ type: 'turn:roll', playerId: who.id, step: s.step }, `${who.name} 離線,代擲骰`);
+        return;
+      }
+      case 'CARD':
+        if (s.pending.kind === 'cardReveal' && this.actsFor(s.rollerId) && waited(OFFLINE_GRACE_MS))
+          this.do({ type: 'card:reveal', playerId: s.rollerId }, `${this.name(s.rollerId)} 離線,代翻事件卡`);
+        return;
+      case 'BUY_DECISION': if (waited(OFFLINE_GRACE_MS)) this.decide(s); return;
+      case 'MINIGAME': this.minigame(s, false); return;
+      default: return;
+    }
+  }
+
   private decide(s: GameState) {
     const pd = s.pending;
     if (pd.kind === 'upgrade') {
+      if (!this.actsFor(pd.deciderId)) return;
       if (this.rng.next() < 0.6) this.do({ type: 'land:upgrade', playerId: pd.deciderId, step: s.step }, `${this.name(pd.deciderId)} 升級`);
       else this.do({ type: 'land:pass', playerId: pd.deciderId, step: s.step }, `${this.name(pd.deciderId)} 不升級`);
       return;
     }
-    if (pd.kind !== 'buy' || !s.rollerId) return;
+    if (pd.kind !== 'buy' || !this.actsFor(s.rollerId)) return;
     const roller = s.players[s.rollerId];
-    const team = Object.values(s.players).filter(p => p.teamId === roller.teamId && p.status === 'active');
+    // offline mode never spends an online teammate's money for them
+    const team = Object.values(s.players).filter(p => p.teamId === roller.teamId && p.status === 'active' && this.actsFor(p.id));
     // roller buys when it leaves a cushion; a short roller gets bailed out by the richest teammate
     let buyer: Player | undefined;
     if (roller.cash >= pd.price * 1.3 && this.rng.next() < 0.8) buyer = roller;
@@ -104,12 +137,12 @@ export class AutoPlay {
   private minigame(s: GameState, rulesRead: boolean) {
     const m = s.minigame;
     if (!m) return;
-    if (m.started === false) { if (rulesRead) this.do({ type: 'host:miniStart' }, '開始小遊戲'); return; }
+    if (m.started === false) { if (rulesRead && this.mode === 'all') this.do({ type: 'host:miniStart' }, '開始小遊戲'); return; }
     if (this.opts.fast) this.do({ type: 'mg:tick', dt: 0.4 }); // the server ticks too; this just speeds it up
     if (m.elapsed < 0) return;
     const d = m.data;
     const boss = Object.values(s.players).find(p => p.role === 'boss');
-    for (const pid of m.participants) {
+    for (const pid of m.participants.filter(id => this.actsFor(id))) {
       if (m.kind === 'catch') {
         // chase the next coin that will land, a little sloppily
         const coins = (d.coins as any[]).filter(c => !c.done && !c.bomb && m.elapsed >= c.t0 - 0.2).sort((a, b) => a.t0 + a.fall - (b.t0 + b.fall));
@@ -130,7 +163,7 @@ export class AutoPlay {
         for (let i = 0; i < 2 + this.rng.int(3); i++) this.do({ type: 'mg:input', playerId: pid, data: {} });
       }
     }
-    if (m.kind === 'catch' && boss && this.rng.next() < 0.08) this.do({ type: 'boss:bomb', playerId: boss.id, x: 0.1 + this.rng.next() * 0.8 }, 'Gary 丟炸彈 💣');
+    if (m.kind === 'catch' && boss && this.actsFor(boss.id) && this.rng.next() < 0.08) this.do({ type: 'boss:bomb', playerId: boss.id, x: 0.1 + this.rng.next() * 0.8 }, 'Gary 丟炸彈 💣');
   }
 
   /** Background market activity: staff trade a few shares, Gary makes his once-a-day move and hands out the odd red envelope. */

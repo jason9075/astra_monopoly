@@ -7,6 +7,17 @@ export const send = (ev: string, msg: any = {}) =>
   new Promise<{ ok: boolean; error?: string }>(res => socket.timeout(5000).emit(ev, msg, (e: any, r: any) => res(e ? { ok: false, error: 'timeout' } : r)));
 
 export interface TimedFx extends Fx { t0: number }
+
+/** Server's offline stand-in (host switch): on/off and its latest move, pushed on connect and on change. */
+export function useProxy() {
+  const [st, setSt] = useState<{ on: boolean; last: string }>({ on: false, last: '' });
+  useEffect(() => {
+    socket.on('host:proxyState', setSt);
+    return () => { socket.off('host:proxyState', setSt); };
+  }, []);
+  const toggle = () => send('host:proxy', { on: !st.on });
+  return { ...st, toggle };
+}
 const PIN_KEY = 'astra.hostPin';
 const loadPin = () => { try { return localStorage.getItem(PIN_KEY) ?? ''; } catch { return ''; } };
 const savePin = (p: string) => { try { localStorage.setItem(PIN_KEY, p); } catch { /* private mode: ask again next time */ } };

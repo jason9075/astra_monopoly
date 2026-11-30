@@ -13,6 +13,8 @@ type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
  */
 export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, bossPin?: string) {
   const auto = new AutoPlay(game, cfg, st => io.emit('test:autoState', st));
+  // host switch: stand in for anyone whose phone isn't connected (off by default, not persisted)
+  const proxy = new AutoPlay(game, cfg, st => io.emit('host:proxyState', { on: st.on, last: st.last }), 'offline');
   const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
   const isHost = (s: Socket) => s.data.host === true;
 
@@ -86,6 +88,8 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     });
     sock.emit('test:autoState', auto.status());
 
+    sock.emit('host:proxyState', { on: proxy.status().on, last: proxy.status().last });
+
     // --- host (PIN protected) ---
     sock.on('host:auth', (msg: { pin?: string }, ack?: Ack) => {
       if (msg?.pin === cfg.game.hostPin) { sock.data.host = true; ack?.({ ok: true }); }
@@ -114,6 +118,12 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
         const err = game.dispatch(a);
         ack?.(err ? { ok: false, error: err } : { ok: true });
       });
+    sock.on('host:proxy', (msg: { on?: boolean }, ack?: Ack) => {
+      if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+      if (msg?.on) proxy.start({ fast: false, days: 0 }); else proxy.stop();
+      console.log(`[proxy] offline stand-in ${msg?.on ? 'on' : 'off'}`);
+      ack?.({ ok: true, on: proxy.status().on });
+    });
     hostAction('host:start', () => ({ type: 'host:start' }));
     hostAction('host:drawTeams', () => ({ type: 'host:drawTeams' }));
     hostAction('host:setTeams', (m: { teams?: { id: string; members: string[] }[] }) =>
