@@ -52,11 +52,6 @@ app.use('/news', express.static(join(configDir, 'news')));
 app.get('/api/config', (_q, r) => void r.json({ publicUrl, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined },
   // test page 特殊一覽: full fate cards and market news (the deck order stays server-side)
   specials: { cards: cfg.cards, macro: cfg.macro ?? [] } }));
-// who's still free to pick on the phone login (claimed characters show whose family they are)
-app.get('/api/characters', (_q, r) => void r.json((cfg.characters ?? []).map(ch => {
-  const p = game.state.players[ch.id];
-  return { ...ch, ai: p?.ai ?? true, familyOf: p?.familyOf ?? null, familyOfName: p?.familyOf ? game.state.players[p.familyOf]?.name : null };
-})));
 const mobileDist = join(root, 'apps/mobile/dist');
 const screenDist = join(root, 'apps/screen/dist');
 if (existsSync(mobileDist)) app.use('/m', express.static(mobileDist));

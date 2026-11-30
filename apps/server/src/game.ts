@@ -31,6 +31,8 @@ export class Game {
     if (saved) { this.state = saved.state; this.tokens = saved.tokens ?? {}; console.log(`[game] restored step ${this.state.step} phase ${this.state.phase}`); }
     else this.state = initState(cfg, seed);
     for (const p of Object.values(this.state.players)) p.connected = false; // sockets are gone after restart
+    // saves from when relatives could claim a celebrity: hand every character back to the AI
+    for (const p of Object.values(this.state.players)) if (p.role === 'family') { p.ai = true; delete (p as { familyOf?: unknown }).familyOf; }
   }
 
   start(tickMs = 100) {

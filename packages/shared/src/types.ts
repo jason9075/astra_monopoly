@@ -13,9 +13,8 @@ export interface Player {
   connected: boolean;
   /** position in the team's roll rotation (set by the draw or the host's manual line-up) */
   seat?: number;
-  /** family characters (role 'family'): emoji avatar, whose relative they are, and whether the AI is playing them */
+  /** celebrity characters (role 'family'): emoji avatar; `ai` is always true for them */
   emoji?: string;
-  familyOf?: string | null;
   ai?: boolean;
 }
 export interface Team {
@@ -49,9 +48,9 @@ export interface NewsShown {
 export interface MacroEvent { id: string; character: string; title: string; text: string; effects: { sector: Sector; pct: number }[] }
 
 export interface PlayerConfig { id: string; name: string; role: 'staff' | 'boss'; avatar: string }
-/** AI trading personality for an unclaimed family character. */
+/** AI trading personality for a celebrity character. */
 export type FamilyStyle = 'tariff' | 'momentum' | 'tech' | 'meme' | 'follower' | 'steady' | 'contrarian' | 'value' | 'inverse';
-/** Celebrity characters for employees' family: they only trade stocks; unclaimed ones are played by the AI. */
+/** Celebrity characters (role 'family'): always played by the AI, they only trade stocks and move the market. */
 export interface CharacterConfig { id: string; name: string; emoji: string; tagline: string; style: FamilyStyle; favorite: Sector[]; activity: number }
 
 export interface GameConfig {
@@ -71,7 +70,7 @@ export interface GameConfig {
   upgradeCostRate: number; diceCount: number;
   /** minigame prize per person by grade; defaults to DEFAULT_MINI_PRIZE */
   minigamePrize?: Record<'S' | 'A' | 'B' | 'C', number>;
-  /** family characters' starting GF (default: startCash) */
+  /** celebrity characters' starting GF (default: startCash) */
   family?: { startCash: number };
   weak: { p0: number; delta: number; pMax: number };
   stock: {
@@ -148,7 +147,7 @@ export interface GameState {
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
   wealth?: { step: number; round: number; values: Record<string, number> }[];
   settleRequested: boolean;
-  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[]; family?: { id: string; name: string; emoji?: string; net: number; familyOf?: string | null; ai?: boolean }[] };
+  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[] };
   log: GameEvent[];
   seq: number;
 }
@@ -160,8 +159,6 @@ export type Action =
   | { type: 'host:start' } | { type: 'host:drawTeams' }
   /** manual line-up: team order = turn order, member order = roll order; empty teams sit out, unlisted staff don't play */
   | { type: 'host:setTeams'; teams: { id: string; members: string[] }[] }
-  /** an employee's family member takes over a celebrity character (it stops being AI-played) */
-  | { type: 'family:claim'; playerId: string; familyOf: string }
   /** add a latecomer without a team to the end of a team's rotation */
   | { type: 'host:assign'; playerId: string; teamId: string }
   | { type: 'host:pause' } | { type: 'host:resume' } | { type: 'host:settle' }

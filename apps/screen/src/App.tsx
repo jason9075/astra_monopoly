@@ -27,7 +27,6 @@ export function App() {
   const buy = live(fx, 'fx:buy', now) ?? live(fx, 'fx:upgrade', now);
   const rumor = live(fx, 'fx:rumor', now, 3000);
   const gift = live(fx, 'fx:gift', now, 3000);
-  const famJoin = live(fx, 'fx:familyJoin', now, 4000);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
   const team = state.teams[state.currentTeam];
@@ -58,7 +57,6 @@ export function App() {
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🪙 Gary 施捨 <Gf v={gift.amount} /> 給 {state.teams.find(t => t.id === gift.to)?.name ?? state.players[gift.to]?.name}!</div>}
-      {famJoin && <div className="toast big">{state.players[famJoin.player]?.emoji} {nameOf(famJoin.player)} 上線了!({nameOf(famJoin.familyOf)} 的家屬,AI 退場)</div>}
       {state.news && <NewsFlash key={state.step} news={state.news} hostOk={hostOk} />}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
@@ -75,9 +73,7 @@ function TopBar({ state, teamName, color }: { state: GameState; teamName: string
 
 function Scoreboard({ state }: { state: GameState }) {
   const staff = Object.values(state.players).filter(p => p.role === 'staff' && p.teamId); // people left out just watch
-  // personal ranking mixes employees with family who picked a character (AI-played ones never show); teams stay staff-only
-  const rows = [...staff, ...Object.values(state.players).filter(p => p.role === 'family' && !p.ai)]
-    .map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
+  const rows = staff.map(p => ({ p, n: net(state, p) })).sort((a, b) => b.n - a.n).slice(0, 3);
   const teams = state.teams.map(t => ({ t, v: staff.filter(p => p.teamId === t.id).reduce((a, p) => a + net(state, p), 0) })).sort((a, b) => b.v - a.v);
   return (
     <div className="panel left">
@@ -92,7 +88,6 @@ function Scoreboard({ state }: { state: GameState }) {
 function StockBoard({ state }: { state: GameState }) {
   return (
     <div className="panel right"><h3>📈 今日股價 · 第 {state.round + 1} 天</h3>
-      <FamilyFeed state={state} />
       {SECTORS.map(s => {
         const st = state.stocks[s], p = st.price;
         const open = st.candles?.[st.candles.length - 1]?.o ?? st.history[0];
@@ -140,8 +135,8 @@ function Lobby({ state, compact, publicUrl }: { state: GameState; compact?: bool
   const [qr, setQr] = useState('');
   const url = `${publicUrl ?? location.origin}/m/`;
   useEffect(() => { QRCode.toDataURL(url, { width: 360, margin: 1 }).then(setQr); }, [url]);
-  // celebrity characters only show once a family member has claimed one (AI-played ones are just noise here)
-  const ps = Object.values(state.players).filter(p => p.role !== 'family' || !p.ai);
+  // celebrity characters are AI-only, so they never count as people to wait for
+  const ps = Object.values(state.players).filter(p => p.role !== 'family');
   if (compact) {
     // test mode: never block the board, host panel or anything underneath
     return <div className="lobby-mini"><b>等待開始</b> · {ps.filter(p => p.connected).length}/{ps.length} 在線 · 到「⚙ 主持人」開始</div>;
@@ -298,19 +293,6 @@ function AddLatecomer({ state }: { state: GameState }) {
       <select value={tid} onChange={e => setTid(e.target.value)}>{state.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
       <button onClick={go}>加入(排最後)</button>{msg && <span className="mut">{msg}</span>}
     </div>
-  );
-}
-
-/** Latest trades by family members who picked a character, so the room sees the relatives moving the market. */
-function FamilyFeed({ state }: { state: GameState }) {
-  // only characters someone picked; the AI's background trades aren't shown
-  const recent = state.log.filter(e => e.kind === 'trade' && !e.ai && state.players[e.player]?.role === 'family' && !state.players[e.player].ai).slice(-3).reverse();
-  if (!recent.length) return null;
-  return (
-    <div className="feed">{recent.map(e => {
-      const p = state.players[e.player];
-      return <div key={e.seq} className="fline"><span>{p.emoji} {p.name}</span> <span className={e.qty > 0 ? 'up' : 'down'}>{e.qty > 0 ? '買' : '賣'}</span> {SECTOR_NAME[e.sector as keyof typeof SECTOR_NAME]} {Math.abs(e.qty)} 股</div>;
-    })}</div>
   );
 }
 

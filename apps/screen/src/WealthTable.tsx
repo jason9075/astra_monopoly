@@ -57,7 +57,7 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
   const w = state.wealth ?? [];
   const tileName = (t: number) => board?.[t]?.name ?? `#${t}`;
   const rows = useMemo(() => {
-    const ps = Object.values(state.players).filter(p => p.role === 'boss' || (p.role === 'family' && !p.ai) || p.teamId);
+    const ps = Object.values(state.players).filter(p => p.role === 'boss' || p.teamId);
     return ps.map(p => {
       const series = w.map(x => x.values[p.id]).filter((v): v is number => typeof v === 'number');
       const start = series[0] ?? 0, final = series[series.length - 1] ?? 0;
@@ -96,11 +96,10 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
           <tbody>
             {sorted.map((r, i) => (
               <Fragment key={r.p.id}>
-                <tr className={'row' + (open === r.p.id ? ' open' : '') + (r.p.role === 'boss' ? ' boss' : '') + (r.p.role === 'family' ? ' fam' : '')} onClick={() => setOpen(open === r.p.id ? null : r.p.id)}>
-                  <td className="mut">{r.p.role === 'boss' ? '👔' : r.p.role === 'family' ? r.p.emoji : i + 1}</td>
+                <tr className={'row' + (open === r.p.id ? ' open' : '') + (r.p.role === 'boss' ? ' boss' : '')} onClick={() => setOpen(open === r.p.id ? null : r.p.id)}>
+                  <td className="mut">{r.p.role === 'boss' ? '👔' : i + 1}</td>
                   <td><b>{r.p.name}</b>{r.p.status !== 'active' && <span className="mut"> {r.p.status === 'jail' ? '🚔' : '🏥'}</span>}</td>
-                  <td>{r.p.role === 'family' ? <span className="mut">{state.players[r.p.familyOf ?? '']?.name} 的家屬</span>
-                    : <><span className="dot" style={{ background: r.team?.color ?? '#888' }} />{r.team?.name ?? '主力'}</>}</td>
+                  <td><span className="dot" style={{ background: r.team?.color ?? '#888' }} />{r.team?.name ?? '主力'}</td>
                   <td className="num">{fmt(r.start)}</td>
                   <td className="num"><b>{fmt(r.final)}</b></td>
                   <td className={'num ' + (r.delta >= 0 ? 'pos' : 'neg')}>{sign(r.delta)}</td>

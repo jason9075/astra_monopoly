@@ -11,32 +11,26 @@ import { BoardMap } from './BoardMap';
 const SECTOR_NAME: Record<Sector, string> = { TECH: '💻 科技', FIN: '🏦 金融', SHIP: '🚢 航運', ENERGY: '⚡ 能源', TOUR: '🍜 觀光餐飲' };
 export const fmt = (n: number) => Math.round(n).toLocaleString();
 
-function Avatar({ p }: { p: { name: string; avatarUrl: string; emoji?: string } }) {
+function Avatar({ p }: { p: { name: string; avatarUrl: string } }) {
   const [bad, setBad] = useState(false);
-  if (p.emoji) return <div className="avatar">{p.name[0]}</div>; // family characters: plain initial, no emoji
   return <div className="avatar">{bad ? p.name[0] : <img src={'/' + p.avatarUrl} onError={() => setBad(true)} />}</div>;
 }
 
-type Character = { id: string; name: string; emoji: string; tagline: string; ai: boolean; familyOf: string | null; familyOfName: string | null };
-
 function Login({ onJoined }: { onJoined: (id: string) => void }) {
   const [players, setPlayers] = useState<{ id: string; name: string; avatar: string; role: string }[]>([]);
-  const [chars, setChars] = useState<Character[]>([]);
-  const [pick, setPick] = useState<Character | null>(null); // family: chosen character, now choosing whose family
   const [err, setErr] = useState('');
   const [boss, setBoss] = useState<string | null>(null); // boss chosen: ask for the ID digits first
   const [pin, setPin] = useState('');
   useEffect(() => {
     fetch('/api/config').then(r => r.json()).then(c => setPlayers(c.players));
-    fetch('/api/characters').then(r => r.json()).then(setChars).catch(() => {});
   }, []);
-  const join = async (id: string, familyOf?: string, bossPin?: string) => {
+  const join = async (id: string, bossPin?: string) => {
     // iOS needs a user gesture to grant motion access (needed for the shake game later)
     try { const D: any = (window as any).DeviceMotionEvent; if (D?.requestPermission) await D.requestPermission(); } catch {}
-    socket.emit('player:join', { playerId: id, familyOf, pin: bossPin }, (r: any) => {
+    socket.emit('player:join', { playerId: id, pin: bossPin }, (r: any) => {
       if (r.ok) { setToken(r.token); onJoined(id); }
       else if (r.error === 'boss pin required') { setBoss(id); setErr(''); }
-      else setErr(({ taken: '這個名字已有人登入', 'already claimed': '這個角色剛被別人選走了', 'game over': '遊戲已結束', 'bad boss pin': '末三碼不對,再試一次' } as any)[r.error] ?? r.error);
+      else setErr(({ taken: '這個名字已有人登入', 'game over': '遊戲已結束', 'bad boss pin': '末三碼不對,再試一次' } as any)[r.error] ?? r.error);
     });
   };
   if (boss) return (
@@ -45,20 +39,9 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
       {err && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>{err}</div>}
       <input className="pin" inputMode="numeric" autoComplete="off" maxLength={3} autoFocus value={pin}
         onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
-        onKeyDown={e => { if (e.key === 'Enter' && pin.length === 3) join(boss, undefined, pin); }} />
-      <button className="b big" style={{ width: '100%', marginTop: 12 }} disabled={pin.length !== 3} onClick={() => join(boss, undefined, pin)}>登入</button>
+        onKeyDown={e => { if (e.key === 'Enter' && pin.length === 3) join(boss, pin); }} />
+      <button className="b big" style={{ width: '100%', marginTop: 12 }} disabled={pin.length !== 3} onClick={() => join(boss, pin)}>登入</button>
       <button className="b" style={{ width: '100%', marginTop: 12 }} onClick={() => { setBoss(null); setPin(''); setErr(''); }}>← 返回</button>
-    </main>
-  );
-  if (pick) return (
-    <main>
-      <div className="card fampick"><h2>{pick.name}</h2><div className="mut">「{pick.tagline}」</div></div>
-      <h2>你是哪位員工的家屬?</h2>
-      {err && <div className="card" style={{ background: '#fff0f0', color: 'var(--bad)', borderColor: '#ffd0d0' }}>{err}</div>}
-      <div className="grid names">
-        {players.filter(p => p.role === 'staff').map(p => <button key={p.id} className="b" style={{ padding: 14, fontSize: 16 }} onClick={() => join(pick.id, p.id)}>{p.name}</button>)}
-      </div>
-      <button className="b" style={{ width: '100%', marginTop: 12 }} onClick={() => { setPick(null); setErr(''); }}>← 換一個角色</button>
     </main>
   );
   return (
@@ -70,16 +53,6 @@ function Login({ onJoined }: { onJoined: (id: string) => void }) {
       <div className="grid names">
         {players.map(p => <button key={p.id} className="b" style={{ padding: 16, fontSize: 17 }} onClick={() => join(p.id)}>{p.name}{p.id === 'gary' ? ' 👔' : ''}</button>)}
       </div>
-      {!!chars.length && <>
-        <h2 style={{ marginTop: 22 }}>👨‍👩‍👧 員工家屬</h2>
-        <div className="mut" style={{ marginBottom: 10 }}>選一位名人角色一起炒股!</div>
-        <div className="grid names">
-          {chars.map(ch => <button key={ch.id} className="b famchar"
-            onClick={() => ch.ai ? setPick(ch) : join(ch.id)}>
-            <b>{ch.name}</b>
-          </button>)}
-        </div>
-      </>}
     </main>
   );
 }
@@ -93,8 +66,7 @@ export function App() {
   const player = state.players[me.playerId];
   if (!player) return <div className="app"><Login onJoined={id => setMe({ playerId: id, connected: true })} /></div>;
   const isBoss = player.role === 'boss';
-  const isFamily = player.role === 'family';
-  const sub = isBoss ? '老闆 · 籌碼' : isFamily ? `${state.players[player.familyOf ?? '']?.name ?? '?'} 的家屬 · 名人角色` : state.teams.find(t => t.id === player.teamId)?.name ?? '尚未分組';
+  const sub = isBoss ? '老闆 · 籌碼' : state.teams.find(t => t.id === player.teamId)?.name ?? '尚未分組';
   return (
     <div className="app">
       {!me.connected && <div className="net">連線中斷,自動重連中…</div>}
@@ -165,7 +137,6 @@ function RollOrder({ state, teamId, me }: { state: GameState; teamId: string; me
 }
 
 function GameTab({ state, player }: { state: GameState; player: Player }) {
-  if (player.role === 'family') return <FamilyGame state={state} player={player} />;
   const team = state.teams[state.currentTeam];
   const roller = nextRoller(state, team.id);
   const myTurn = player.teamId === team.id;
@@ -264,7 +235,7 @@ function MeTab({ state, player }: { state: GameState; player: Player }) {
       <div className="card"><h2>我的資產</h2>
         <div className="row"><span>GF 幣</span><b style={{ textAlign: 'right' }} className={player.cash < 0 ? 'debt' : ''}><Gf v={player.cash} /></b></div>
         <div className="row"><span>股票市值</span><b style={{ textAlign: 'right' }}><Gf v={sv} /></b></div>
-        {player.role !== 'family' && <div className="row"><span>地產({state.properties.filter(x => x.ownerId === player.id).length} 塊)</span><b style={{ textAlign: 'right' }}><Gf v={landValue(state, player)} /></b></div>}
+        <div className="row"><span>地產({state.properties.filter(x => x.ownerId === player.id).length} 塊)</span><b style={{ textAlign: 'right' }}><Gf v={landValue(state, player)} /></b></div>
         <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={netOf(state, player)} /></b></div>
       </div>
       <div className="card"><h2>持股</h2>{SECTORS.map(s => <div className="row" key={s}><span>{SECTOR_NAME[s]}</span><span style={{ textAlign: 'right' }}>{player.shares[s]} 股</span></div>)}</div>
@@ -273,35 +244,8 @@ function MeTab({ state, player }: { state: GameState; player: Player }) {
   );
 }
 
-/** Family members don't roll: they follow the board and trade stocks (股票 tab). */
-function FamilyGame({ state, player }: { state: GameState; player: Player }) {
-  if (state.phase === 'SETTLEMENT') return <Result state={state} player={player} />;
-  // their relative's team landed on a team game: the family plays too
-  if (state.phase === 'MINIGAME' && state.minigame?.participants.includes(player.id)) return <Minigame state={state} player={player} />;
-  const team = state.teams[state.currentTeam];
-  const rel = state.players[player.familyOf ?? ''];
-  return (
-    <>
-      <div className="card fampick"><h2>{player.name}</h2>
-        <div className="mut">{rel?.name} 的家屬 · 名人角色</div></div>
-      <div className="card"><h2>怎麼玩</h2>
-        <div className="mut">你不用擲骰,專心炒股!到「股票」分頁買賣,最後和大家一起比總資產、搶個人排行(不算進隊伍分數)。家人那組踩到「接錢大作戰」或「打老闆地鼠」時,你也會一起上場拿獎金!
-          小心 Gary 主力出手,你的持股也算在他看得到的持股人數裡。</div></div>
-      {!['LOBBY', 'TEAM_DRAW'].includes(state.phase) && team && <div className="card"><div className="mut">現在輪到</div><h2 style={{ color: team.color }}>{team.name}</h2></div>}
-    </>
-  );
-}
-
 function Result({ state, player }: { state: GameState; player: Player }) {
   const r = state.result; if (!r) return null;
-  if (player.role === 'family') {
-    // ranked together with the employees (AI-played characters never count); never part of a team score
-    const all = [...r.individual, ...(r.family ?? []).filter(f => !f.ai)].sort((a, b) => b.net - a.net);
-    const k = all.findIndex(f => f.id === player.id); const mine = all[k];
-    return <div className="card"><h2>🏆 你的成績單</h2><div className="timer">第 {k + 1} 名</div>
-      <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={mine?.net ?? 0} /></b></div>
-      <div className="mut" style={{ marginTop: 8 }}>和 {all.length - 1} 位員工、家屬一起排名(家屬不算進隊伍分數)</div></div>;
-  }
   if (player.role === 'boss') return <div className="card"><h2>遊戲結束</h2><div className="mut">看主畫面的主力紀錄</div></div>;
   const idx = r.individual.findIndex(i => i.id === player.id);
   const mine = r.individual[idx];

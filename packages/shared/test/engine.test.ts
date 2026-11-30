@@ -631,75 +631,43 @@ describe('manual teams', () => {
   });
 });
 
-describe('family characters', () => {
-  it('are all in the game, played by the AI until claimed', () => {
+describe('AI celebrity characters', () => {
+  it('are all in the game and always AI-played', () => {
     const s = initState(cfg, 3);
     const fam = Object.values(s.players).filter(p => p.role === 'family');
     expect(fam.map(p => p.id)).toEqual(cfg.characters!.map(c => c.id));
     expect(fam.every(p => p.ai && p.cash === cfg.game.family!.startCash)).toBe(true);
   });
-  it('AI characters trade every so often; a claimed one only trades by hand', () => {
+  it('trade on their own every so often; nobody can place orders for them', () => {
     let s = start(21);
-    s = step(s, { type: 'family:claim', playerId: 'elon', familyOf: 'jonas' }).state;
-    expect(s.players.elon.ai).toBe(false);
-    expect(s.players.elon.familyOf).toBe('jonas');
-    expect(reduce(s, { type: 'family:claim', playerId: 'elon', familyOf: 'ray' }, cfg).error).toBe('already claimed');
-    expect(reduce(s, { type: 'family:claim', playerId: 'cook', familyOf: 'gary' }, cfg).error).toBe('not staff');
-    expect(reduce(s, { type: 'stock:trade', playerId: 'cook', sector: 'TECH', qty: 1 }, cfg).error).toBe('played by the AI');
-    s = step(s, { type: 'stock:trade', playerId: 'elon', sector: 'TECH', qty: 5 }).state;
-    expect(s.players.elon.shares.TECH).toBe(5);
+    expect(reduce(s, { type: 'stock:trade', playerId: 'cook', sector: 'TECH', qty: 1 }, cfg).error).toBe('not an employee');
     for (let i = 0; i < 30; i++) {
       s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state;
       s = finishTurn(s);
     }
     const aiTrades = s.log.filter(e => e.kind === 'trade' && e.ai);
     expect(aiTrades.length).toBeGreaterThan(10);
-    expect(aiTrades.some(e => e.player === 'elon')).toBe(false); // claimed: the AI keeps its hands off
     // nobody goes into debt from AI orders
     for (const p of Object.values(s.players)) if (p.role === 'family') expect(p.cash).toBeGreaterThanOrEqual(0);
   });
-  it('Gary\'s impact counts family holders, and settlement ranks them on their own', () => {
+  it('count as holders for Gary\'s impact but never in the ranking or minigames', () => {
     let s = start(22);
-    s = step(s, { type: 'family:claim', playerId: 'buffett', familyOf: 'mei' }).state;
-    s = step(s, { type: 'stock:trade', playerId: 'buffett', sector: 'SHIP', qty: 10 }).state;
-    for (const p of Object.values(s.players)) if (p.role === 'staff') p.shares.SHIP = 0;
-    for (const p of Object.values(s.players)) if (p.role === 'family' && p.id !== 'buffett') p.shares.SHIP = 0;
+    for (const p of Object.values(s.players)) if (p.role !== 'boss') p.shares.SHIP = p.id === 'buffett' ? 10 : 0;
     s = step(s, { type: 'boss:trade', playerId: 'gary', sector: 'SHIP', amount: 5000, side: 'sell' }).state;
     expect(s.boss.records.at(-1)!.affected).toBe(1);
     s = step(s, { type: 'host:settle' }).state;
-    expect(s.result!.family!.map(f => f.id).sort()).toEqual(cfg.characters!.map(c => c.id).sort());
-    expect(s.result!.individual.some(i => i.id === 'buffett')).toBe(false);
-    expect(s.result!.family!.find(f => f.id === 'buffett')!.familyOf).toBe('mei');
+    expect(s.result!.individual.some(i => s.players[i.id].role === 'family')).toBe(false);
   });
-});
-
-describe('family in team minigames', () => {
-  it('relatives of the landing team play catch/whack for their own prize; other families sit out', () => {
+  it('sit out team minigames', () => {
     for (let seed = 1; seed < 80; seed++) {
       let s = start(seed);
-      const team = s.teams[s.currentTeam];
-      const roller = teamMembers(s, team.id)[0];
-      const other = Object.values(s.players).find(p => p.role === 'staff' && p.teamId && p.teamId !== team.id)!;
-      s = reduce(s, { type: 'family:claim', playerId: 'elon', familyOf: roller.id }, cfg).state;
-      s = reduce(s, { type: 'family:claim', playerId: 'cook', familyOf: other.id }, cfg).state;
+      const roller = teamMembers(s, s.teams[s.currentTeam].id)[0];
       const gameTile = cfg.board.find(t => t.type === 'game')!;
       s.phase = 'MOVING'; s.rollerId = roller.id; s.pending = { kind: 'land', tileId: gameTile.id };
       s = reduce(s, { type: 'anim:done', step: s.step, phase: 'MOVING' }, cfg).state;
       const m = s.minigame!;
       if (m.kind !== 'catch' && m.kind !== 'whack') continue;
-      expect(m.participants).toContain('elon');
-      expect(m.participants).not.toContain('cook');
-      expect(m.participants).not.toContain('jensen'); // AI characters never play minigames
-      const before = s.players.elon.cash;
-      s = reduce(s, { type: 'host:miniStart' }, cfg).state;
-      if (m.kind === 'catch') s.minigame!.data.scores.elon = 30; else s.minigame!.data.hits = 30;
-      s = reduce(s, { type: 'mg:tick', dt: 60 }, cfg).state;
-      expect(s.players.elon.cash).toBe(before + 800);
-      s = reduce(s, { type: 'host:settle' }, cfg).state; // queued until the turn ends
-      s = reduce(s, adv(s), cfg).state;
-      const t = s.result!.teams.find(x => x.id === team.id)!;
-      const sum = s.result!.individual.filter(i => s.players[i.id].teamId === team.id).reduce((a, i) => a + i.net, 0);
-      expect(t.total).toBe(sum); // family prize never lands in the team score
+      expect(m.participants.every(id => s.players[id].role === 'staff')).toBe(true);
       return;
     }
     throw new Error('no team minigame found in 80 seeds');

@@ -42,7 +42,7 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
   // employees' family play celebrity characters; until someone claims one, the AI trades for it
   for (const ch of cfg.characters ?? []) {
     players[ch.id] = {
-      id: ch.id, name: ch.name, role: 'family', teamId: null, avatarUrl: '', emoji: ch.emoji, familyOf: null, ai: true,
+      id: ch.id, name: ch.name, role: 'family', teamId: null, avatarUrl: '', emoji: ch.emoji, ai: true,
       cash: g.family?.startCash ?? g.startCash, shares: zeroShares(), status: 'active', connected: false,
     };
   }
@@ -271,7 +271,6 @@ function tradeStock(c: Ctx, p: Player, sector: Sector, qty: number, soft = false
     p.cash += value; p.shares[sector] += qty;
   }
   log(c, 'trade', { player: p.id, sector, qty, price, ...(p.ai ? { ai: true } : {}) });
-  if (p.role === 'family') c.fx.push({ type: 'fx:familyTrade', player: p.id, sector, qty, ai: !!p.ai, duration: 0 });
   return true;
 }
 
@@ -415,9 +414,7 @@ function startMini(c: Ctx) {
   const kind = MINI_KINDS[c.rng.int(MINI_KINDS.length)];
   const team = active(s, roller.teamId!).map(p => p.id);
   const boss = bossPlayer(s);
-  // team games: relatives of the team's employees (claimed family characters) play along for their own prize
-  const kin = family(s).filter(p => !p.ai && p.familyOf && s.players[p.familyOf]?.teamId === roller.teamId).map(p => p.id);
-  let parts = [...team, ...kin];
+  let parts = team;
   if (kind === 'clicker') parts = [roller.id];
   if (kind === 'rps') parts = boss ? [roller.id, boss.id] : [roller.id];
   const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
@@ -454,9 +451,7 @@ function settle(c: Ctx) {
     const total = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
     return { id: t.id, name: t.name, total, propValue };
   }).sort((a, b) => b.total - a.total);
-  const fam = family(s).map(p => ({ id: p.id, name: p.name, emoji: p.emoji, net: Math.round(netWorth(s, p)), familyOf: p.familyOf ?? null, ai: !!p.ai }))
-    .sort((a, b) => b.net - a.net);
-  s.result = { individual, teams, family: fam };
+  s.result = { individual, teams };
   if (s.wealth?.length && s.wealth[s.wealth.length - 1].step === s.step) s.wealth.pop();
   if (s.wealth) recordWealth(s); // final point at settlement prices
   s.settleRequested = false; s.pending = { kind: 'none' }; s.minigame = null;
@@ -547,17 +542,6 @@ function run(c: Ctx, a: Action) {
       p.teamId = team.id; p.seat = ms.length ? (ms[ms.length - 1].seat ?? ms.length - 1) + 1 : 0;
       if (!team.repId) ensureRep(s, team.id);
       log(c, 'assign', { player: p.id, team: team.id });
-      return;
-    }
-    case 'family:claim': {
-      if (s.phase === 'SETTLEMENT') fail('game over');
-      const p = s.players[a.playerId], rel = s.players[a.familyOf];
-      if (!p || p.role !== 'family') fail('not a character');
-      if (!rel || rel.role !== 'staff') fail('not staff');
-      if (!p.ai) fail('already claimed');
-      p.ai = false; p.familyOf = rel.id; // keeps whatever the AI built up so far
-      log(c, 'familyClaim', { player: p.id, familyOf: rel.id });
-      c.fx.push({ type: 'fx:familyJoin', player: p.id, familyOf: rel.id, duration: 0 });
       return;
     }
     case 'host:pause':
@@ -660,9 +644,9 @@ function run(c: Ctx, a: Action) {
     case 'stock:trade': {
       if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
       const p = s.players[a.playerId];
-      if (!p || (p.role !== 'staff' && p.role !== 'family')) fail('not an employee');
-      if (p.role === 'family' && p.ai) fail('played by the AI');
-      if (p.role === 'staff' && !p.teamId) fail('not in this game');
+      // celebrity characters trade only through the AI (tradeStock), never from a socket
+      if (!p || p.role !== 'staff') fail('not an employee');
+      if (!p.teamId) fail('not in this game');
       if (p.status === 'jail') fail('assets frozen');
       if (!Number.isInteger(a.qty) || a.qty === 0 || !SECTORS.includes(a.sector)) fail('bad order');
       tradeStock(c, p, a.sector, a.qty);

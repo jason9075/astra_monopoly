@@ -18,7 +18,7 @@ const TYPE_DESC: Record<Tile['type'], string> = {
   start: '起點:每次經過或停在這裡,全隊在場成員都領薪水。',
   land: '',
   event: '命運格:擲骰者翻一張命運卡,只影響踩到的人。',
-  game: '小遊戲格:全隊一起上場(家屬也會加入),依成績拿獎金。',
+  game: '小遊戲格:全隊一起上場,依成績拿獎金。',
 };
 
 /** Rent the visiting team pays on a land tile at a given level (mirrors engine payRent). */

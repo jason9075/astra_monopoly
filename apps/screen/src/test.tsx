@@ -41,8 +41,7 @@ function TestPage() {
   if (!cfg) return <div style={{ padding: 20 }}>連線中…</div>;
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : `${ev}: ${r.error}`); };
   const reset = () => { if (confirm('重置整場遊戲?')) socket.emit('test:reset', {}, () => {}); };
-  // family characters too: picking one in test mode claims it for the first employee
-  const ps = [...cfg.players, ...((cfg as any).characters ?? []).map((c: any) => ({ id: c.id, name: `${c.emoji} ${c.name}(家屬)` }))];
+  const ps = cfg.players;
   return (
     <div className="tpage">
       <div className="tbar">

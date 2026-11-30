@@ -57,7 +57,7 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         {msg && <div className="mut" style={{ marginTop: 6 }}>{msg}</div>}
       </div>
       <AlmsBox state={state} player={player} />
-      <div className="card"><h2>持股 / 員工+家屬合計</h2>
+      <div className="card"><h2>持股 / 散戶合計</h2>
         {SECTORS.map(s => <div className="row" key={s}><span>{NAME[s]}</span><span style={{ textAlign: 'right' }}>我 {player.shares[s] < 0 ? `空 ${-player.shares[s]}` : player.shares[s]} · 散戶 {empHeld(s)} 股 / {empCount(s)} 人</span></div>)}
       </div>
       {state.phase === 'MINIGAME' && state.minigame?.kind === 'catch' && <BombBtn />}

@@ -29,20 +29,16 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       ack?.({ ok: true });
     });
 
-    sock.on('player:join', (msg: { playerId?: string; token?: string; familyOf?: string; pin?: string }, ack?: Ack) => {
+    sock.on('player:join', (msg: { playerId?: string; token?: string; pin?: string }, ack?: Ack) => {
       const pid = msg?.playerId;
       const p = pid ? game.state.players[pid] : undefined;
-      if (!pid || !p) return ack?.({ ok: false, error: 'unknown player' });
+      // celebrity characters are AI-only: nobody logs in as one
+      if (!pid || !p || p.role === 'family') return ack?.({ ok: false, error: 'unknown player' });
       const known = game.tokens[pid];
       const tokenOk = !!msg.token && msg.token === known;
       if (known && !tokenOk && p.connected) return ack?.({ ok: false, error: 'taken' });
       if (p.role === 'boss' && bossPin && !tokenOk && String(msg.pin ?? '').trim() !== bossPin) {
         return ack?.({ ok: false, error: msg.pin ? 'bad boss pin' : 'boss pin required' });
-      }
-      // a family member picks a celebrity character and says whose family they are; that takes it off the AI
-      if (p.role === 'family' && p.ai) {
-        const err = game.dispatch({ type: 'family:claim', playerId: pid, familyOf: String(msg.familyOf ?? '') });
-        if (err) return ack?.({ ok: false, error: err });
       }
       // someone else's reconnect isn't possible without the token once claimed & still connected
       const token = tokenOk ? known : game.issueToken(pid);
@@ -56,7 +52,8 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     // reconnect by token alone (phone woke up, page reloaded)
     sock.on('player:resume', (msg: { token?: string }, ack?: Ack) => {
       const hit = Object.entries(game.tokens).find(([, t]) => t === msg?.token);
-      if (!hit) return ack?.({ ok: false, error: 'bad token' });
+      // a token from an older save may belong to a celebrity character someone used to play
+      if (!hit || game.state.players[hit[0]]?.role === 'family') return ack?.({ ok: false, error: 'bad token' });
       const pid = hit[0];
       sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
       game.dispatch({ type: 'conn', playerId: pid, connected: true });
@@ -75,12 +72,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     // --- test page: act as any player without a token, reset the game, autoplay (unprotected) ---
     sock.on('test:join', (msg: { playerId?: string }, ack?: Ack) => {
       const pid = msg?.playerId;
-      if (!pid || !game.state.players[pid]) return ack?.({ ok: false, error: 'unknown player' });
-      const tp = game.state.players[pid];
-      if (tp.role === 'family' && tp.ai) {
-        const rel = Object.values(game.state.players).find(p => p.role === 'staff')!;
-        game.dispatch({ type: 'family:claim', playerId: pid, familyOf: rel.id });
-      }
+      if (!pid || !game.state.players[pid] || game.state.players[pid].role === 'family') return ack?.({ ok: false, error: 'unknown player' });
       sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
       game.dispatch({ type: 'conn', playerId: pid, connected: true });
       ack?.({ ok: true, playerId: pid });

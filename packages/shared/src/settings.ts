@@ -27,7 +27,7 @@ export const SETTINGS: SettingDef[] = [
   { path: 'buyDecisionSeconds', group: '節奏', label: '買地決策秒數', min: 5, max: 120, step: 1 },
 
   { path: 'startCash', group: '金錢', label: '員工起始 GF', min: 0, max: 1_000_000, step: 500, nextGame: true },
-  { path: 'family.startCash', group: '金錢', label: '家屬起始 GF', min: 0, max: 1_000_000, step: 500, nextGame: true },
+  { path: 'family.startCash', group: '金錢', label: 'AI 名人起始 GF', min: 0, max: 1_000_000, step: 500, nextGame: true },
   { path: 'salary', group: '金錢', label: '經過起點薪水', min: 0, max: 100_000, step: 100 },
   { path: 'hospitalFee', group: '金錢', label: '住院費', min: 0, max: 100_000, step: 100 },
   { path: 'rentRate', group: '金錢', label: '過路費 = 地價 ×', min: 0, max: 5, step: 0.05 },
