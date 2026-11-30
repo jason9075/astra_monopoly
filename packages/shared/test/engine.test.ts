@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniTick, miniPayouts, gradeOf, fluctuate, rosterError } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -389,6 +389,45 @@ describe('minigame prizes', () => {
     c.elapsed = 0; c.data.baskets.a = 0.5;
     miniTick(c, 2);
     expect(c.data.scores.a).toBe(3 + 1 - 2);
+  });
+  it('catch: repeated input cannot move a basket faster or collect a drop before arrival', () => {
+    // times in "seconds to cover this distance", so the test holds for any BASKET_SPEED
+    const t = (dist: number) => dist / BASKET_SPEED;
+    const game = initMini('catch', ['a', 'b'], 'a', 'red', 1);
+    game.started = true;
+    game.data.coins = [
+      { id: 1, x: 0.9, t0: 0, fall: t(0.1) }, // still out of reach
+      { id: 2, x: 0.7, t0: 0, fall: t(0.2), bill: true }, // caught on the way
+      { id: 3, x: 0.9, t0: 0, fall: t(0.5), bomb: true }, // reached the target
+    ];
+    for (let i = 0; i < 20; i++) miniInput(game, 'a', { x: 0.9 }, null);
+    miniInput(game, 'b', { x: 0.9 }, null);
+    expect(game.data.baskets).toEqual({ a: 0.5, b: 0.5 });
+    const singleTick = structuredClone(game);
+    miniTick(singleTick, t(0.5));
+    for (let i = 0; i < 5; i++) miniTick(game, t(0.1));
+    expect(game.data.scores).toEqual({ a: 1, b: 1 });
+    expect(singleTick.data.scores).toEqual(game.data.scores);
+    expect(recentCatches(game, 'a').map(drop => drop.id)).toEqual([2, 3]);
+    expect(game.data.baskets.a).toBeCloseTo(0.9);
+    expect(game.data.baskets.b).toBeCloseTo(0.9);
+    miniInput(game, 'a', { x: -1 }, null);
+    miniTick(game, t(0.1));
+    expect(game.data.baskets.a).toBeCloseTo(0.8);
+    miniTick(game, t(1));
+    expect(game.data.baskets.a).toBe(0);
+    expect(game.data.baskets.b).toBeCloseTo(0.9);
+    expect(recentCatches(game, 'a')).toEqual([]);
+  });
+  it('catch: basket targets snap to the nearest stop, and every stop gap is within catch reach', () => {
+    const game = initMini('catch', ['a'], 'a', 'red', 1);
+    game.started = true;
+    miniInput(game, 'a', { x: 0.34 }, null);
+    expect(game.data.targets.a).toBeCloseTo(0.35);
+    miniInput(game, 'a', { x: 1.7 }, null);
+    expect(game.data.targets.a).toBe(1);
+    expect(snapCatch(0.5)).toBe(0.5);
+    expect(1 / (CATCH_STOPS - 1) / 2).toBeLessThanOrEqual(0.09);
   });
 });
 

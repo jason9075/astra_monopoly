@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { MINI_INFO, type GameState, type Player } from '@astra/shared';
+import { useEffect, useRef } from 'react';
+import { MINI_INFO, catchPoints, recentCatches, type MiniState, type GameState, type Player } from '@astra/shared';
 import { send } from './socket';
 import { Gf } from './Gf';
 
@@ -23,7 +23,7 @@ export function Minigame({ state, player }: { state: GameState; player: Player }
   return (
     <>
       {m.kind !== 'rps' && <div className="timer">{remaining}s</div>}
-      {m.kind === 'catch' && <Catch />}
+      {m.kind === 'catch' && <Catch game={m} playerId={player.id} />}
       {m.kind === 'whack' && <Whack />}
       {m.kind === 'clicker' && <Clicker count={m.data.counts[player.id] ?? 0} />}
       {m.kind === 'rps' && <Rps m={m} player={player} />}
@@ -31,22 +31,38 @@ export function Minigame({ state, player }: { state: GameState; player: Player }
   );
 }
 
-function Catch() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [x, setX] = useState(0.5);
-  const last = useRef(0);
-  const move = (clientX: number) => {
-    const r = ref.current!.getBoundingClientRect();
-    const v = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); setX(v);
-    const now = performance.now();
-    if (now - last.current > 50) { last.current = now; send('mg:input', { x: v }); }
+function Catch({ game, playerId }: { game: MiniState; playerId: string }) {
+  const x = game.data.baskets[playerId];
+  const destination = game.data.targets?.[playerId] ?? x;
+  const catches = recentCatches(game, playerId);
+  const target = useRef<number>();
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const next = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    if (next === target.current) return;
+    target.current = next;
+    if (timer.current === undefined) {
+      timer.current = window.setTimeout(() => {
+        timer.current = undefined;
+        send('mg:input', { x: target.current });
+      }, 50);
+    }
   };
   return (
-    <div className="card"><h2>左右滑動接錢!</h2>
-      <div className="pad" ref={ref} onTouchMove={e => move(e.touches[0].clientX)} onTouchStart={e => move(e.touches[0].clientX)} onPointerMove={e => e.buttons && move(e.clientX)}>
+    <div className="card"><h2 className="catch-heading">左右滑動接錢<span>{Math.max(0, game.data.scores[playerId] ?? 0)} 分</span></h2>
+      <div className="pad" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); move(e); }}
+        onPointerMove={e => e.currentTarget.hasPointerCapture(e.pointerId) && move(e)} onPointerUp={move}>
+        <div className="catch-target" style={{ left: `${destination * 100}%` }} />
         <div className="basket" style={{ left: `${x * 100}%` }} />
+        <div className="catch-feedback">{catches.map(drop =>
+          <b key={drop.id} className={drop.bomb ? 'bomb' : ''}>
+            {drop.bomb ? '💣 炸彈' : drop.bill ? '鈔票' : '金幣'} {drop.bomb ? '−2' : '+' + catchPoints(drop)}
+          </b>)}</div>
       </div>
-      <div className="mut" style={{ marginTop: 6 }}>看主畫面,小心炸彈 💣</div>
+      <div className="mut" style={{ marginTop: 6 }}>看主畫面的落點，滑動指尖帶籃子去接錢。</div>
     </div>
   );
 }

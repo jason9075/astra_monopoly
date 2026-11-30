@@ -1,4 +1,4 @@
-import { MINI_INFO, type GameState } from '@astra/shared';
+import { MINI_INFO, type CatchDrop, type GameState } from '@astra/shared';
 import { send } from './net';
 import type { TimedFx } from './net';
 import { Gf, GF_BILL, GF_ICON } from './Gf';
@@ -48,7 +48,13 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
   return (
     <div className="overlay mini"><h1>{NAMES[m.kind]} <span className="pill">{m.kind === 'rps' ? '' : left + 's'}</span></h1>
       {m.kind === 'catch' && <div className="field">
-        {d.coins.filter((c: any) => !c.done && m.elapsed >= c.t0).map((c: any) => <div key={c.id} className="coin" style={{ left: `${c.x * 100}%`, top: `${((m.elapsed - c.t0) / c.fall) * 90}%` }}>{c.bomb ? '💣' : c.bill ? <img className="bill" src={GF_BILL} alt="GF 鈔票" /> : <img src={GF_ICON} alt="GF" />}</div>)}
+        <div className="catch-clock" style={{ width: `${100 * left / m.duration}%`, background: left <= 5 ? 'var(--red)' : 'var(--acc)' }} />
+        <div className="catch-drops">
+          {(d.coins as CatchDrop[]).filter(c => !c.done && m.elapsed >= c.t0).map(c =>
+            <div key={c.id} className="coin" style={{ left: `${c.x * 100}%`, top: `${100 * (m.elapsed - c.t0) / c.fall}%` }}>
+              {c.bomb ? '💣' : c.bill ? <img className="bill" src={GF_BILL} alt="GF 鈔票" /> : <img src={GF_ICON} alt="GF" />}
+            </div>)}
+        </div>
         <CatchRunners state={state} />
       </div>}
       {m.kind === 'whack' && <div><div className="holes">{Array.from({ length: 9 }, (_, i) => {
