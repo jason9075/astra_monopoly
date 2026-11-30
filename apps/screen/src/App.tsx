@@ -4,6 +4,7 @@ import { SECTORS, fmtPct, netWorth, nextRoller, teamMembers } from '@astra/share
 import type { GameState, NewsShown } from '@astra/shared';
 import QRCode from 'qrcode';
 import { Board3D } from './Board3D';
+import { pawnName, preloadProps } from './scene/Prop';
 import { isTestView, send, useProxy, useScreen, type TimedFx } from './net';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 import { MiniView } from './MiniView';
@@ -19,6 +20,9 @@ const live = (fx: TimedFx[], type: string, now: number, extra = 0) => [...fx].re
 
 export function App() {
   const { state, fx, connected, cfg, hostOk, checked, auth } = useScreen();
+  useEffect(() => {
+    if (cfg) preloadProps(cfg.players.map(p => pawnName(p.id, p.model)));
+  }, [cfg]);
   const now = useNow();
   if (checked && !hostOk) return <PinGate auth={auth} />;
   if (!state || !cfg) return <div className="boot">連線中…</div>;

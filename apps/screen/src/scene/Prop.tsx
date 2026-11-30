@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Component, Suspense, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useGLTF } from '@react-three/drei';
 import { useFrame, type GroupProps } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -34,8 +34,8 @@ export const PEOPLE: readonly string[] = [
 export type PropName = (typeof PROP_NAMES)[number] | `villager_${string}`;
 const url = (n: string) => `/models/props/${n}.glb`;
 // useDraco=false: our GLBs aren't Draco-compressed, so never reach out to a decoder CDN at the venue.
-export const preloadProps = () =>
-  [...PROP_NAMES, ...PEOPLE.map(id => `villager_${id}`)].forEach(n => useGLTF.preload(url(n), false));
+export const preloadProps = (names: readonly PropName[] = PROP_NAMES) =>
+  names.forEach(n => useGLTF.preload(url(n), false));
 
 // ---- toon look: three flat bands of light, like a storybook / AC-style render
 const gradient = (() => {
@@ -68,8 +68,10 @@ export function toonOf(src: THREE.Material, tint?: string): THREE.Material {
 
 /** One prop instance. `tint` maps a material name (Body / Hair / Roof) to a colour. */
 type PropProps = { name: PropName; tint?: Record<string, string>; shadow?: boolean } & GroupProps;
-/** Each prop gets its own error boundary: one missing model never blanks the rest of the scene. */
-export function Prop(p: PropProps) { return <PropBoundary><PropInner {...p} /></PropBoundary>; }
+/** A missing or still-loading model should leave the rest of the scene visible. */
+export function Prop(p: PropProps) {
+  return <PropBoundary><Suspense fallback={null}><PropInner {...p} /></Suspense></PropBoundary>;
+}
 function PropInner({ name, tint, shadow = true, ...props }: PropProps) {
   const { scene } = useGLTF(url(name), false);
   const tintKey = tint ? JSON.stringify(tint) : '';
@@ -153,9 +155,13 @@ const hairOf = (id: string) => HAIR[[...id].reduce((a, c) => a + c.charCodeAt(0)
  * `model` is the one picked on the settings page (always a file on the server); without it a player
  * with their own `villager_<id>` uses that, anyone else the generic villager with a hair colour from the id.
  */
-export const pawnOf = (id: string, color: string, model?: string): { name: PropName; tint: Record<string, string> } => {
+export const pawnName = (id: string, model?: string): PropName => {
   const own = model ?? (PEOPLE.includes(id) ? id : undefined);
-  return own ? { name: `villager_${own}`, tint: { Body: color } } : { name: 'villager', tint: { Body: color, Hair: hairOf(id) } };
+  return own ? `villager_${own}` : 'villager';
+};
+export const pawnOf = (id: string, color: string, model?: string): { name: PropName; tint: Record<string, string> } => {
+  const name = pawnName(id, model);
+  return name === 'villager' ? { name, tint: { Body: color, Hair: hairOf(id) } } : { name, tint: { Body: color } };
 };
 
 /** Where one live instance is this frame. `walk` = walk-cycle phase (limbs swing); hidden = not drawn. */

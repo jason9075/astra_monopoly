@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { PEOPLE, Prop, PropBoundary, type PropName } from './scene/Prop';
+import { PEOPLE, Prop, PropBoundary, preloadProps, type PropName } from './scene/Prop';
 import { THROW_MS, findRig, limbOf, poseThrow, poseWalk, type Rig } from './scene/walk';
 import './pawns.css';
 
@@ -37,6 +37,7 @@ const MODELS: { id: string; name: PropName }[] = [
   { id: 'villager', name: 'villager' },
   ...PEOPLE.map(id => ({ id, name: `villager_${id}` as PropName })),
 ];
+preloadProps(MODELS.map(m => m.name));
 const TEAM_COLORS = ['#4f7cff', '#ff5a5a', '#2fbf71', '#ffb020', '#a35cff', '#6b6f7a'];
 const POSES: Pose[] = ['idle', 'walk', 'throw', 'lie'];
 const COLS = 7;
