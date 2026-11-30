@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SECTORS, fmtPct } from '@astra/shared';
+import { SECTORS, fmtPct, teamMembers } from '@astra/shared';
 import type { GameState, Player, Sector } from '@astra/shared';
 import { send } from './socket';
 import { Gf } from './Gf';
@@ -26,10 +26,7 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
   const [sector, setSector] = useState<Sector>('TECH');
   const [amount, setAmount] = useState(5000);
   const [msg, setMsg] = useState('');
-  const [to, setTo] = useState('red');
-  const [gift, setGift] = useState(1000);
   const cooling = state.boss.lastTradeRound >= state.round;
-  const staff = Object.values(state.players).filter(p => p.role === 'staff');
   // the server only tells Gary the crowd's totals (employees in the game + their family, AI celebrities included)
   const crowd = (state as GameState & { crowd?: Record<Sector, { shares: number; people: number }> }).crowd;
   const empHeld = (s: Sector) => crowd?.[s].shares ?? 0;
@@ -40,11 +37,10 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
   // mirrors the server: a fixed number of shares (shortLimit at the opening price)
   const shortRoom = Math.max(0, Math.floor((rules.shortLimit ?? 0) / rules.open[sector]) + Math.min(0, held));
   const act = async (side: 'buy' | 'sell') => { const r = await send('boss:trade', { sector, amount, side }); setMsg(r.ok ? '已出手' : ({ cooldown: '今天已出手', 'not enough chips': '籌碼不足', 'amount too small': '金額太小或持股不足', 'market closed': '休市', 'over trade limit': `單筆上限 ${f(rules.maxTrade ?? 0)}`, 'over short limit': '放空額度用完了' } as any)[r.error!] ?? r.error!); };
-  const doGift = async () => { const r = await send('boss:gift', { to, amount: gift }); setMsg(r.ok ? '紅包已發' : r.error!); };
   return (
     <>
       <div className="card"><h2>出手面板</h2>
-        <div className="mut">剩餘籌碼 <Gf v={player.cash} /> · {cooling ? '今天已出手,明天再來(三組都擲完 = 過一天)' : '可出手'}</div>
+        <div className="mut">剩餘籌碼 <Gf v={player.cash} /> · {cooling ? '今天已出手,明天再來' : '可出手'}</div>
         <div className="row" style={{ margin: '10px 0' }}>
           <select value={sector} onChange={e => setSector(e.target.value as Sector)} style={{ padding: 10, fontSize: 16 }}>
             {SECTORS.map(s => <option key={s} value={s}>{NAME[s]} {Math.round(state.stocks[s].price).toLocaleString()}</option>)}
@@ -60,21 +56,59 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         </div>
         {msg && <div className="mut" style={{ marginTop: 6 }}>{msg}</div>}
       </div>
-      <div className="card"><h2>發紅包(不受冷卻)</h2>
-        <div className="row">
-          <select value={to} onChange={e => setTo(e.target.value)} style={{ padding: 10, fontSize: 16 }}>
-            {state.teams.map(t => <option key={t.id} value={t.id}>{t.name}(全組平分)</option>)}
-            {staff.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <input type="number" value={gift} step={500} onChange={e => setGift(Number(e.target.value))} style={{ padding: 10, fontSize: 16 }} />
-        </div>
-        <button className="b y" style={{ width: '100%', marginTop: 8 }} onClick={doGift}>發紅包 🧧</button>
-      </div>
+      <AlmsBox state={state} player={player} />
       <div className="card"><h2>持股 / 員工+家屬合計</h2>
         {SECTORS.map(s => <div className="row" key={s}><span>{NAME[s]}</span><span style={{ textAlign: 'right' }}>我 {player.shares[s] < 0 ? `空 ${-player.shares[s]}` : player.shares[s]} · 散戶 {empHeld(s)} 股 / {empCount(s)} 人</span></div>)}
       </div>
       {state.phase === 'MINIGAME' && state.minigame?.kind === 'catch' && <BombBtn />}
     </>
+  );
+}
+
+const ALMS_PRESETS = [500, 1000, 3000, 5000];
+const ALMS_ERR: Record<string, string> = { 'bad amount': '金額不對或籌碼不足', 'not now': '現在不能施捨', 'no recipient': '對方不在遊戲中' };
+
+/** 施捨: pick an amount, then one employee in the game (chips coloured by team); no cooldown. */
+function AlmsBox({ state, player }: { state: GameState; player: Player }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(1000);
+  const [to, setTo] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const valid = Number.isInteger(amount) && amount > 0 && amount <= player.cash;
+  const target = to ? state.players[to] : null;
+  const give = async () => {
+    if (!target || !valid) return;
+    const r = await send('boss:gift', { to: target.id, amount });
+    setMsg(r.ok ? `已施捨 ${f(amount)} GF 給 ${target.name}` : ALMS_ERR[r.error!] ?? r.error!);
+    if (r.ok) setTo(null);
+  };
+  if (!open) return <button className="b y" style={{ width: '100%', marginBottom: 12 }} onClick={() => setOpen(true)}>🪙 施捨(不受冷卻)</button>;
+  return (
+    <div className="card alms"><h2>🪙 施捨</h2>
+      <div className="mut">1. 金額(剩餘籌碼 <Gf v={player.cash} />)</div>
+      <input type="number" inputMode="numeric" value={amount} min={1} step={500} onChange={e => setAmount(Math.floor(Number(e.target.value)))}
+        style={{ width: '100%', padding: 10, fontSize: 18, margin: '6px 0' }} />
+      <div className="row">{ALMS_PRESETS.map(v => <button key={v} className={'b' + (amount === v ? ' y' : '')} onClick={() => setAmount(v)}>{f(v)}</button>)}</div>
+      <div className="mut" style={{ marginTop: 10 }}>2. 給誰</div>
+      {state.teams.map(t => {
+        const ms = teamMembers(state, t.id);
+        if (!ms.length) return null;
+        return (
+          <div key={t.id} className="almsteam">
+            <span className="almstag" style={{ background: t.color }}>{t.name}</span>
+            <div className="chips">{ms.map(p => (
+              <button key={p.id} className={'chip' + (to === p.id ? ' on' : '')} onClick={() => setTo(p.id)}
+                style={{ borderColor: t.color, ...(to === p.id ? { background: t.color, color: '#fff' } : {}) }}>{p.name}</button>
+            ))}</div>
+          </div>
+        );
+      })}
+      <button className="b y" style={{ width: '100%', marginTop: 10 }} disabled={!target || !valid} onClick={give}>
+        {target ? `施捨 ${valid ? f(amount) : '?'} GF 給 ${target.name}` : '先選一個人'}
+      </button>
+      {msg && <div className="mut" style={{ marginTop: 6 }}>{msg}</div>}
+      <button className="b" style={{ width: '100%', marginTop: 6 }} onClick={() => { setOpen(false); setMsg(''); }}>收起</button>
+    </div>
   );
 }
 

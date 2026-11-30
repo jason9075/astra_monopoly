@@ -92,3 +92,8 @@ select, input { font-size:16px; padding:10px; border-radius:10px; border:1.5px s
 .boardmap .dice text{font-size:.5px;fill:var(--fg)}
 .reachline{margin:0 0 8px;padding:6px 10px;border-radius:8px;background:var(--cream);font-size:13px}
 .boardmap .held .who{font-size:.72px;font-weight:800;paint-order:stroke;stroke:#fff;stroke-width:.18px}
+/* Gary's 施捨: recipients grouped by team colour */
+.alms .almsteam { display:flex; align-items:flex-start; gap:8px; margin-top:8px; }
+.alms .almstag { flex:none; color:#fff; font-weight:800; font-size:13px; padding:4px 8px; border-radius:8px; }
+.alms .chips { display:flex; flex-wrap:wrap; gap:6px; }
+.alms .chip { border:2px solid; background:#fff; border-radius:999px; padding:5px 12px; font-size:15px; }

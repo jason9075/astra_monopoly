@@ -57,7 +57,7 @@ export function App() {
       {buy && <div className="toast">{buy.type === 'fx:buy' ? '🏠 ' + nameOf(buy.by) + ' 買下了這塊地!' : '🏗 ' + nameOf(buy.by) + ' 升級到 Lv' + buy.level}</div>}
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
-      {gift && <div className="toast">🧧 Gary 發了紅包 <Gf v={gift.amount} />!</div>}
+      {gift && <div className="toast">🪙 Gary 施捨 <Gf v={gift.amount} /> 給 {state.teams.find(t => t.id === gift.to)?.name ?? state.players[gift.to]?.name}!</div>}
       {famJoin && <div className="toast big">{state.players[famJoin.player]?.emoji} {nameOf(famJoin.player)} 上線了!({nameOf(famJoin.familyOf)} 的家屬,AI 退場)</div>}
       {state.news && <NewsFlash key={state.step} news={state.news} hostOk={hostOk} />}
       <PauseCover state={state} />

@@ -49,7 +49,7 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
           <div className="line"><span>主力淨值(籌碼 + 持股 − 空單)</span><b><Gf v={bossNet} /> ({bossNet - startChips >= 0 ? '+' : ''}{fmt(bossNet - startChips)})</b></div>
           {SECTORS.some(s => boss.shares[s] < 0) && <div className="line"><span>未回補空單</span><span className="mut">{SECTORS.filter(s => boss.shares[s] < 0).map(s => `${SECTOR_NAME[s]} ${-boss.shares[s]} 股`).join('、')}</span></div>}
           {worst && <div className="line"><span>最狠一刀:第 {worst.round + 1} 天 {worst.side === 'buy' ? '▲買' : '▼賣'}{SECTOR_NAME[worst.sector]} <Gf v={worst.amount} /></span><b className="neg">{worst.affected} 人受影響 · {fmt(worst.empDelta)}</b></div>}
-          {bigGift && <div className="line"><span>最佛心一次:紅包 <Gf v={bigGift.amount} /> → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}
+          {bigGift && <div className="line"><span>最佛心一次:施捨 <Gf v={bigGift.amount} /> → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}
           <div className="trades">{recs.map((x, i) => <span key={i} className="chip" style={{ borderColor: SECTOR_COLOR[x.sector] }}>D{x.round + 1} {x.side === 'buy' ? '▲' : '▼'}{SECTOR_NAME[x.sector]} <Gf v={x.amount} /></span>)}</div>
         </div>)}
     </div>

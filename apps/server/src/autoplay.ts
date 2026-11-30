@@ -163,9 +163,10 @@ export class AutoPlay {
       this.do({ type: 'boss:trade', playerId: boss.id, sector: sec, amount, side }, `Gary ${side === 'buy' ? '大買' : boss.shares[sec] > 0 ? '倒貨' : '放空'} ${this.cfg.game.stock.sectors[sec].name} ${amount} GF`);
     }
     if (r.next() < (this.opts.fast ? 0.01 : 0.004) && boss.cash > 3000) {
-      const t = s.teams[r.int(s.teams.length)];
+      const inGame = Object.values(s.players).filter(p => p.role === 'staff' && p.teamId);
+      const p = inGame[r.int(inGame.length)];
       const amount = 1000 * (1 + r.int(3));
-      this.do({ type: 'boss:gift', playerId: boss.id, to: t.id, amount }, `Gary 發紅包 ${amount} GF 給 ${t.name}`);
+      if (p) this.do({ type: 'boss:gift', playerId: boss.id, to: p.id, amount }, `Gary 施捨 ${amount} GF 給 ${p.name}`);
     }
   }
 }

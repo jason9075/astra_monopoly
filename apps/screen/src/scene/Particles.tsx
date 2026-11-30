@@ -205,7 +205,7 @@ export function Bursts({ fx, state, logoZ }: { fx: TimedFx[]; state: GameState; 
       case 'fx:rent': specs.push({ id, kind: 'coins', pos: at(f.tile), start: f.t0, n: 28, power: 0.9 }); break;
       case 'fx:card': { const t = teamOf(f.roller); if (t) specs.push({ id, kind: 'stars', pos: at(t.position, 1.2), start: f.t0, n: 36, power: 1.1 }); break; }
       case 'fx:move': specs.push({ id, kind: 'poof', pos: at(f.to, 0.25), start: f.t0 + MOVE_DICE_MS + f.steps * STEP_MS, n: 10, power: 1.2 }); break;
-      case 'fx:gift':  // Gary's red envelope: a shower of GF bills over the logo
+      case 'fx:gift':  // Gary's alms: a shower of GF bills over the logo
         specs.push({ id, kind: 'brandStars', pos: [0, 3.5, logoZ], start: f.t0, n: 40, power: 1.6 });
         specs.push({ id: `${id}-b`, kind: 'bills', pos: [0, 4.5, logoZ], start: f.t0 + 150, n: 26, power: 1.3 });
         break;
