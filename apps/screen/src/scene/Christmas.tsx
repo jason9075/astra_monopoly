@@ -291,56 +291,86 @@ export function ChristmasTree({ position, scale = 1, gifts = true }: { position:
 }
 
 // ---------------------------------------------------------------- poinsettias (the stage's planters)
-/** A pointed leaf in XY (tip at +y), laid out radially, tilted up by `tilt`, turned to angle `a`. */
-function leaf(len: number, w: number, tilt: number, a: number, y: number) {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0); s.quadraticCurveTo(w, len * 0.45, 0, len); s.quadraticCurveTo(-w, len * 0.45, 0, 0);
-  const g = new THREE.ShapeGeometry(s, 4);
-  g.rotateX(-(Math.PI / 2 - tilt)); g.rotateY(a); g.translate(0, y, 0);
+/**
+ * A curved leaf/bract: a strip from the stem (v=0) to a point (v=1), widest a third of the way out,
+ * cupped across its width and drooping towards the tip. Laid out along +z, tilted up by `tilt`,
+ * turned to angle `a` round y, and lifted to `y`.
+ */
+function leaf(len: number, w: number, tilt: number, a: number, y: number, droop = 0.35, cup = 0.25) {
+  const N = 8, pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    // pointed at both ends, widest ~37% of the way out; edges curl up (cup), tip droops
+    const v = i / N, half = w * Math.pow(Math.sin(Math.PI * Math.pow(v, 0.7)), 0.8);
+    for (const u of [-1, 0, 1]) pos.push(u * half, -droop * len * v * v + cup * half * Math.abs(u), v * len);
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) {
+    const q = i * 3 + j;
+    idx.push(q, q + 3, q + 1, q + 1, q + 3, q + 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.rotateX(-tilt); g.rotateY(a); g.translate(0, y, 0);
+  g.computeVertexNormals();
   return g;
 }
-/** One poinsettia, merged per colour: green leaves underneath, two rings of red bracts, a gold centre. */
+const ring = (n: number, off: number, f: (a: number) => THREE.BufferGeometry) =>
+  Array.from({ length: n }, (_, i) => f(i * Math.PI * 2 / n + off));
+
+/** One poinsettia, merged per colour: dark leaves underneath, an outer ring of broad red bracts,
+ *  a deeper-red inner ring cupped upward, and a cluster of little yellow-green buds in the middle. */
 const POINSETTIA = (() => {
-  const green = mergeGeometries(Array.from({ length: 6 }, (_, i) => leaf(0.4, 0.13, 0.15, i * Math.PI / 3 + 0.3, 0.1)));
+  const green = mergeGeometries(ring(7, 0.2, a => leaf(0.46, 0.15, 0.05, a, 0.06, 0.4)));
   const red = mergeGeometries([
-    ...Array.from({ length: 7 }, (_, i) => leaf(0.36, 0.12, 0.3, i * Math.PI * 2 / 7, 0.15)),
-    ...Array.from({ length: 6 }, (_, i) => leaf(0.24, 0.09, 0.55, i * Math.PI / 3 + 0.25, 0.19)),
+    ...ring(7, 0, a => leaf(0.42, 0.17, 0.32, a, 0.12, 0.45)),
+    ...ring(6, 0.5, a => leaf(0.34, 0.15, 0.55, a, 0.15, 0.4)),
   ]);
-  const centre = mergeGeometries(Array.from({ length: 6 }, (_, i) => {
-    const g = new THREE.SphereGeometry(0.03, 6, 5), a = i * Math.PI / 3;
-    return g.translate(Math.sin(a) * 0.04, 0.22, Math.cos(a) * 0.04);
-  }).concat([new THREE.SphereGeometry(0.035, 6, 5).translate(0, 0.23, 0)]));
-  return { green, red, centre };
+  const inner = mergeGeometries(ring(5, 0.9, a => leaf(0.22, 0.1, 0.85, a, 0.18, 0.3)));
+  const centre = mergeGeometries([0, 1, 2, 3, 4, 5, 6].map(i => {
+    const a = i * 2.4, r = i ? 0.035 : 0;
+    return new THREE.SphereGeometry(0.026, 6, 5).translate(Math.sin(a) * r, 0.21, Math.cos(a) * r);
+  }));
+  return { green, red, inner, centre };
 })();
 
-/** Poinsettias filling the astra stage's two front planters (BrandCentre's space: stage ×2 at the origin). */
+/** Poinsettias filling the astra stage's two front planters (BrandCentre's space: stage ×2 at the origin),
+ *  on a bed of dark foliage so no bare soil shows between them. */
 export function Poinsettias() {
-  const items = useMemo(() => {
-    const r = new Rng(1206), out: { p: [number, number, number]; rot: number; s: number }[] = [];
+  const { items, bed } = useMemo(() => {
+    const r = new Rng(1206), items: { p: [number, number, number]; rot: number; s: number }[] = [];
+    const bed: [number, number, number, number][] = [];
     // planter boxes: x ±[1.2, 4.2], centred on z 0.8, top at y 0.44
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 7; i++) {
-        const x = side * (1.38 + i * 0.47), z = 0.8 + (i % 2 ? 0.07 : -0.07);
-        out.push({ p: [x, 0.42, z], rot: r.next() * Math.PI * 2, s: 0.85 + r.next() * 0.3 });
+      for (let i = 0; i < 8; i++) {
+        const x = side * (1.36 + i * 0.4 + (r.next() - 0.5) * 0.06), z = 0.8 + (i % 2 ? 0.08 : -0.08);
+        items.push({ p: [x, 0.44 + r.next() * 0.04, z], rot: r.next() * Math.PI * 2, s: 0.95 + r.next() * 0.2 });
       }
+      for (let i = 0; i < 9; i++) bed.push([side * (1.32 + i * 0.36), 0.44, 0.8 + (i % 2 ? 0.06 : -0.06), 0.24 + r.next() * 0.05]);
     }
-    return out;
+    return { items, bed };
   }, []);
-  const refs = [useRef<THREE.InstancedMesh>(null!), useRef<THREE.InstancedMesh>(null!), useRef<THREE.InstancedMesh>(null!)];
+  const refs = [useRef<THREE.InstancedMesh>(null!), useRef<THREE.InstancedMesh>(null!), useRef<THREE.InstancedMesh>(null!), useRef<THREE.InstancedMesh>(null!)];
+  const bedRef = useRef<THREE.InstancedMesh>(null!);
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     items.forEach(({ p, rot, s }, i) => {
       o.position.set(...p); o.rotation.set(0, rot, 0); o.scale.setScalar(s); o.updateMatrix();
       for (const m of refs) m.current.setMatrixAt(i, o.matrix);
     });
-    for (const m of refs) { m.current.instanceMatrix.needsUpdate = true; m.current.computeBoundingSphere(); }
+    o.rotation.set(0, 0, 0);
+    bed.forEach(([x, y, z, s], i) => { o.position.set(x, y, z); o.scale.set(s, s * 0.45, s * 0.85); o.updateMatrix(); bedRef.current.setMatrixAt(i, o.matrix); });
+    for (const m of [...refs, bedRef]) { m.current.instanceMatrix.needsUpdate = true; m.current.computeBoundingSphere(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items]);
+  }, [items, bed]);
   return (
     <group>
-      <instancedMesh ref={refs[0]} args={[POINSETTIA.green, undefined, items.length]}><meshToonMaterial color="#2a8a4a" side={THREE.DoubleSide} /></instancedMesh>
-      <instancedMesh ref={refs[1]} args={[POINSETTIA.red, undefined, items.length]} castShadow><meshToonMaterial color="#e3263b" side={THREE.DoubleSide} /></instancedMesh>
-      <instancedMesh ref={refs[2]} args={[POINSETTIA.centre, undefined, items.length]}><meshToonMaterial color="#ffd23f" /></instancedMesh>
+      <instancedMesh ref={bedRef} args={[undefined, undefined, bed.length]} receiveShadow>
+        <sphereGeometry args={[1, 12, 8]} /><meshToonMaterial color="#1f6b3a" />
+      </instancedMesh>
+      <instancedMesh ref={refs[0]} args={[POINSETTIA.green, undefined, items.length]}><meshToonMaterial color="#257a42" side={THREE.DoubleSide} /></instancedMesh>
+      <instancedMesh ref={refs[1]} args={[POINSETTIA.red, undefined, items.length]} castShadow><meshToonMaterial color="#e8283c" side={THREE.DoubleSide} /></instancedMesh>
+      <instancedMesh ref={refs[2]} args={[POINSETTIA.inner, undefined, items.length]}><meshToonMaterial color="#c4152c" side={THREE.DoubleSide} /></instancedMesh>
+      <instancedMesh ref={refs[3]} args={[POINSETTIA.centre, undefined, items.length]}><meshToonMaterial color="#e6d442" /></instancedMesh>
     </group>
   );
 }
