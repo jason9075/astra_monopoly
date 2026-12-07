@@ -16,7 +16,7 @@
   "minigamePrize": { "S": 800, "A": 500, "B": 300, "C": 100 },
   "weak": { "p0": 0.45, "delta": 0.15, "pMax": 0.8 },
   "stock": {
-    "mu": 0.001, "epsClip": 2.5, "minRatio": 0.1, "reversion": 0.025,
+    "mu": 0.001, "epsClip": 2.5, "minRatio": 0.1, "reversion": 0.025, "crowdImpact": 0.25,
     "sectors": {
       "TECH": { "name": "💻 科技", "open": 1000, "sigma": 0.03 },
       "FIN":  { "name": "🏦 金融", "open": 500, "sigma": 0.01 },
@@ -27,7 +27,7 @@
   },
   "boss": {
     "startChips": 100000, "perUnit": 500, "depth": 50000, "maxImpact": 0.18,
-    "rumorThreshold": 5000, "maxTrade": 9000, "shortLimit": 60000
+    "rumorThreshold": 8000, "maxTrade": 9000, "shortLimit": 60000, "cooldownTurns": 3
   },
   "whale": {
     "enabled": 1, "startChips": 60000, "impactRate": 0.6,

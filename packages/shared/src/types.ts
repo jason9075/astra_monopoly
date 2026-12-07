@@ -83,6 +83,8 @@ export interface GameConfig {
     mu: number; epsClip: number; minRatio: number;
     /** per-step pull back toward the opening price in log space (0 = pure random walk): pumps fade unless kept up */
     reversion?: number;
+    /** crowd (employee / AI celebrity) orders move the price by this share of Gary's impact for the same GF (0 = not at all) */
+    crowdImpact?: number;
     sectors: Record<Sector, { name: string; open: number; sigma: number }>;
   };
   boss: {
@@ -91,6 +93,8 @@ export interface GameConfig {
     maxTrade?: number;
     /** how far Gary may short a sector (GF at the sale price); shares go negative and must be bought back */
     shortLimit?: number;
+    /** team turns Gary waits after a trade before the next one (0 = no wait) */
+    cooldownTurns?: number;
   };
   /** hidden whale: one celebrity secretly picked at game start runs a pump-and-dump; unset = off */
   whale?: WhaleConfig;
@@ -188,7 +192,9 @@ export interface GameState {
   /** `card` + `summary` (resolved effects: who paid, who went to jail…) let the screen redraw the
    *  open card from state alone, e.g. after a reload while waiting for the host's 繼續 */
   lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[]; card?: Card; summary?: Fx[] } | null;
-  boss: { lastTradeRound: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
+  boss: {
+    /** first step (team turn) Gary may trade again; set from boss.cooldownTurns on each trade */
+    nextTradeStep: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
   /** hidden whale (unset in old saves or when off); snapshots strip it before the settlement */
   whale?: WhaleState | null;
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */

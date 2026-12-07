@@ -202,7 +202,7 @@ export class AutoPlay {
     }
     const boss = Object.values(s.players).find(p => p.role === 'boss');
     if (!boss) return;
-    if (s.boss.lastTradeRound < s.round && r.next() < (this.opts.fast ? 0.15 : 0.04)) {
+    if (s.step >= (s.boss.nextTradeStep ?? 0) && r.next() < (this.opts.fast ? 0.15 : 0.04)) {
       // a whale with a plan: keeps working one sector for a few days (pump or short), then switches
       const b = this.cfg.game.boss;
       if (!this.campaign || this.campaign.left <= 0) this.campaign = { sec: SECTORS[r.int(SECTORS.length)], side: r.next() < 0.6 ? 'buy' : 'sell', left: 3 + r.int(4) };

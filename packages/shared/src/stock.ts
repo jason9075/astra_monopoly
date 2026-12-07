@@ -68,6 +68,27 @@ export function bossImpact(v: number, side: 'buy' | 'sell', cfg: GameConfig): nu
   const x = (side === 'buy' ? v : -v) / cfg.boss.depth;
   return Math.max(-cfg.boss.maxImpact, Math.min(cfg.boss.maxImpact, x));
 }
+/**
+ * Price impact of a crowd order (employees, AI celebrities): Gary's curve scaled by stock.crowdImpact,
+ * so a pump draws chasers whose own buying lifts the price further (and their selling sinks it).
+ */
+export function crowdImpact(v: number, side: 'buy' | 'sell', cfg: GameConfig): number {
+  return bossImpact(v, side, cfg) * (cfg.stock.crowdImpact ?? 0);
+}
+/** Average fill for `qty` shares (+ buy / − sell): the order eats half its own impact, so a quick
+ *  buy-then-sell round trip loses a little instead of farming the move it caused. */
+export function crowdFill(price: number, qty: number, cfg: GameConfig): number {
+  return price * (1 + crowdImpact(price * Math.abs(qty), qty > 0 ? 'buy' : 'sell', cfg) / 2);
+}
+/** Most shares `cash` can buy at `price` including the order's own impact (engine charges round(fill * qty)). */
+export function maxBuy(cash: number, price: number, cfg: GameConfig): number {
+  if (cash <= 0 || price <= 0) return 0;
+  const cost = (q: number) => Math.round(crowdFill(price, q, cfg) * q);
+  let q = Math.floor(cash / price);
+  while (q > 0 && cost(q) > cash) q--;
+  while (cost(q + 1) <= cash) q++;
+  return q;
+}
 export function pGood(k: number, cfg: GameConfig): number {
   return Math.min(cfg.weak.p0 + k * cfg.weak.delta, cfg.weak.pMax);
 }

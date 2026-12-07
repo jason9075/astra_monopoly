@@ -7,7 +7,7 @@ type BoardCfg = { board: Tile[]; game: GameConfig };
 
 // /api/config never changes during a game: fetch it once per page load and share the promise.
 let cfgPromise: Promise<BoardCfg> | null = null;
-const loadCfg = (): Promise<BoardCfg> =>
+export const loadCfg = (): Promise<BoardCfg> =>
   (cfgPromise ??= fetch('/api/config')
     .then(r => r.json() as Promise<Pick<Config, 'board' | 'game'>>)
     .catch((e: unknown) => { cfgPromise = null; throw e; }));

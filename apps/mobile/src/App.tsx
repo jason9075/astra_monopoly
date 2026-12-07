@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { SECTORS, fmtPct, landValue, netWorth, nextRoller, teamMembers } from '@astra/shared';
-import type { GameState, Player, Sector } from '@astra/shared';
+import { SECTORS, fmtPct, landValue, maxBuy, netWorth, nextRoller, teamMembers } from '@astra/shared';
+import type { GameConfig, GameState, Player, Sector } from '@astra/shared';
 import { asPlayer, send, setToken, socket, useGame } from './socket';
 import { Minigame } from './Minigame';
 import { KLine, candlesFromHistory } from './KLine';
 import { BossPanel } from './BossPanel';
 import { Gf } from './Gf';
-import { BoardMap } from './BoardMap';
+import { BoardMap, loadCfg } from './BoardMap';
 
 const SECTOR_NAME: Record<Sector, string> = { TECH: '💻 科技', FIN: '🏦 金融', SHIP: '🚢 航運', ENERGY: '⚡ 能源', TOUR: '🍜 觀光餐飲' };
 export const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -202,16 +202,17 @@ function GameTab({ state, player }: { state: GameState; player: Player }) {
   return <div className="card"><h2>{team.name} 行動中</h2><div className="mut">看主畫面</div></div>;
 }
 
-/** Most shares `cash` can buy at `price` (the engine charges Math.round(price * qty)); 0 when in debt. */
-const maxBuy = (cash: number, price: number): number => {
-  if (cash <= 0 || price <= 0) return 0;
-  let q = Math.floor(cash / price);
-  while (Math.round(price * (q + 1)) <= cash) q++;
-  return q;
-};
+/** Game config for the 全買 sizing (orders move the price, so the fill sits a little above the quote). */
+function useGameCfg(): GameConfig | null {
+  const [g, setG] = useState<GameConfig | null>(null);
+  useEffect(() => { loadCfg().then(c => setG(c.game)).catch((e: unknown) => console.error('stock tab: /api/config failed', e)); }, []);
+  return g;
+}
 
 function StockTab({ state, player }: { state: GameState; player: Player }) {
   const [msg, setMsg] = useState('');
+  const g = useGameCfg();
+  const most = (p: number) => (g ? maxBuy(player.cash, p, g) : 0);
   // one sector expanded at a time so the whole list fits without scrolling
   const [open, setOpen] = useState<Sector | null>(null);
   const closed = ['LOBBY', 'PAUSED', 'SETTLEMENT'].includes(state.phase) || player.status === 'jail';
@@ -241,7 +242,7 @@ function StockTab({ state, player }: { state: GameState; player: Player }) {
               <KLine candles={candles} />
               <div className="row">
                 {[1, 10].map(q => <button key={'b' + q} className="b g" disabled={closed} onClick={() => trade(sec, q)}>買 {q}</button>)}
-                <button className="b g" disabled={closed || maxBuy(player.cash, p) < 1} onClick={() => trade(sec, maxBuy(player.cash, p))}>全買</button>
+                <button className="b g" disabled={closed || most(p) < 1} onClick={() => trade(sec, most(p))}>全買</button>
                 {[1, 10].map(q => <button key={'s' + q} className="b r" disabled={closed} onClick={() => trade(sec, -q)}>賣 {q}</button>)}
                 <button className="b r" disabled={closed || player.shares[sec] < 1} onClick={() => trade(sec, -player.shares[sec])}>全賣</button>
               </div>

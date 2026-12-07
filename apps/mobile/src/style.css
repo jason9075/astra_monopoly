@@ -107,3 +107,12 @@ select, input { font-size:16px; padding:10px; border-radius:10px; border:1.5px s
 .buyer small { color:var(--mut); font-size:13px; }
 .buyer.on { border-color:var(--navy); background:var(--cream); }
 .buyer:disabled { opacity:.4; }
+
+/* Gary's trade panel: full-width fields (a number input in a flex row won't shrink below its intrinsic width) */
+.bossform{display:grid;gap:8px;margin:10px 0}
+.bossform select,.bossform input{width:100%;min-width:0;box-sizing:border-box}
+.cd{color:var(--cta)} .ready{color:var(--navy)}
+.bosshold{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.bosshold th{color:var(--mut);font-weight:600;font-size:12px;text-align:right;padding:0 0 4px}
+.bosshold td{text-align:right;padding:6px 0;border-top:1px solid var(--line);white-space:nowrap}
+.bosshold th:first-child,.bosshold td:first-child{text-align:left}

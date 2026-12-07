@@ -28,6 +28,9 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
   const bossNet = Math.round(netWorth(state, boss));
   const startChips = state.wealth?.[0]?.values[boss.id] ?? 100000;
   const recs = state.boss.records;
+  // trading alone (gifts and minigames left out): cash in and out of his orders + what he still holds
+  const tradePnl = Math.round(recs.reduce((a, x) => a + (x.side === 'sell' ? x.amount : -x.amount), 0)
+    + SECTORS.reduce((a, s) => a + boss.shares[s] * state.stocks[s].price, 0));
   const worst = recs.reduce<any>((a, x) => (!a || x.empDelta < a.empDelta ? x : a), null);
   const gifts = state.boss.gifts;
   const bigGift = gifts.reduce<any>((a, x) => (!a || x.amount > a.amount ? x : a), null);
@@ -55,6 +58,7 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
         <div className="review"><h2>👔 Gary 的主力紀錄</h2>
           {/* net worth, not cash: open shorts are a debt and holdings are worth their market price */}
           <div className="line"><span>主力淨值(籌碼 + 持股 − 空單)</span><b><Gf v={bossNet} /> ({bossNet - startChips >= 0 ? '+' : ''}{fmt(bossNet - startChips)})</b></div>
+          {recs.length > 0 && <div className="line"><span>炒股損益(不含施捨、小遊戲) · {tradePnl >= 0 ? '🐍 割韭菜成功' : '🥬 被散戶反割'}</span><b className={tradePnl >= 0 ? '' : 'neg'}>{tradePnl >= 0 ? '+' : ''}{fmt(tradePnl)}</b></div>}
           {SECTORS.some(s => boss.shares[s] < 0) && <div className="line"><span>未回補空單</span><span className="mut">{SECTORS.filter(s => boss.shares[s] < 0).map(s => `${SECTOR_NAME[s]} ${-boss.shares[s]} 股`).join('、')}</span></div>}
           {worst && <div className="line"><span>最狠一刀:第 {worst.round + 1} 天 {worst.side === 'buy' ? '▲買' : '▼賣'}{SECTOR_NAME[worst.sector]} <Gf v={worst.amount} /></span><b className="neg">{worst.affected} 人受影響 · {fmt(worst.empDelta)}</b></div>}
           {bigGift && <div className="line"><span>最佛心一次:施捨 <Gf v={bigGift.amount} /> → {state.teams.find(t => t.id === bigGift.to)?.name ?? state.players[bigGift.to]?.name}</span></div>}

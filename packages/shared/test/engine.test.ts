@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError, maxBuy } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -168,13 +168,32 @@ describe('trading rules', () => {
     expect(step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -3 }).error).toBeUndefined();
     expect(step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -4 }).error).toBe('not enough shares');
   });
-  it('boss cooldown once per round, can gift without cooldown', () => {
+  it('crowd orders move the price and fill at the average, so a round trip loses a little', () => {
     let s = start();
-    let r = step(s, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' });
+    const p = Object.values(s.players).find(x => x.role === 'staff' && x.teamId)!;
+    const before = s.stocks.TECH.price, cash = p.cash;
+    s = step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: 5 }).state;
+    expect(s.stocks.TECH.price).toBeGreaterThan(before);
+    expect(cash - s.players[p.id].cash).toBeGreaterThan(5 * before); // paid above the quote
+    s = step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -5 }).state;
+    expect(s.players[p.id].cash).toBeLessThan(cash);
+    // 全買 sizing includes the order's own impact: exactly affordable, one more is not
+    const q = maxBuy(s.players[p.id].cash, s.stocks.FIN.price, cfg.game);
+    expect(step(s, { type: 'stock:trade', playerId: p.id, sector: 'FIN', qty: q + 1 }).error).toBe('insufficient cash');
+    expect(step(s, { type: 'stock:trade', playerId: p.id, sector: 'FIN', qty: q }).error).toBeUndefined();
+  });
+  it('boss waits cooldownTurns team turns between trades, can gift without cooldown', () => {
+    let s = start();
+    let r = step(s, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: cfg.game.boss.rumorThreshold, side: 'buy' });
     expect(r.error).toBeUndefined();
     expect(r.state.stocks.TECH.price).toBeGreaterThan(100);
     expect(r.fx.some(f => f.type === 'fx:rumor')).toBe(true);
     expect(step(r.state, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBe('cooldown');
+    const cd = cfg.game.boss.cooldownTurns!;
+    expect(r.state.boss.nextTradeStep).toBe(r.state.step + cd);
+    const later = (n: number) => ({ ...r.state, step: r.state.step + n });
+    expect(step(later(cd - 1), { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBe('cooldown');
+    expect(step(later(cd), { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBeUndefined();
     expect(step(r.state, { type: 'boss:gift', playerId: 'p01', to: 'red', amount: 1000 }).error).toBeUndefined();
   });
 });
@@ -344,7 +363,7 @@ describe('Gary as a whale', () => {
     expect(netWorth(s, s.players.p01)).toBeLessThan(s.players.p01.cash);
     let blocked = false;
     for (let i = 0; i < 8; i++) {
-      s.boss.lastTradeRound = -1; // skip the daily cooldown
+      s.boss.nextTradeStep = 0; // skip the cooldown
       const x = trade(s, 'sell', 9000);
       if (x.error) { expect(x.error).toBe('over short limit'); blocked = true; break; }
       s = x.state;
@@ -798,8 +817,8 @@ describe('event card reveal', () => {
 describe('daily prices', () => {
   // unset = one full round of the three teams; otherwise exactly game.turnsPerDay team turns
   it.each([[undefined, 6], [6, 3]] as const)('prices only drift when a new day opens (turnsPerDay %s → %i days in 18 turns)', (turnsPerDay, wantDays) => {
-    // no hidden whale: it trades mid-day on purpose, like Gary
-    const quiet: Config = { ...cfg, game: { ...cfg.game, turnsPerDay, whale: undefined }, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
+    // no hidden whale and no crowd impact: both move prices mid-day on purpose, like Gary
+    const quiet: Config = { ...cfg, game: { ...cfg.game, turnsPerDay, whale: undefined, stock: { ...cfg.game.stock, crowdImpact: 0 } }, cards: cfg.cards.filter(c => !c.effects.some(e => e.type === 'stock')) };
     let s = initState(quiet, 31);
     s = reduce(s, { type: 'host:start' }, quiet).state;
     s = reduce(s, { type: 'host:drawTeams' }, quiet).state;

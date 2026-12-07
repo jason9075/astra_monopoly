@@ -4,7 +4,7 @@ import type {
 } from './types';
 import { SECTORS } from './types';
 import { Rng } from './rng';
-import { applyShock, backstory, bossImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
+import { applyShock, backstory, bossImpact, crowdFill, crowdImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
 import { familyDecision } from './family';
 import { whaleDecision, whaleNet } from './whale';
 import { MINI_KINDS, dropBomb, gradeOf, initMini, miniInput, miniPayouts, miniScores, miniTick } from './minigame';
@@ -67,7 +67,7 @@ export function initState(cfg: Config, seed = Date.now() >>> 0): GameState {
     properties: cfg.board.filter(t => t.type === 'land').map(t => ({ tileId: t.id, teamId: null, ownerId: null, level: 0, invested: 0 })),
     stocks, deckGood: rng.shuffle(good), deckOther: rng.shuffle(other), rngState: rng.state,
     pending: { kind: 'none' }, minigame: null, lastCard: null,
-    boss: { lastTradeRound: -1, records: [], gifts: [] },
+    boss: { nextTradeStep: 0, records: [], gifts: [] },
     whale,
     settleRequested: false, result: null, log: [], seq: 0,
   };
@@ -332,8 +332,9 @@ function familyAI(c: Ctx) {
 
 /** Buy (qty > 0) or sell at the current price. `soft` returns false instead of throwing (AI orders). */
 function tradeStock(c: Ctx, p: Player, sector: Sector, qty: number, soft = false): boolean {
-  const { s } = c;
-  const price = s.stocks[sector].price;
+  const { s, g } = c;
+  const before = s.stocks[sector].price;
+  const price = crowdFill(before, qty, g);
   const value = Math.round(price * Math.abs(qty));
   const bad = (e: string) => { if (soft) return false; fail(e); return false; };
   if (qty > 0) {
@@ -343,6 +344,8 @@ function tradeStock(c: Ctx, p: Player, sector: Sector, qty: number, soft = false
     if (p.shares[sector] < -qty) return bad('not enough shares');
     p.cash += value; p.shares[sector] += qty;
   }
+  const impact = crowdImpact(before * Math.abs(qty), qty > 0 ? 'buy' : 'sell', g);
+  if (impact) { setPrice(s, g, sector, before * (1 + impact)); touchHistory(s, sector); }
   log(c, 'trade', { player: p.id, sector, qty, price, ...(p.ai ? { ai: true } : {}) });
   return true;
 }
@@ -755,7 +758,7 @@ function run(c: Ctx, a: Action) {
       if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
       const b = s.players[a.playerId];
       if (!b || b.role !== 'boss') fail('boss only');
-      if (s.boss.lastTradeRound >= s.round) fail('cooldown');
+      if (s.step < (s.boss.nextTradeStep ?? 0)) fail('cooldown');
       if (!(a.amount > 0) || !SECTORS.includes(a.sector)) fail('bad order');
       if (g.boss.maxTrade && a.amount > g.boss.maxTrade) fail('over trade limit');
       const price = s.stocks[a.sector].price;
@@ -781,7 +784,7 @@ function run(c: Ctx, a: Action) {
       b.shares[a.sector] += a.side === 'buy' ? shares : -shares;
       setPrice(s, g, a.sector, price * (1 + impact)); touchHistory(s, a.sector);
       const after = s.stocks[a.sector].price;
-      s.boss.lastTradeRound = s.round;
+      s.boss.nextTradeStep = s.step + (g.boss.cooldownTurns ?? 3);
       const rec = { step: s.step, round: s.round, sector: a.sector, side: a.side, amount: v, priceBefore: price, pctImpact: impact, affected: emp.filter(p => p.shares[a.sector] > 0).length, empDelta: Math.round(held * (after - price)) };
       s.boss.records.push(rec);
       log(c, 'bossTrade', rec);
@@ -878,7 +881,7 @@ export function snapshotFor(state: GameState, viewer: string): any {
     ...state, whale, players, rngState: 0, deckGood: [], deckOther: [], deckMacro: [], log: [],
     // only your own wealth curve until the game is settled, then everyone's for the overview
     wealth: state.phase === 'SETTLEMENT' ? state.wealth : state.wealth?.map(w => ({ ...w, values: { [viewer]: w.values[viewer] } })),
-    boss: me?.role === 'boss' ? state.boss : { lastTradeRound: state.boss.lastTradeRound, records: [], gifts: [] },
+    boss: me?.role === 'boss' ? state.boss : { nextTradeStep: state.boss.nextTradeStep, records: [], gifts: [] },
     // Gary can't see anyone's portfolio, only how much the crowd (staff + family) holds per sector and how many people
     ...(me?.role === 'boss' ? { crowd: crowdHoldings(state) } : {}),
     result: state.result,
