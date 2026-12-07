@@ -1,5 +1,6 @@
 /* Host settings page: a plain scrolling form (style.css locks the body for the 3D screen) */
-html,body,#root{overflow:auto;background:var(--cream2);color:var(--fg)}
+/* scoped by settings.html's class so it wins whichever stylesheet the build links last */
+.settingspage,.settingspage body,.settingspage #root{overflow:auto;background:var(--cream2);color:var(--fg)}
 .settings{max-width:860px;margin:0 auto;padding:24px 20px 110px}
 .settings header h1{margin:0 0 6px;font-size:30px;color:var(--navy)}
 .settings header nav{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}
