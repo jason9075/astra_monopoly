@@ -7,3 +7,6 @@ config/_placeholder_avatars
 .env
 .direnv
 real-photo
+# raw sound packs (7.9 MB, re-downloadable; sources and licences in the README)
+design/sfx/*
+!design/sfx/README.md

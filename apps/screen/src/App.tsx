@@ -11,6 +11,7 @@ import { MiniView } from './MiniView';
 import { Settlement } from './Settlement';
 import { Gf } from './Gf';
 import { TeamSetup } from './TeamSetup';
+import { useSfx, useSfxControl } from './sfx';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const net = netWorth; // GF + stocks + own land
@@ -23,6 +24,7 @@ export function App() {
   useEffect(() => {
     if (cfg) preloadProps(cfg.players.map(p => pawnName(p.id, p.model)));
   }, [cfg]);
+  useSfx(fx);
   const now = useNow();
   if (checked && !hostOk) return <PinGate auth={auth} />;
   if (!state || !cfg) return <div className="boot">連線中…</div>;
@@ -363,6 +365,7 @@ function primaryAction(state: GameState): { ev: string; label: string }[] {
 function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string }) {
   const [join, setJoin] = useState(false);
   const proxy = useProxy();
+  const sfx = useSfxControl();
   const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState<'settle' | 'restart' | null>(null);
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   const p = state.phase;
@@ -420,6 +423,9 @@ function HostPanel({ state, publicUrl }: { state: GameState; publicUrl?: string 
         {/* the lobby already shows the QR full screen; afterwards latecomers need it one tap away */}
         {p !== 'LOBBY' && <button className="hbtn" onClick={() => setJoin(true)} title="掃碼加入 / 看誰在線">
           📱 <span className={'hdot' + (online ? ' on' : '')} />{online}/{ps.length}</button>}
+        {/* audio stays off until the browser sees a click: say so, since a silent projector looks broken */}
+        <button className={'hbtn' + (sfx.locked && !sfx.muted ? ' sfxlocked' : '')} onClick={sfx.toggle} title={sfx.muted ? '開啟音效' : '關閉音效'}>
+          {sfx.muted ? '🔇' : '🔊'}{sfx.locked && !sfx.muted && <span>點一下啟用音效</span>}</button>
         {proxy.on && <span className="proxybadge" title={proxy.last}>🤖 代打中{proxy.last ? ` · ${proxy.last}` : ''}</span>}
       </div>
       {join && <JoinModal state={state} publicUrl={publicUrl} onClose={() => setJoin(false)} />}

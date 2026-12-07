@@ -51,7 +51,7 @@ attachSockets(io, game, cfg, settings, roster, theme, bossPin);
 
 app.get('/healthz', (_q, r) => void r.send('ok'));
 app.use('/avatars', express.static(join(configDir, 'avatars'), { maxAge: '1m' }));
-for (const dir of ['textures', 'brand', 'models', 'news', 'cards']) {
+for (const dir of ['textures', 'brand', 'models', 'news', 'cards', 'sfx']) {
   app.use('/' + dir, express.static(join(configDir, dir), { maxAge: '1h' }));
 }
 app.get('/api/config', (_q, r) => void r.json({ publicUrl, board: cfg.board, cards: cfg.cards.map(c => ({ id: c.id, title: c.title })), players: cfg.players, characters: cfg.characters ?? [], game: { ...cfg.game, hostPin: undefined },

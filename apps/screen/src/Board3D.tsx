@@ -257,7 +257,7 @@ export function useMoveAnim(fx: TimedFx[]) {
 /** After a jail / hospital card closes, a police car / ambulance drives in from the left, swallows the
  *  player, drives off to the right, and the camera then shows them in their cell or ward bed. */
 const ARREST = { drive: 1500, stop: 900, leave: 1400, show: 2200 };
-const ARREST_GONE = ARREST.drive + ARREST.stop + ARREST.leave; // van off screen: player appears in the yard
+export const ARREST_GONE = ARREST.drive + ARREST.stop + ARREST.leave; // van off screen: player appears in the yard
 const ARREST_MS = ARREST_GONE + ARREST.show;
 const VAN_OFF = 12; // where the van enters / exits, off screen at the close-up zoom
 export interface Arrest { key: string; player: string; team: string; kind: 'jail' | 'hospital'; start: number; pos: [number, number, number] }
