@@ -4,6 +4,8 @@ import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { PEOPLE, Prop, PropBoundary, preloadProps, type PropName } from './scene/Prop';
+import { SantaHat } from './scene/Christmas';
+import { useTheme } from './net';
 import { THROW_MS, findRig, limbOf, poseThrow, poseWalk, type Rig } from './scene/walk';
 import './pawns.css';
 
@@ -119,6 +121,7 @@ function Character({ id, name, label, pos, opts, selected, onPick, onInspect }: 
   const turn = useRef<THREE.Group>(null!);
   const pose = useRef<THREE.Group>(null!);
   const model = useRef<THREE.Group>(null!);
+  const xmas = useTheme() === 'xmas';
   const [rig, setRig] = useState<Rig | null>(null);
   const phase = useRef(Math.random() * 6);
   // the tint remounts Prop (new materials), so the rig and wireframe are found again afterwards
@@ -162,6 +165,7 @@ function Character({ id, name, label, pos, opts, selected, onPick, onInspect }: 
               <Prop key={opts.color} name={name} tint={{ Body: opts.color }} shadow={opts.shadows} />
             </PropBoundary>
           </group>
+          {xmas && <SantaHat />}
           {opts.rig && rig && <RigMarkers rig={rig} />}
         </group>
       </group>
@@ -177,14 +181,22 @@ function Character({ id, name, label, pos, opts, selected, onPick, onInspect }: 
   );
 }
 
+/** `?cam=x,y,z[,tx,ty,tz]`: start the camera there (looking at the target), for screenshots. */
+const CAM = (() => {
+  const v = new URLSearchParams(location.search).get('cam')?.split(',').map(Number);
+  return v && v.length >= 3 && v.every(Number.isFinite)
+    ? { pos: v.slice(0, 3) as [number, number, number], target: (v.length >= 6 ? v.slice(3, 6) : [0, 0, 0]) as [number, number, number] }
+    : null;
+})();
+
 /** Moves the orbit target to the selected character (or back to the whole grid). */
 function Focus({ target }: { target: [number, number, number] | null }) {
   const goal = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ controls }) => {
     const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     if (!c) return;
-    goal.set(...(target ?? [0, 0, 0]));
-    goal.y = target ? 0.55 : 0;
+    goal.set(...(target ?? CAM?.target ?? [0, 0, 0]));
+    goal.y = target ? 0.55 : CAM ? CAM.target[1] : 0;
     c.target.lerp(goal, 0.12);
     c.update();
   });
@@ -204,7 +216,7 @@ function ModelsPage() {
   const shadowR = (COLS / 2 + 1) * opts.gap;
   return (
     <div className="mpage">
-      <Canvas shadows camera={{ position: [0, 9, 12], fov: 40 }} onPointerMissed={() => setSel(null)}>
+      <Canvas shadows camera={{ position: CAM?.pos ?? [0, 9, 12], fov: 40 }} onPointerMissed={() => setSel(null)}>
         <color attach="background" args={['#eef3f8']} />
         <hemisphereLight args={['#eef8ff', '#d4dcc4', 1.2]} />
         {/* shadow frustum follows the grid size; remount when it changes so the camera reprojects */}

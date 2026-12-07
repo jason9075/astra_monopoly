@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client';
 import { useEffect, useRef, useState } from 'react';
-import type { Config, Fx, GameState } from '@astra/shared';
+import { DEFAULT_THEME, type Config, type Fx, type GameState, type ThemeId } from '@astra/shared';
 
 export const socket = io({ transports: ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 });
 export const send = (ev: string, msg: any = {}) =>
@@ -17,6 +17,18 @@ export function useProxy() {
   }, []);
   const toggle = () => send('host:proxy', { on: !st.on });
   return { ...st, toggle };
+}
+/** World theme picked on the settings page; the server pushes it on connect and on every change. */
+let lastTheme: ThemeId = DEFAULT_THEME;
+socket.on('theme', (t: ThemeId) => { lastTheme = t; });
+export function useTheme(): ThemeId {
+  const [theme, setTheme] = useState<ThemeId>(lastTheme);
+  useEffect(() => {
+    setTheme(lastTheme);
+    socket.on('theme', setTheme);
+    return () => { socket.off('theme', setTheme); };
+  }, []);
+  return theme;
 }
 const PIN_KEY = 'astra.hostPin';
 const loadPin = () => { try { return localStorage.getItem(PIN_KEY) ?? ''; } catch { return ''; } };

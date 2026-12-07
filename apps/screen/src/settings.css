@@ -36,3 +36,12 @@ html,body,#root{overflow:auto;background:var(--cream2);color:var(--fg)}
 .rfoot .err{margin-right:auto}
 .rfoot .startbtn{margin:0;font-size:16px;padding:10px 18px}
 @media (max-width:600px){.prow input.pname{width:100%}.prow select{max-width:none;flex:1}}
+/* world theme picker */
+.themes .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:12px 0 8px}
+.themes .tcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px 16px;border-radius:14px;border:3px solid var(--line);font-family:var(--font);font-size:17px;color:var(--fg);cursor:pointer}
+.themes .tcard .tag{margin:4px 0 0}
+.themes .tcard.on{border-color:var(--acc);box-shadow:0 3px 0 var(--acc)}
+.themes .t-default{background:linear-gradient(135deg,#dff4ff,#ffe3ee)}
+.themes .t-xmas{background:linear-gradient(135deg,#e9f1fb,#fbe4e4 60%,#e2f3e4)}
+.themes .ok{color:var(--down);font-weight:600;padding-bottom:8px}
+.themes .err{color:var(--red);font-weight:600;padding-bottom:8px}

@@ -1,10 +1,11 @@
 import type { Server, Socket } from 'socket.io';
-import { cleanRoster, nextRoller } from '@astra/shared';
+import { cleanRoster, isThemeId, nextRoller } from '@astra/shared';
 import type { Action, Config, PlayerConfig } from '@astra/shared';
 import { AutoPlay } from './autoplay.js';
 import type { Game } from './game.js';
 import type { SettingsPatch, SettingsStore } from './settings.js';
 import type { RosterStore } from './roster.js';
+import type { ThemeStore } from './theme.js';
 
 type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
 
@@ -12,7 +13,7 @@ type Ack = (res: { ok: boolean; error?: string; [k: string]: any }) => void;
  * Socket handlers. `bossPin`: when set, logging in as the boss (first time, or from a new device
  * without its token) must also send it as `pin`.
  */
-export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, roster: RosterStore, bossPin?: string) {
+export function attachSockets(io: Server, game: Game, cfg: Config, settings: SettingsStore, roster: RosterStore, theme: ThemeStore, bossPin?: string) {
   const auto = new AutoPlay(game, cfg, st => io.emit('test:autoState', st));
   // host switch: stand in for anyone whose phone isn't connected (off by default, not persisted)
   const proxy = new AutoPlay(game, cfg, st => io.emit('host:proxyState', { on: st.on, last: st.last }), 'offline');
@@ -90,6 +91,8 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     sock.emit('test:autoState', auto.status());
 
     sock.emit('host:proxyState', { on: proxy.status().on, last: proxy.status().last });
+    // world theme: every client gets it on connect and whenever the host changes it
+    sock.emit('theme', theme.theme);
 
     // --- host (PIN protected) ---
     sock.on('host:auth', (msg: { pin?: string }, ack?: Ack) => {
@@ -127,6 +130,14 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       roster.save(players);
       console.log(`[roster] updated: ${players.map(p => p.id).join(', ')}`);
       ack?.({ ok: true, ...rosterView() });
+    });
+    sock.on('host:themeSet', (msg: { theme?: unknown }, ack?: Ack) => {
+      if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
+      if (!isThemeId(msg?.theme)) return ack?.({ ok: false, error: 'unknown theme' });
+      theme.set(msg.theme);
+      console.log(`[theme] ${msg.theme}`);
+      io.emit('theme', msg.theme);
+      ack?.({ ok: true, theme: msg.theme });
     });
     const hostAction = (ev: string, build: (msg: any) => Action | null) =>
       sock.on(ev, (msg: any, ack?: Ack) => {

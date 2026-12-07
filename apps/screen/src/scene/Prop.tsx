@@ -66,28 +66,31 @@ export function toonOf(src: THREE.Material, tint?: string): THREE.Material {
   return m;
 }
 
-/** One prop instance. `tint` maps a material name (Body / Hair / Roof) to a colour. */
-type PropProps = { name: PropName; tint?: Record<string, string>; shadow?: boolean } & GroupProps;
+/** One prop instance. `tint` maps a material name (Body / Hair / Roof) to a colour; parts with a material in `hide` aren't drawn. */
+type PropProps = { name: PropName; tint?: Record<string, string>; hide?: readonly string[]; shadow?: boolean } & GroupProps;
 /** A missing or still-loading model should leave the rest of the scene visible. */
 export function Prop(p: PropProps) {
   return <PropBoundary><Suspense fallback={null}><PropInner {...p} /></Suspense></PropBoundary>;
 }
-function PropInner({ name, tint, shadow = true, ...props }: PropProps) {
+function PropInner({ name, tint, hide, shadow = true, ...props }: PropProps) {
   const { scene } = useGLTF(url(name), false);
   const tintKey = tint ? JSON.stringify(tint) : '';
+  const hideKey = hide?.join() ?? '';
   const obj = useMemo(() => {
     const c = scene.clone(true);
     c.traverse(o => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const src = mesh.material as THREE.Material;
-      mesh.material = toonOf(src, tint?.[src.name.replace(/\.\d+$/, '')]);
+      const base = src.name.replace(/\.\d+$/, '');
+      mesh.material = toonOf(src, tint?.[base]);
+      mesh.visible = !hide?.includes(base);
       mesh.castShadow = shadow; mesh.receiveShadow = true;
     });
     return c;
-    // tintKey captures tint's value
+    // tintKey / hideKey capture tint's and hide's values
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene, tintKey, shadow]);
+  }, [scene, tintKey, hideKey, shadow]);
   return <group {...props}><primitive object={obj} /></group>;
 }
 

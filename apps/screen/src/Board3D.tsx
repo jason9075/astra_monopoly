@@ -4,12 +4,13 @@ import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { ARRIVE_MS, DICE_MS, STEP_MS, nextRoller } from '@astra/shared';
 import type { Config, GameState, Player, Team } from '@astra/shared';
-import type { TimedFx } from './net';
+import { useTheme, type TimedFx } from './net';
 import { HOSP_POS, JAIL_POS, N_TILES, PATH, PATH_LENGTH, TILE, faceInward, frameAt, tileHeading, tilePos } from './layout';
 import { InstancedProp, Prop, PropBoundary, pawnOf, preloadProps, type Placement, type PropName } from './scene/Prop';
 import { useOptTexture } from './scene/textures';
 import { Decor, LOGO_Z } from './scene/Decor';
 import { Bursts, Butterflies, Petals } from './scene/Particles';
+import { SantaHat, Snowfall, XMAS } from './scene/Christmas';
 import { Dice3D, diceCentre } from './scene/Dice3D';
 import { Gf } from './Gf';
 import { THROW_MS, findRig, poseThrow, poseWalk, type Rig } from './scene/walk';
@@ -151,6 +152,7 @@ function Villager({ player, color, pos, label = true, lie = false, face = 0, fac
   /** body scale on top of the default (crowded tiles shrink everyone a little) */
   size?: number;
 }) {
+  const xmas = useTheme() === 'xmas';
   const g = useRef<THREE.Group>(null!);
   const body = useRef<THREE.Group>(null!);
   const pose = useRef<THREE.Group>(null!);
@@ -207,7 +209,7 @@ function Villager({ player, color, pos, label = true, lie = false, face = 0, fac
   return (
     <group ref={g} position={start}>
       <group ref={body} scale={0.9}>
-        <group ref={pose}><Prop {...pawnOf(player.id, color, player.model)} /></group>
+        <group ref={pose}><Prop {...pawnOf(player.id, color, player.model)} />{xmas && <SantaHat />}</group>
       </group>
       {label && (
         <Html zIndexRange={[0, 0]} position={[0, 1.55, 0]} center distanceFactor={12} style={{ pointerEvents: 'none' }}>
@@ -518,26 +520,27 @@ const OVERVIEW = { pos: new THREE.Vector3(...(camParam?.pos ?? [0, 33, 25])), ta
 
 export function Board3D({ state, fx, cfg }: { state: GameState; fx: TimedFx[]; cfg: Cfg }) {
   const arrestsRef = useRef<Arrest[]>([]);
+  const xmas = useTheme() === 'xmas';
   const owners = useMemo(() => Object.fromEntries(state.properties.filter(p => p.teamId).map(p => [p.tileId, state.teams.find(t => t.id === p.teamId)!])), [state.properties, state.teams]);
   return (
     <Canvas flat shadows={on('shadow')} camera={{ position: camParam?.pos ?? [0, 33, 25], fov: 45, far: 260 }} dpr={[1, 1.75]}>
-      {/* soft daytime sky, haze on the horizon, warm sun + sky/ground bounce light */}
-      <color attach="background" args={['#cdeeff']} />
-      <fog attach="fog" args={['#ddf3ff', 75, 160]} />
-      <hemisphereLight args={['#eef8ff', '#d4dcc4', 1.2]} />
-      <directionalLight position={[14, 26, 12]} intensity={1.45} color="#fff6e4" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
+      {/* soft daytime sky, haze on the horizon, warm sun + sky/ground bounce light (cooler and snowy at Christmas) */}
+      <color attach="background" args={[xmas ? XMAS.sky : '#cdeeff']} />
+      <fog attach="fog" args={[xmas ? XMAS.fog : '#ddf3ff', 75, 160]} />
+      <hemisphereLight args={[xmas ? XMAS.hemiSky : '#eef8ff', xmas ? XMAS.hemiGround : '#d4dcc4', xmas ? XMAS.hemiIntensity : 1.2]} />
+      <directionalLight position={[14, 26, 12]} intensity={xmas ? XMAS.sunIntensity : 1.45} color={xmas ? XMAS.sun : '#fff6e4'} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
         shadow-camera-left={-40} shadow-camera-right={40} shadow-camera-top={36} shadow-camera-bottom={-36} />
       <RoadRibbon />
       <Zones />
       {cfg.board.map(t => <TileBase key={t.id} tile={t} owner={owners[t.id]} />)}
       <PropBoundary>
         <Suspense fallback={null}>
-          {on('decor') && <Decor />}
+          {on('decor') && <Decor xmas={xmas} />}
           <TileProps cfg={cfg} state={state} />
           {on('pieces') && <Pieces state={state} fx={fx} arrestsRef={arrestsRef} />}
         </Suspense>
       </PropBoundary>
-      {on('petals') && <><Petals /><Butterflies count={7} /></>}
+      {on('petals') && (xmas ? <Snowfall /> : <><Petals /><Butterflies count={7} /></>)}
       {PERF && <PerfHud />}
       <Bursts fx={fx} state={state} logoZ={LOGO_Z} />
       <Dice3D fx={fx} centreFor={(_team, from) => diceCentre(onTile, from)} />

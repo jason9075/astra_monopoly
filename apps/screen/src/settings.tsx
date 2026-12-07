@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PLAYER_NAME_MAX, SETTINGS, type CharacterConfig, type PlayerConfig, type SettingDef } from '@astra/shared';
-import { socket } from './net';
+import { PLAYER_NAME_MAX, SETTINGS, THEMES, type CharacterConfig, type PlayerConfig, type SettingDef, type ThemeId } from '@astra/shared';
+import { socket, useTheme } from './net';
 import './style.css';
 import './settings.css';
 
@@ -121,6 +121,33 @@ function RosterSection() {
   );
 }
 
+/** World theme: applied the moment it is picked, on every screen at once. */
+function ThemeSection() {
+  const theme = useTheme();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const pick = async (id: ThemeId) => {
+    if (id === theme) return;
+    const r = await emit('host:themeSet', { theme: id });
+    setMsg(r.ok ? { ok: true, text: `已切換為 ${THEMES.find(t => t.id === id)!.label}` } : { ok: false, text: `切換失敗:${r.error}` });
+  };
+  return (
+    <section className="themes">
+      <h2>🎨 主題佈景</h2>
+      <div className="mut">點一下立即套用到所有大螢幕,不用按儲存。選擇存在 data/theme.json。</div>
+      <div className="tgrid">
+        {THEMES.map(t => (
+          <button key={t.id} type="button" className={'tcard t-' + t.id + (t.id === theme ? ' on' : '')} aria-pressed={t.id === theme} onClick={() => void pick(t.id)}>
+            <b>{t.label}</b>
+            <span className="mut">{t.hint}</span>
+            {t.id === theme && <span className="tag">使用中</span>}
+          </button>
+        ))}
+      </div>
+      {msg && <div className={msg.ok ? 'ok' : 'err'}>{msg.text}</div>}
+    </section>
+  );
+}
+
 function SettingsPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [pin, setPin] = useState('');
@@ -186,6 +213,7 @@ function SettingsPage() {
           <a href="/pawns.html" target="_blank" rel="noopener">開啟人物模型測試台 ↗</a>
         </nav>
       </header>
+      <ThemeSection />
       <RosterSection />
       {GROUPS.map(g => (
         <section key={g}>

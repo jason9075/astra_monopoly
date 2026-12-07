@@ -9,6 +9,7 @@ import { on } from './perf';
 import { CELEBS, InstancedProp, LiveInstances, Prop, type LivePose, type Placement, type PropName } from './Prop';
 import { useOptTexture } from './textures';
 import { findRig, poseWalk, type Rig } from './walk';
+import { CandyCane, ChristmasTree, ParkXmas, RoadLights, SantaFlyBy, XMAS, XmasStage, type XmasScatter } from './Christmas';
 
 export const LOGO_Z = -3.4;
 const POND: [number, number] = [0, 3.4];
@@ -35,7 +36,7 @@ function islandOutline(grow = 0, n = 160): THREE.Vector2[] {
   return pts;
 }
 
-function Island() {
+function Island({ xmas }: { xmas: boolean }) {
   const geo = useMemo(() => {
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(islandOutline()), {
       depth: ISLAND.depth, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.5, bevelSegments: 4, curveSegments: 1,
@@ -45,13 +46,13 @@ function Island() {
   // groups: 0 = caps (paving), 1 = sides (terracotta rim)
   return (
     <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, -(ISLAND.depth + 0.35), 0]} receiveShadow castShadow>
-      <meshToonMaterial attach="material-0" color="#f6f0e4" />
+      <meshToonMaterial attach="material-0" color={xmas ? XMAS.snowShade : '#f6f0e4'} />
       <meshToonMaterial attach="material-1" color="#d98a62" />
     </mesh>
   );
 }
 
-function Sea() {
+function Sea({ xmas }: { xmas: boolean }) {
   const water = useOptTexture('water');
   useMemo(() => { if (water) { water.repeat.set(30, 30); } }, [water]);
   useFrame((_, dt) => { if (water) { water.offset.x += dt * 0.01; water.offset.y += dt * 0.006; } });
@@ -66,7 +67,7 @@ function Sea() {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, SEA_Y, 0]} receiveShadow>
         <circleGeometry args={[160, 64]} />
-        <meshToonMaterial key={water ? 'tex' : 'flat'} color={water ? '#8fd0d6' : '#5aa9b4'} map={water ?? undefined} />
+        <meshToonMaterial key={water ? 'tex' : 'flat'} color={xmas ? XMAS.sea : water ? '#8fd0d6' : '#5aa9b4'} map={water ?? undefined} />
       </mesh>
       <mesh geometry={foam} rotation={[-Math.PI / 2, 0, 0]} position={[0, SEA_Y + 0.03, 0]}>
         <meshBasicMaterial ref={foamRef} color="#ffffff" transparent opacity={0.5} />
@@ -76,7 +77,7 @@ function Sea() {
 }
 
 /** A green far shore across the water, with hills and spinning wind turbines. */
-function FarShore() {
+function FarShore({ xmas }: { xmas: boolean }) {
   const hills = useMemo<Placement[]>(() => {
     const rng = new Rng(31);
     return Array.from({ length: 10 }, (_, i) => ({ p: [-95 + i * 21 + rng.next() * 8, SEA_Y + 0.6, -82 - rng.next() * 10], r: rng.next() * 6, s: 9 + rng.next() * 7 }));
@@ -87,7 +88,7 @@ function FarShore() {
   return (
     <group>
       <mesh position={[0, SEA_Y + 0.3, -80]} receiveShadow>
-        <boxGeometry args={[260, 1.2, 34]} /><meshToonMaterial color="#9cc88c" />
+        <boxGeometry args={[260, 1.2, 34]} /><meshToonMaterial color={xmas ? XMAS.shore : '#9cc88c'} />
       </mesh>
       <InstancedProp name="mountain" items={hills} shadow={false} />
       {turbines.map(([x, z], i) => (
@@ -233,8 +234,9 @@ function Blocks({ items }: { items: Placement[] }) {
 }
 
 /** The park: grass inside the road loop (expanded a little past the tiles). */
-function Park() {
-  const grass = useOptTexture('ground_grass');
+function Park({ xmas }: { xmas: boolean }) {
+  const tex = useOptTexture('ground_grass');
+  const grass = xmas ? null : tex; // snow: flat white instead of the lawn texture
   const geo = useMemo(() => {
     const n = PATH.length, pts: THREE.Vector2[] = [];
     for (let i = 0; i < n; i += 2) {
@@ -251,7 +253,7 @@ function Park() {
   }, []);
   return (
     <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]} receiveShadow>
-      <meshToonMaterial key={grass ? 'tex' : 'flat'} color={grass ? '#ffffff' : '#7cc26b'} map={grass ?? undefined} />
+      <meshToonMaterial key={grass ? 'tex' : 'flat'} color={grass ? '#ffffff' : xmas ? XMAS.snow : '#7cc26b'} map={grass ?? undefined} />
     </mesh>
   );
 }
@@ -292,8 +294,9 @@ export function parkHeight(x: number, z: number) {
   return m * Math.max(0, 0.45 + 0.55 * n);
 }
 /** The lawn's relief, as one grid over the park; wherever it's flat it tucks just under the flat park mesh. */
-function Terrain() {
-  const grass = useOptTexture('ground_grass');
+function Terrain({ xmas }: { xmas: boolean }) {
+  const tex = useOptTexture('ground_grass');
+  const grass = xmas ? null : tex;
   const geo = useMemo(() => {
     const W = 36, D = 30;
     const g = new THREE.PlaneGeometry(W, D, 144, 120);
@@ -311,26 +314,44 @@ function Terrain() {
   return (
     <mesh geometry={geo} receiveShadow>
       {/* polygonOffset: where the relief is a hair above the flat lawn it must win, not flicker */}
-      <meshToonMaterial key={grass ? 'tex' : 'flat'} color={grass ? '#ffffff' : '#7cc26b'} map={grass ?? undefined} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
+      <meshToonMaterial key={grass ? 'tex' : 'flat'} color={grass ? '#ffffff' : xmas ? XMAS.snow : '#7cc26b'} map={grass ?? undefined} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
     </mesh>
   );
 }
 
-function parkScatter() {
+function parkScatter(xmas: boolean) {
   const rng = new Rng(2026);
+  const extra: XmasScatter = { snowmen: [], gifts: [], baubles: [] };
   const placed: { x: number; z: number; r: number }[] = [{ x: GAZEBO[0], z: GAZEBO[1], r: 1.6 }];
   const out: Record<string, Placement[]> = {};
   const ok = (x: number, z: number) => openLawn(x, z, -0.2);
-  const put = (name: PropName, count: number, radius: number, scale: [number, number]) => {
-    let tries = 0;
-    out[name] = out[name] ?? [];
-    while (out[name].length < count && tries++ < count * 80) {
+  /** Free lawn spots, `radius` apart from everything placed so far. */
+  const spots = (count: number, radius: number, take: (x: number, z: number) => void) => {
+    let tries = 0, n = 0;
+    while (n < count && tries++ < count * 80) {
       const x = (rng.next() * 2 - 1) * 15, z = (rng.next() * 2 - 1) * 12;
       if (!ok(x, z) || placed.some(p => Math.hypot(p.x - x, p.z - z) < p.r + radius)) continue;
       placed.push({ x, z, r: radius });
-      out[name].push({ p: [x, parkHeight(x, z), z], r: rng.next() * Math.PI * 2, s: scale[0] + rng.next() * (scale[1] - scale[0]) });
+      take(x, z); n++;
     }
   };
+  const put = (name: PropName, count: number, radius: number, scale: [number, number]) => {
+    out[name] = out[name] ?? [];
+    spots(count, radius, (x, z) => out[name].push({ p: [x, parkHeight(x, z), z], r: rng.next() * Math.PI * 2, s: scale[0] + rng.next() * (scale[1] - scale[0]) }));
+  };
+  if (xmas) {
+    // snowmen face the camera side (+z) give or take; gift piles anywhere
+    spots(6, 0.7, (x, z) => extra.snowmen.push([x, parkHeight(x, z), z, (rng.next() - 0.5) * 1.2]));
+    spots(7, 0.7, (x, z) => extra.gifts.push([x, parkHeight(x, z), z, rng.next() * Math.PI * 2]));
+    spots(10, 0.5, (x, z) => extra.baubles.push([x, parkHeight(x, z), z, rng.next() * Math.PI * 2]));
+    put('tree_pine', 16, 0.8, [1.0, 1.45]);
+    put('tree_round', 6, 0.9, [1.0, 1.3]);
+    put('bush', 14, 0.5, [0.8, 1.1]);
+    put('rock', 3, 0.4, [0.8, 1.2]);
+    put('rock_flat', 3, 0.4, [0.8, 1.1]);
+    out.bench = [-1, 1].map(k => ({ p: [POND[0] + k * 5.6, 0, POND[1] + 0.6] as [number, number, number], r: k > 0 ? -Math.PI / 2 : Math.PI / 2, s: 1.3 }));
+    return { props: out, extra };
+  }
   put('tree_cherry', 9, 0.9, [1.1, 1.4]);
   put('tree_round', 10, 0.9, [1.0, 1.35]);
   put('tree_pine', 4, 0.8, [1.0, 1.3]);
@@ -342,7 +363,7 @@ function parkScatter() {
   for (const f of ['flower_pink', 'flower_yellow', 'flower_white', 'flower_blue'] as const) put(f, 20, 0.2, [1.0, 1.4]);
   // benches around the pond, facing the water
   out.bench = [-1, 1].map(k => ({ p: [POND[0] + k * 5.6, 0, POND[1] + 0.6] as [number, number, number], r: k > 0 ? -Math.PI / 2 : Math.PI / 2, s: 1.3 }));
-  return out;
+  return { props: out, extra };
 }
 
 /** Ducks paddling slow loops round the fountain. */
@@ -362,8 +383,9 @@ function Ducks() {
   return <>{ducks.map((d, i) => <group key={i} ref={el => { if (el) refs.current[i] = el; }} scale={i === 1 ? 0.6 : 0.85}><Prop name="duck" /></group>)}</>;
 }
 
-function Pond() {
-  const water = useOptTexture('water');
+function Pond({ xmas }: { xmas: boolean }) {
+  const tex = useOptTexture('water');
+  const water = xmas ? null : tex; // frozen over: flat ice, no ripple texture
   useFrame((_, dt) => { if (water) { water.offset.x += dt * 0.02; water.offset.y += dt * 0.012; } });
   const { rocks, pads } = useMemo(() => {
     const rng = new Rng(9);
@@ -391,40 +413,49 @@ function Pond() {
       </mesh>
       {/* shallow rim, then the open water, then a deeper middle */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.045, POND[1]]} scale={[4.35, 2.42, 1]}>
-        <circleGeometry args={[1, 48]} /><meshToonMaterial color="#a8e3e6" />
+        <circleGeometry args={[1, 48]} /><meshToonMaterial color={xmas ? XMAS.ice : '#a8e3e6'} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.05, POND[1]]} scale={[4.15, 2.25, 1]}>
         <circleGeometry args={[1, 48]} />
-        <meshToonMaterial key={water ? 'tex' : 'flat'} color={water ? '#ffffff' : '#5fc8e8'} map={water ?? undefined} />
+        <meshToonMaterial key={water ? 'tex' : 'flat'} color={water ? '#ffffff' : xmas ? XMAS.iceDeep : '#5fc8e8'} map={water ?? undefined} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[POND[0], 0.055, POND[1]]} scale={[2.9, 1.5, 1]}>
-        <circleGeometry args={[1, 48]} /><meshBasicMaterial color="#1f7fa8" transparent opacity={0.18} depthWrite={false} />
+        <circleGeometry args={[1, 48]} /><meshBasicMaterial color={xmas ? '#ffffff' : '#1f7fa8'} transparent opacity={xmas ? 0.35 : 0.18} depthWrite={false} />
       </mesh>
       {Object.entries(rocks).map(([k, list]) => <InstancedProp key={k} name={k as PropName} items={list} />)}
-      <InstancedProp name="lily_pad" items={pads} />
+      {!xmas && <InstancedProp name="lily_pad" items={pads} />}
       <Prop name="fountain" position={[POND[0], 0.02, POND[1]]} scale={1.3} />
       <Sparkles count={24} scale={[0.6, 1.0, 0.6]} position={[POND[0], 1.15, POND[1]]} size={4} speed={0.8} color="#e8fbff" />
       <Prop name="pier" position={[POND[0] + 2.4, 0, POND[1] - 2.1]} scale={1.1} />
-      <Ducks />
+      {!xmas && <Ducks />}
       <Sparkles count={30} scale={[7, 0.4, 3.6]} position={[POND[0], 0.25, POND[1]]} size={3} speed={0.3} color="#ffffff" opacity={0.9} />
     </group>
   );
 }
 
+const STAGE_FLOWERS = ['Stem', 'Center', 'PetalPink', 'PetalYellow', 'PetalWhite', 'PetalBlue'];
 /** The astra wordmark hovering over its stage, with brand-coloured sparkles. */
-function BrandCentre() {
+function BrandCentre({ xmas }: { xmas: boolean }) {
   const g = useRef<THREE.Group>(null!);
   useFrame(({ clock }) => {
     g.current.position.y = 0.12 + Math.sin(clock.elapsedTime * 0.8) * 0.06;
   });
   return (
     <group position={[0, 0, LOGO_Z]}>
-      <Prop name="astra_stage" scale={2.0} />
+      {/* at Christmas the spring flowers in the front planters make way for poinsettias (XmasStage) */}
+      <Prop name="astra_stage" scale={2.0} hide={xmas ? STAGE_FLOWERS : undefined} />
       <group ref={g}>
         <Prop name="astra_logo" scale={2.0} />
       </group>
-      <Sparkles count={45} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={7} speed={0.35} color="#8b74ff" />
-      <Sparkles count={25} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={5} speed={0.25} color="#ffd34d" />
+      <Sparkles count={45} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={7} speed={0.35} color={xmas ? '#ff4d6d' : '#8b74ff'} />
+      <Sparkles count={25} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={5} speed={0.25} color={xmas ? '#3ddc97' : '#ffd34d'} />
+      {xmas && <>
+        <XmasStage />
+        <Sparkles count={25} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={6} speed={0.3} color="#4cc9f0" />
+        <Sparkles count={25} scale={[8, 3, 2]} position={[0, 2.6, 0]} size={6} speed={0.3} color="#ffe14d" />
+        <CandyCane position={[-4.6, 0, 1.4]} rot={Math.PI} scale={0.9} />
+        <CandyCane position={[4.6, 0, 1.4]} scale={0.9} />
+      </>}
       <Prop name="lamp" position={[-5.4, 0, 1.2]} scale={1.3} />
       <Prop name="lamp" position={[5.4, 0, 1.2]} scale={1.3} />
     </group>
@@ -684,35 +715,41 @@ function Miramar({ site }: { site: Placement }) {
   );
 }
 
-export function Decor() {
+export function Decor({ xmas = false }: { xmas?: boolean }) {
   const city = useMemo(buildCity, []);
-  const park = useMemo(parkScatter, []);
+  const park = useMemo(() => parkScatter(xmas), [xmas]);
   return (
     <>
-      <Sea />
-      <Island />
-      <FarShore />
+      <Sea xmas={xmas} />
+      <Island xmas={xmas} />
+      <FarShore xmas={xmas} />
       <Islets />
       <Prop name="taipei_port" position={[-12, SEA_Y, 26.9]} />
       <Sailboats />
-      <Park />
-      <Terrain />
+      <Park xmas={xmas} />
+      <Terrain xmas={xmas} />
       <Blocks items={city.blocks} />
       {Object.entries(city.byKind).map(([name, list]) => name === 'miramar'
         ? <Miramar key={name} site={list[0]} />
         : <InstancedProp key={name} name={name as PropName} items={list} />)}
-      <InstancedProp name="tree_round" items={city.trees} />
-      {Object.entries(park).map(([name, list]) => <InstancedProp key={'park-' + name} name={name as PropName} items={list} />)}
-      <Pond />
-      <Fader at={[0, LOGO_Z]} radius={4.6}><BrandCentre /></Fader>
+      <InstancedProp name={xmas ? 'tree_pine' : 'tree_round'} items={city.trees} />
+      {Object.entries(park.props).map(([name, list]) => <InstancedProp key={'park-' + name} name={name as PropName} items={list} />)}
+      {xmas && <ParkXmas items={park.extra} />}
+      <Pond xmas={xmas} />
+      <Fader key={'logo' + xmas} at={[0, LOGO_Z]} radius={4.6}><BrandCentre xmas={xmas} /></Fader>
       <Mrt />
       {on('traffic') && <Traffic />}
       {on('ped') && <Pedestrians cells={city.cells} />}
       <Clouds />
       <FlyBy />
+      {xmas && <><SantaFlyBy /><RoadLights /></>}
       <Fader at={[JAIL_POS[0], JAIL_POS[1] - 1.6]} radius={2.4}><Prop name="jail" position={[JAIL_POS[0], 0, JAIL_POS[1] - 1.6]} scale={1.7} /></Fader>
       <Fader at={[HOSP_POS[0], HOSP_POS[1] - 1.6]} radius={2.4}><Prop name="hospital" position={[HOSP_POS[0], 0, HOSP_POS[1] - 1.6]} scale={1.7} /></Fader>
-      <Fader at={GAZEBO} radius={1.8}><Prop name="gazebo" position={[GAZEBO[0], 0, GAZEBO[1]]} scale={1.4} /></Fader>
+      <Fader key={'gazebo' + xmas} at={GAZEBO} radius={1.8}>
+        {xmas
+          ? <ChristmasTree position={[GAZEBO[0], 0, GAZEBO[1]]} scale={1.1} />
+          : <Prop name="gazebo" position={[GAZEBO[0], 0, GAZEBO[1]]} scale={1.4} />}
+      </Fader>
     </>
   );
 }
