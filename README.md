@@ -20,7 +20,7 @@ pnpm dev:mobile          # :5174/m/ 手機端
 
 ## 設定(全部在 `config/`)
 `game.json` 數值、`cards.json` 命運卡(只影響踩到的人,尾牙前可直接加梗)、`macro.json` 名人市場快訊(只動股價;`game.json` 的 `macroChance` 機率、`macroStartRound` 第幾天起、`macroGapDays` 最少間隔天數)、`players.json` 名單、`board.json` 地圖、
-`avatars/<id>.png` 員工照片(缺檔時顯示名字首字)、`textures/` 場景材質、`news/<macro id>.webp` 市場快訊插圖(缺檔只顯示文字)、`models/<id>.glb` 預留給 Q 版模型。
+`avatars/<id>.png` 員工照片(缺檔時顯示名字首字)、`textures/` 場景材質、`news/<macro id>.webp` 市場快訊插圖、`cards/<card id>.webp` 命運卡插圖(缺檔只顯示文字)、`models/<id>.glb` 預留給 Q 版模型。
 
 ## 3D 場景與品牌
 - 物件全部由 `tools/blender/build_props.py` 程式化產生(低多邊形、圓潤 Q 版),`just models` 重建,輸出到 `config/models/props/`。

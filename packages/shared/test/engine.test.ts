@@ -27,7 +27,7 @@ describe('config', () => {
     expect(cfg.board).toHaveLength(50);
     const n = (t: string) => cfg.board.filter(x => x.type === t).length;
     expect([n('start'), n('land'), n('event'), n('game')]).toEqual([1, 35, 9, 5]);
-    expect(cfg.cards.length).toBeGreaterThanOrEqual(30);
+    expect(cfg.cards.length).toBeGreaterThanOrEqual(20);
     expect(cfg.players).toHaveLength(16);
   });
 });

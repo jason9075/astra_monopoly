@@ -324,7 +324,10 @@ function CardView({ state, hostOk, nameOf }: { state: GameState; hostOk: boolean
     return '';
   });
   return (
-    <div className={'overlay cardv ' + c.tone}><div className="cardbox"><div className="mut">命運卡 · {lc.rollerId ? nameOf(lc.rollerId) : ''}</div><h1>{c.title}</h1><p>{c.text}</p>
+    <div className={'overlay cardv ' + c.tone}><div className="cardbox">
+      {/* config/cards/<card id>.webp; cards without art just show the text */}
+      <img className="cardimg" src={`/cards/${c.id}.webp`} alt="" onError={e => { e.currentTarget.style.display = 'none'; }} />
+      <div className="mut">命運卡 · {lc.rollerId ? nameOf(lc.rollerId) : ''}</div><h1>{c.title}</h1><p>{c.text}</p>
       <ul>{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
       {hostOk ? <button className="startbtn" onClick={close}>繼續 ▶</button> : <div className="mut">等主持人按繼續…</div>}
       {msg && <div className="err">{msg}</div>}</div></div>
