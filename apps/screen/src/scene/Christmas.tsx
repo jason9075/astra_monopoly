@@ -559,7 +559,37 @@ const TRAIL = 90, GIFTS = 4;
  * Add ?santa to the URL to send one every few seconds (testing).
  */
 const RIDE = { checkMs: 25_000, chance: 0.75, ms: 13_000, depth: 26, ndcY: 0.3, scale: 1.1 };
-interface Ride { from: THREE.Vector3; to: THREE.Vector3; t0: number }
+/**
+ * `skyY`: a high pass must clear the ordinary city (office towers top out near 6).
+ * The road close-ups look down from ~5 units up, so their frame holds no sky at all: there the pass
+ * runs low and near instead, `nearY` up along the `nearNdcY` ray, between the tile row and the first
+ * buildings (at most `nearPast` beyond the point the camera aims at), scaled down as it comes closer.
+ */
+const SKY = { skyY: 8, nearY: 3.5, nearNdcY: 0.75, nearPast: 4, minDepth: 8, minScale: 0.6 };
+interface Ride { from: THREE.Vector3; to: THREE.Vector3; scale: number; t0: number }
+
+/** Unit view ray through a screen point (NDC). */
+const rayAt = (camera: THREE.Camera, ndcX: number, ndcY: number) =>
+  new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
+
+/** Path for a pass across the current view: high over the city when the frame shows sky, else low and near. */
+function planRide(camera: THREE.Camera, dir: 1 | -1): Omit<Ride, 't0'> {
+  const cam = camera.position;
+  const pathAt = (ndcY: number, depth: number) =>
+    [-1.6 * dir, 0, 1.6 * dir].map(x => cam.clone().addScaledVector(rayAt(camera, x, ndcY), depth));
+  // lowest screen height whose whole path (ends and middle) clears the rooftops
+  for (let ndcY = RIDE.ndcY; ndcY <= 0.9 + 1e-6; ndcY += 0.05) {
+    const pts = pathAt(ndcY, RIDE.depth);
+    if (pts.every(p => p.y >= SKY.skyY)) return { from: pts[0], to: pts[2], scale: RIDE.scale };
+  }
+  // close-up: no sky in frame, so fly in front of the city instead of into (or under) it
+  const down = -rayAt(camera, 0, SKY.nearNdcY).y;
+  const aimDown = -rayAt(camera, 0, 0).y;
+  const maxDepth = aimDown > 0.01 ? Math.min(RIDE.depth, cam.y / aimDown + SKY.nearPast) : RIDE.depth;
+  const depth = down > 0.01 ? THREE.MathUtils.clamp((cam.y - SKY.nearY) / down, SKY.minDepth, maxDepth) : maxDepth;
+  const pts = pathAt(SKY.nearNdcY, depth);
+  return { from: pts[0], to: pts[2], scale: RIDE.scale * Math.max(SKY.minScale, depth / RIDE.depth) };
+}
 export function SantaFlyBy() {
   const camera = useThree(st => st.camera);
   const [ride, setRide] = useState<Ride | null>(null);
@@ -567,12 +597,8 @@ export function SantaFlyBy() {
     const test = new URLSearchParams(location.search).has('santa');
     const go = () => {
       if (!test && Math.random() > RIDE.chance) return;
-      const at = (ndcX: number) => {
-        const p = new THREE.Vector3(ndcX, RIDE.ndcY, 0.5).unproject(camera);
-        return camera.position.clone().add(p.sub(camera.position).normalize().multiplyScalar(RIDE.depth));
-      };
       const dir = Math.random() < 0.5 ? 1 : -1;
-      setRide(r => r ?? { from: at(-1.6 * dir), to: at(1.6 * dir), t0: Date.now() });
+      setRide(r => r ?? { ...planRide(camera, dir), t0: Date.now() });
     };
     const first = setTimeout(go, test ? 1000 : 8000); // a first pass soon after the theme comes on
     const id = setInterval(go, test ? 6000 : RIDE.checkMs);
@@ -613,7 +639,7 @@ function SantaRide({ ride, done }: { ride: Ride; done: () => void }) {
       // sparkle trail from the runners
       for (let k = 0; k < 2; k++) {
         const q = parts[next.current]; next.current = (next.current + 1) % TRAIL;
-        q.p.set((Math.random() - 0.5) * 0.6, 0.2, -0.6).multiplyScalar(RIDE.scale).applyEuler(gr.rotation).add(gr.position);
+        q.p.set((Math.random() - 0.5) * 0.6, 0.2, -0.6).multiplyScalar(ride.scale).applyEuler(gr.rotation).add(gr.position);
         q.v.set((Math.random() - 0.5) * 0.4, -0.3 - Math.random() * 0.4, (Math.random() - 0.5) * 0.4);
         q.age = 0; q.c = Math.floor(Math.random() * FESTIVE.length);
       }
@@ -649,7 +675,7 @@ function SantaRide({ ride, done }: { ride: Ride; done: () => void }) {
   const reins = useMemo(() => DEER.map(([x, z]) => [x, 0.7, z] as [number, number, number]), []);
   return (
     <>
-      <group ref={g} position={ride.from} scale={RIDE.scale}>
+      <group ref={g} position={ride.from} scale={ride.scale}>
         <Sleigh />
         <Santa wave={wave} look={look} />
         <Reins to={reins} />
