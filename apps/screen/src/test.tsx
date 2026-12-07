@@ -98,19 +98,23 @@ const TONE: Record<Card['tone'], string> = { good: '好', bad: '壞' };
 function Specials({ cfg }: { cfg: { game?: { macroChance?: number }; characters?: { id: string; name: string; emoji: string }[]; specials?: { cards: Card[]; macro: MacroEvent[] } } }) {
   const sp = cfg.specials ?? { cards: [], macro: [] };
   const who = (id: string) => { const c = cfg.characters?.find(x => x.id === id); return c ? `${c.emoji} ${c.name}` : id; };
+  const [big, setBig] = useState<string | null>(null);
+  // config/cards/<id>.webp and config/news/<id>.webp; missing art leaves the cell empty, a click enlarges it
+  const thumb = (src: string) => <td className="sthumb"><img src={src} alt="" loading="lazy" onClick={() => setBig(src)} onError={e => { e.currentTarget.style.display = 'none'; }} /></td>;
   return (
     <div className="specials">
+      {big && <div className="sbig" onClick={() => setBig(null)}><img src={big} alt="" /></div>}
       <h3>🎮 遊戲({MINI_KINDS.length})</h3>
       <table><thead><tr><th>名稱</th><th>誰玩</th><th>玩法</th><th>獎勵</th></tr></thead><tbody>
         {MINI_KINDS.map(k => { const m = MINI_INFO[k]; return <tr key={k}><td><b>{m.name}</b></td><td>{m.who}</td><td>{m.how}</td><td>{m.reward}</td></tr>; })}
       </tbody></table>
       <h3>🔮 命運({sp.cards.length})<small>踩到命運格的人抽一張,只影響自己</small></h3>
-      <table><thead><tr><th></th><th>標題</th><th>敘述</th><th>效果</th></tr></thead><tbody>
-        {sp.cards.map(c => <tr key={c.id} className={c.tone}><td>{TONE[c.tone]}</td><td><b>{c.title}</b></td><td>{c.text}</td><td>{c.effects.map(effectText).join('、')}</td></tr>)}
+      <table><thead><tr><th></th><th>圖</th><th>標題</th><th>敘述</th><th>效果</th></tr></thead><tbody>
+        {sp.cards.map(c => <tr key={c.id} className={c.tone}><td>{TONE[c.tone]}</td>{thumb(`/cards/${c.id}.webp`)}<td><b>{c.title}</b></td><td>{c.text}</td><td>{c.effects.map(effectText).join('、')}</td></tr>)}
       </tbody></table>
       <h3>📰 事件({sp.macro.length})<small>每回合結束有 {Math.round((cfg.game?.macroChance ?? 0) * 100)}% 機率發生,只影響股價(game.json macroChance)</small></h3>
-      <table><thead><tr><th>角色</th><th>標題</th><th>敘述</th><th>股價</th></tr></thead><tbody>
-        {sp.macro.map(m => <tr key={m.id}><td>{who(m.character)}</td><td><b>{m.title}</b></td><td>{m.text}</td><td>{m.effects.map(e => `${SECTOR_NAME[e.sector]} ${signed(e.pct)}%`).join('、')}</td></tr>)}
+      <table><thead><tr><th>角色</th><th>圖</th><th>標題</th><th>敘述</th><th>股價</th></tr></thead><tbody>
+        {sp.macro.map(m => <tr key={m.id}><td>{who(m.character)}</td>{thumb(`/news/${m.id}.webp`)}<td><b>{m.title}</b></td><td>{m.text}</td><td>{m.effects.map(e => `${SECTOR_NAME[e.sector]} ${signed(e.pct)}%`).join('、')}</td></tr>)}
       </tbody></table>
     </div>
   );
