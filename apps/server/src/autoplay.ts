@@ -80,6 +80,8 @@ export class AutoPlay {
         return;
       case 'WAIT_ROLL': {
         if (this.opts.days && s.round >= this.opts.days) { this.do({ type: 'host:settle' }, `第 ${this.opts.days} 天結束 → 結算`); return; }
+        // the market-open table holds rolls until the server's timer clears it (fast runs skip ahead)
+        if (s.dayOpen) { if (this.opts.fast) this.do({ type: 'anim:done', step: s.step, phase: s.phase }); return; }
         if (!waited(DECIDE_MS)) return;
         const who = nextRoller(s, s.teams[s.currentTeam].id);
         if (who) this.do({ type: 'turn:roll', playerId: who.id, step: s.step }, `${who.name} 擲骰`);
@@ -101,7 +103,7 @@ export class AutoPlay {
 
   /** Only the moves a player's own phone would make, and only for players who aren't connected. */
   private tickOffline(s: GameState, waited: (ms: number) => boolean) {
-    if (s.news) return; // the host closes market news
+    if (s.news || s.dayOpen) return; // the host closes market news; the market-open table times out
     switch (s.phase) {
       case 'WAIT_ROLL': {
         const who = nextRoller(s, s.teams[s.currentTeam].id);

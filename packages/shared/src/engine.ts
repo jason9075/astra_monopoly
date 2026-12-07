@@ -158,6 +158,8 @@ function recordWealth(s: GameState) {
 const secs = (ms: number) => ms;
 /** Animation timing shared with the main screen (dice settle, then one tile per STEP_MS). */
 export const DICE_MS = 2200, STEP_MS = 350, ARRIVE_MS = 700;
+/** How long the main screen shows a new day's market-open table; nobody rolls meanwhile. */
+export const DAY_OPEN_MS = 5000;
 
 // ---------- turn flow ----------
 function doRoll(c: Ctx, rollerId: string | null) {
@@ -224,16 +226,20 @@ function endTurn(c: Ctx) {
     s.round++;
     for (const sec of SECTORS) updateCandle(s, sec);
     for (let k = 0; k < (perDay || s.teams.length); k++) fluctuate(s, g, c.rng);
-    c.fx.push({ type: 'fx:newDay', round: s.round, duration: 0 });
+    c.fx.push({ type: 'fx:newDay', round: s.round, duration: DAY_OPEN_MS });
+    s.dayOpen = true;
   }
   s.rollerId = null; s.pending = { kind: 'none' }; s.minigame = null; s.lastCard = null;
   c.fx.push({ type: 'fx:stocks', duration: 0 });
-  if (s.settleRequested) return settle(c);
+  if (s.settleRequested) { s.dayOpen = false; return settle(c); }
   if (active(s, curTeam(s).id).length === 0 && members(s, curTeam(s).id).length > 0) {
-    doRoll(c, null); // fully jailed team: system rolls, nobody buys
+    s.dayOpen = false; // nobody to hold back: the system rolls for a fully jailed team
+    doRoll(c, null);
   } else {
     setPhase(c, 'WAIT_ROLL');
     c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 });
+    // the server's fx timer ends the market-open table (anim:done in WAIT_ROLL), then rolling opens
+    if (s.dayOpen) c.fx.push({ type: 'fx:wait', duration: DAY_OPEN_MS, phase: 'WAIT_ROLL' });
   }
 }
 
@@ -641,7 +647,7 @@ function run(c: Ctx, a: Action) {
     case 'host:resume': {
       if (s.phase !== 'PAUSED' || !s.pausedFrom) fail('not paused');
       const from = s.pausedFrom; delete s.pausedFrom; setPhase(c, from);
-      if (['MOVING', 'CARD', 'END_TURN', 'TEAM_DRAW'].includes(from))
+      if (['MOVING', 'CARD', 'END_TURN', 'TEAM_DRAW'].includes(from) || (from === 'WAIT_ROLL' && s.dayOpen))
         c.fx.push({ type: 'fx:resume', duration: 600, phase: from });
       return;
     }
@@ -653,6 +659,7 @@ function run(c: Ctx, a: Action) {
     case 'turn:roll': {
       if (s.phase !== 'WAIT_ROLL') fail('not waiting for roll');
       if (s.news) fail('news open');
+      if (s.dayOpen) fail('market opening');
       if (a.step !== s.step) fail('stale');
       const p = s.players[a.playerId];
       if (!p || p.role !== 'staff' || p.teamId !== curTeam(s).id || p.status !== 'active') fail('not allowed to roll');
@@ -662,6 +669,7 @@ function run(c: Ctx, a: Action) {
     case 'anim:done': {
       if (a.step !== s.step || a.phase !== s.phase) return; // stale timer
       if (s.phase === 'TEAM_DRAW') { setPhase(c, 'WAIT_ROLL'); c.fx.push({ type: 'fx:turn', team: curTeam(s).id, duration: 0 }); }
+      else if (s.phase === 'WAIT_ROLL') s.dayOpen = false; // market-open table done: rolling opens
       else if (s.phase === 'MOVING') resolveLanding(c);
       else if (s.phase === 'CARD' && s.pending.kind === 'cardReveal') return; // still face down: wait for 翻開
       else if (s.phase === 'CARD' && s.pending.kind === 'card') return; // face up: wait for the host's 繼續

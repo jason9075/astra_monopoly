@@ -83,6 +83,8 @@ export class Game {
     const s = this.state;
     if (s.phase === 'MOVING' || s.phase === 'CARD' || s.phase === 'END_TURN')
       this.later(1500, () => this.dispatch({ type: 'anim:done', step: s.step, phase: s.phase }));
+    else if (s.phase === 'WAIT_ROLL' && s.dayOpen) // a save made mid market-open: don't hold rolls forever
+      this.later(1500, () => this.dispatch({ type: 'anim:done', step: s.step, phase: 'WAIT_ROLL' }));
     else if (s.phase === 'TEAM_DRAW' && Object.values(s.players).some(p => p.teamId))
       this.later(1500, () => this.dispatch({ type: 'anim:done', step: s.step, phase: 'TEAM_DRAW' }));
   }

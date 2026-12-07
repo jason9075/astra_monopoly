@@ -182,6 +182,7 @@ function GameTab({ state, player }: { state: GameState; player: Player }) {
         <div className="card"><div className="mut">輪到</div><h2 style={{ color: team.color }}>{team.name}</h2>
           {roller && <div className="mut">擲骰者:<b style={{ color: 'var(--fg)' }}>{roller.id === player.id ? '你!' : roller.name}</b></div>}</div>
         {state.news ? <button className="big" disabled>📰 市場快訊中,等主持人按繼續</button>
+          : state.dayOpen ? <button className="big" disabled>☀️ 股市開盤中,看主畫面…</button>
           : roller?.id === player.id ? <button className="big" onClick={() => send('turn:roll', { step: state.step })}>🎲 擲骰!</button>
           : <button className="big" disabled>{myTurn ? `等 ${roller?.name ?? '隊友'} 擲骰` : '其他組擲骰中'}</button>}
         {myTurn && <RollOrder state={state} teamId={team.id} me={player.id} />}

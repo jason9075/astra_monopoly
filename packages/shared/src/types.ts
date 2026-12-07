@@ -176,6 +176,8 @@ export interface GameState {
   deckMacro?: string[];
   /** market news on screen; blocks the next roll until the host presses 繼續 (host:newsClose) */
   news?: NewsShown | null;
+  /** a new day's market-open table is on screen; holds the next roll until it times out (DAY_OPEN_MS) */
+  dayOpen?: boolean;
   /** turns played in the current day (only used when game.turnsPerDay is set) */
   dayTurns?: number;
   /** round the last news broke (for macroGapDays) */

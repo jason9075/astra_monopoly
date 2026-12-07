@@ -6,7 +6,8 @@ import type { Action, Config, GameState } from '../src';
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
 const cfg: Config = { game: rd('game.json'), board: rd('board.json'), cards: rd('cards.json'), players: rd('players.json'), characters: rd('characters.json') };
 
-/** next automatic action: flip a face-down event card, otherwise finish the animation */
+/** next automatic action: flip a face-down event card, otherwise finish the animation
+ *  (in WAIT_ROLL that is the market-open table, which the server times out) */
 const adv = (s: GameState): Action => s.phase === 'CARD' && s.pending.kind === 'cardReveal' ? { type: 'card:reveal' }
   : s.phase === 'CARD' && s.pending.kind === 'card' ? { type: 'host:cardClose' }
   : { type: 'anim:done', step: s.step, phase: s.phase };
@@ -56,7 +57,7 @@ describe('命運 cards and market news', () => {
     const fx: any[] = [];
     s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news).state;
     let g = 0;
-    while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
+    while ((s.phase !== 'WAIT_ROLL' || s.dayOpen) && g++ < 30) {
       const r = s.phase === 'BUY_DECISION' ? reduce(s, { type: 'host:pass' }, news)
         : s.phase === 'MINIGAME' ? { state: tickMini(s, 100), fx: [] } : reduce(s, adv(s), news);
       s = r.state; fx.push(...r.fx);
@@ -83,7 +84,7 @@ describe('命運 cards and market news', () => {
     let g = 0;
     while (s.round < 10 && g++ < 5000) {
       if (s.news) { days.push(s.lastMacroRound!); s = reduce(s, { type: 'host:newsClose' }, news).state; continue; }
-      const r = s.phase === 'WAIT_ROLL' ? reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news)
+      const r = s.phase === 'WAIT_ROLL' && !s.dayOpen ? reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, news)
         : s.phase === 'BUY_DECISION' ? reduce(s, { type: 'host:pass' }, news)
         : s.phase === 'MINIGAME' ? { state: tickMini(s, 100), fx: [] } : reduce(s, adv(s), news);
       s = r.state;
@@ -195,6 +196,21 @@ describe('roll', () => {
     expect(step(s, { type: 'turn:roll', playerId: other.id, step: s.step }).error).toBe('not allowed to roll');
     expect(step(s, { type: 'turn:roll', playerId: mem[0].id, step: 99 }).error).toBe('stale');
   });
+
+  it('a new day holds the roll until the market-open table times out', () => {
+    let s = start(3);
+    // play one full round: the turn that wraps to the first team opens a new day
+    while (s.round === 0) { s = step(s, { type: 'turn:roll', playerId: roller(s), step: s.step }).state; s = finishTurn(s, false); }
+    expect(s.phase).toBe('WAIT_ROLL');
+    expect(s.dayOpen).toBe(true);
+    expect(step(s, { type: 'turn:roll', playerId: roller(s), step: s.step }).error).toBe('market opening');
+    // paused mid-open: resuming restarts the server timer instead of leaving rolls held forever
+    const paused = step(s, { type: 'host:pause' }).state;
+    expect(step(paused, { type: 'host:resume' }).fx.some(f => f.phase === 'WAIT_ROLL')).toBe(true);
+    s = step(s, { type: 'anim:done', step: s.step, phase: 'WAIT_ROLL' }).state;
+    expect(s.dayOpen).toBe(false);
+    expect(step(s, { type: 'turn:roll', playerId: roller(s), step: s.step }).state.phase).toBe('MOVING');
+  });
 });
 
 /** Host presses start if the rules card is up, then time passes. */
@@ -203,11 +219,11 @@ function tickMini(s: GameState, dt: number) {
   return reduce(s, { type: 'mg:tick', dt }, cfg).state;
 }
 
-/** finish the current turn without any decisions */
-function finishTurn(s: GameState) {
+/** finish the current turn without any decisions; `openDay` also lets a new day's market-open table time out */
+function finishTurn(s: GameState, openDay = true) {
   let g = 0;
-  while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
-    if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
+  while ((s.phase !== 'WAIT_ROLL' || (openDay && s.dayOpen)) && g++ < 30) {
+    if (['MOVING', 'CARD', 'END_TURN', 'WAIT_ROLL'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
     else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, cfg).state;
     else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
   }
@@ -221,9 +237,9 @@ function playGame(seed: number, turns: number) {
   let guard = 0;
   while (s.step < turns && guard++ < 20000) {
     let a: Action | null = null;
-    if (s.phase === 'WAIT_ROLL') {
+    if (s.phase === 'WAIT_ROLL' && !s.dayOpen) {
       a = { type: 'turn:roll', playerId: roller(s), step: s.step };
-    } else if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) a = adv(s);
+    } else if (['MOVING', 'CARD', 'END_TURN', 'WAIT_ROLL'].includes(s.phase)) a = adv(s);
     else if (s.phase === 'BUY_DECISION') {
       const p = s.pending as any;
       const who = p.kind === 'upgrade' ? p.deciderId : s.rollerId!;
@@ -269,7 +285,7 @@ describe('full game simulation', () => {
       // may need to finish step
       let g = 0;
       while (s.phase !== 'SETTLEMENT' && g++ < 50) {
-        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
+        if (['MOVING', 'CARD', 'END_TURN', 'WAIT_ROLL'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
         else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, cfg).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
@@ -295,8 +311,8 @@ describe('full game simulation', () => {
     for (let i = 0; i < 4; i++) {
       s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state;
       let g = 0;
-      while (s.phase !== 'WAIT_ROLL' && g++ < 20) {
-        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
+      while ((s.phase !== 'WAIT_ROLL' || s.dayOpen) && g++ < 20) {
+        if (['MOVING', 'CARD', 'END_TURN', 'WAIT_ROLL'].includes(s.phase)) s = reduce(s, adv(s), cfg).state;
         else if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, cfg).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
       }
@@ -644,8 +660,8 @@ describe('manual teams', () => {
       s = r.state;
       for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
       let g = 0;
-      while (s.phase !== 'WAIT_ROLL' && s.phase !== 'SETTLEMENT' && g++ < 30) {
-        if (['MOVING', 'CARD', 'END_TURN'].includes(s.phase)) s = step(s, adv(s)).state;
+      while ((s.phase !== 'WAIT_ROLL' || s.dayOpen) && s.phase !== 'SETTLEMENT' && g++ < 30) {
+        if (['MOVING', 'CARD', 'END_TURN', 'WAIT_ROLL'].includes(s.phase)) s = step(s, adv(s)).state;
         else if (s.phase === 'BUY_DECISION') s = step(s, { type: 'host:pass' }).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 60);
         for (const p of Object.values(s.players)) if (p.role === 'staff') { p.status = 'active'; delete p.heldUntilStep; }
@@ -794,7 +810,7 @@ describe('daily prices', () => {
       const before = snap(), round = s.round;
       s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, quiet).state;
       let g = 0;
-      while (s.phase !== 'WAIT_ROLL' && g++ < 30) {
+      while ((s.phase !== 'WAIT_ROLL' || s.dayOpen) && g++ < 30) {
         if (s.phase === 'BUY_DECISION') s = reduce(s, { type: 'host:pass' }, quiet).state;
         else if (s.phase === 'MINIGAME') s = tickMini(s, 100);
         else s = reduce(s, adv(s), quiet).state;
@@ -828,7 +844,7 @@ describe('hidden whale', () => {
     for (let t = 0; t < n && s.phase !== 'SETTLEMENT'; t++) {
       let r = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, c); s = r.state; fx.push(...r.fx);
       let g = 0;
-      while (s.phase !== 'WAIT_ROLL' && s.phase !== 'SETTLEMENT' && g++ < 30) {
+      while ((s.phase !== 'WAIT_ROLL' || s.dayOpen) && s.phase !== 'SETTLEMENT' && g++ < 30) {
         if (s.phase === 'BUY_DECISION') r = reduce(s, { type: 'host:pass' }, c);
         else if (s.phase === 'MINIGAME') { s = tickMini(s, 100); continue; }
         else r = reduce(s, adv(s), c);

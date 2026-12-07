@@ -35,7 +35,6 @@ export function App() {
   const gift = live(fx, 'fx:gift', now, 3000);
   const draw = live(fx, 'fx:teamDraw', now);
   const miniRes = live(fx, 'fx:miniResult', now);
-  const newDay = live(fx, 'fx:newDay', now, DAY_OPEN_MS);
   const team = state.teams[state.currentTeam];
   const settled = state.phase === 'SETTLEMENT';
 
@@ -50,7 +49,7 @@ export function App() {
       {state.phase === 'LOBBY' && <Lobby state={state} compact={isTestView} publicUrl={cfg.publicUrl} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
       {state.phase === 'TEAM_DRAW' && !draw && hostOk && !Object.values(state.players).some(p => p.teamId) && <TeamSetup state={state} />}
-      {state.phase === 'WAIT_ROLL' && (
+      {state.phase === 'WAIT_ROLL' && !state.dayOpen && (
         <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 請 <b>{nextRoller(state, team.id)?.name ?? '隊員'}</b> 用手機擲骰!
           {/* safety net for the host: roll for the team if phones misbehave */}
           {hostOk && <button className="hostroll" onClick={() => send('host:roll')}>🎲 主持人代擲</button>}
@@ -64,7 +63,8 @@ export function App() {
       {state.minigame && ['MINIGAME', 'END_TURN'].includes(state.phase) && <MiniView state={state} result={miniRes} hostOk={hostOk} />}
       {rumor && <div className="rumor">📢 傳聞主力動手了!</div>}
       {gift && <div className="toast">🪙 Gary 施捨 <Gf v={gift.amount} /> 給 {state.teams.find(t => t.id === gift.to)?.name ?? state.players[gift.to]?.name}!</div>}
-      {newDay && !settled && <DayOpen key={newDay.t0} state={state} />}
+      {/* the server holds rolls while this is up and clears dayOpen when it should go */}
+      {state.dayOpen && !settled && <DayOpen key={state.round} state={state} />}
       {state.news && <NewsFlash key={state.step} news={state.news} hostOk={hostOk} />}
       <PauseCover state={state} />
       {settled && <Settlement state={state} board={cfg.board} />}
@@ -110,8 +110,6 @@ function StockBoard({ state }: { state: GameState }) {
     </div>
   );
 }
-
-const DAY_OPEN_MS = 5000;
 
 /**
  * A new day just started: the market opens with the day's moves already applied, so show each
