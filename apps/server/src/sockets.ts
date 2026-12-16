@@ -161,6 +161,8 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     hostAction('host:assign', (m: { playerId?: string; teamId?: string }) =>
       m?.playerId && m?.teamId ? { type: 'host:assign', playerId: m.playerId, teamId: m.teamId } : null);
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
+    hostAction('host:miniAward', (m: { prizes?: Record<string, number> }) =>
+      m?.prizes && typeof m.prizes === 'object' ? { type: 'host:miniAward', prizes: m.prizes } : null);
     hostAction('host:cardReveal', () => ({ type: 'card:reveal' }));
     hostAction('host:cardClose', () => ({ type: 'host:cardClose' }));
     hostAction('host:newsClose', () => ({ type: 'host:newsClose' }));

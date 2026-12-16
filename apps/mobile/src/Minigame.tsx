@@ -5,6 +5,10 @@ import { Gf } from './Gf';
 
 export function Minigame({ state, player }: { state: GameState; player: Player }) {
   const m = state.minigame!;
+  if (m.kind === 'physical') return (
+    <div className="card"><div className="mut">🎮 小遊戲</div><h2>{MINI_INFO.physical.name}</h2>
+      <p style={{ lineHeight: 1.6 }}>{MINI_INFO.physical.how}</p></div>
+  );
   const joined = m.participants.includes(player.id);
   if (!joined) return <div className="card"><h2>小遊戲進行中</h2><div className="mut">這回合你不用參加,看主畫面</div></div>;
   const remaining = Math.max(0, Math.ceil(m.duration - Math.max(m.elapsed, 0)));

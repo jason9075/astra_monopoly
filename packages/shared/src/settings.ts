@@ -33,7 +33,8 @@ export const SETTINGS: SettingDef[] = [
   { path: 'rentMultiplier', group: '金錢', label: '每升一級過路費 ×', min: 1, max: 10, step: 0.5 },
   { path: 'upgradeCostRate', group: '金錢', label: '升級費 = 地價 ×', min: 0, max: 5, step: 0.05 },
   ...(['S', 'A', 'B', 'C'] as const).map((k): SettingDef =>
-    ({ path: `minigamePrize.${k}`, group: '小遊戲獎金(每人)', label: `${k} 級`, min: 0, max: 100_000, step: 100 })),
+    ({ path: `minigamePrize.${k}`, group: '小遊戲獎金(每人)', label: `${k} 級`, min: 0, max: 100_000, step: 100,
+      ...(k === 'S' ? { hint: '實體遊戲的三種獎金也用 S / A / B 級的金額' } : {}) })),
 
   { path: 'stock.mu', group: '股市', label: '每步漂移', min: -0.05, max: 0.05, step: 0.001, pct: true },
   { path: 'stock.crowdImpact', group: '股市', label: '散戶下單影響力', min: 0, max: 1, step: 0.05, pct: true,

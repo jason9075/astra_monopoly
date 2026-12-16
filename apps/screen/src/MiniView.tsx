@@ -1,13 +1,15 @@
+import { useState } from 'react';
 import { MINI_INFO, type CatchDrop, type GameState } from '@astra/shared';
 import { send } from './net';
 import type { TimedFx } from './net';
 import { Gf, GF_BILL, GF_ICON } from './Gf';
 import { CatchRunners } from './scene/CatchRunners';
 
-const NAMES: Record<string, string> = { catch: '接錢大作戰', whack: '打老闆地鼠', rps: '老闆猜拳', clicker: '狂點加班' };
+const NAMES: Record<string, string> = { catch: '接錢大作戰', whack: '打老闆地鼠', rps: '老闆猜拳', clicker: '狂點加班', physical: '實體遊戲' };
 export function MiniView({ state, result, hostOk }: { state: GameState; result?: TimedFx; hostOk: boolean }) {
   const m = state.minigame!; const d = m.data;
   const nm = (id: string) => state.players[id]?.name ?? id;
+  if (m.kind === 'physical') return <Physical state={state} hostOk={hostOk} />;
   if (m.started === false) {
     // rules card: nothing runs until the host presses start
     const info = MINI_INFO[m.kind];
@@ -64,6 +66,37 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
       {m.kind === 'rps' && <div><div className="count">{nm(m.rollerId)} {d.wins.roller} : {d.wins.boss} Gary</div>
         <div className="mut">賭注 <Gf v={d.stake} /> · {d.choices.roller ? '擲骰者已出拳' : '等擲骰者…'} / {d.choices.boss ? 'Gary 已出拳' : '等 Gary…'}</div>
         <div>{d.history.map((h: any, i: number) => <span key={i} className="chip">{{ rock: '✊', paper: '✋', scissors: '✌️' }[h.roller as string]} vs {{ rock: '✊', paper: '✋', scissors: '✌️' }[h.boss as string]}</span>)}</div></div>}
+    </div>
+  );
+}
+
+/** Played for real in the room: each team's name next to its prize. The host picks the prizes, then pays them out. */
+function Physical({ state, hostOk }: { state: GameState; hostOk: boolean }) {
+  const { teams, tiers, prizes } = state.minigame!.data as { teams: string[]; tiers: number[]; prizes: Record<string, number> | null };
+  const [pick, setPick] = useState<Record<string, number>>({});
+  const [msg, setMsg] = useState('');
+  const ready = teams.every(id => pick[id] !== undefined);
+  const award = async () => { const r = await send('host:miniAward', { prizes: pick }); setMsg(r.ok ? '' : r.error ?? '失敗'); };
+  return (
+    <div className="overlay mini">
+      <div className="rules physical">
+        <h1>{NAMES.physical}{prizes && ' 結算'}</h1>
+        {teams.map(id => {
+          const t = state.teams.find(x => x.id === id)!;
+          return (
+            <div key={id} className="prow">
+              <b style={{ color: t.color }}>{t.name}</b>
+              {prizes ? <span className="won"><Gf v={prizes[id]} /></span>
+                : hostOk ? <span className="picks">{[...tiers, 0].map((v, i) =>
+                  <button key={i} className={pick[id] === v ? 'on' : ''} aria-pressed={pick[id] === v} onClick={() => setPick(p => ({ ...p, [id]: v }))}><Gf v={v} /></button>)}</span>
+                : <span className="won">—</span>}
+            </div>);
+        })}
+        <div className="mut">獎金為每人金額</div>
+        {!prizes && (hostOk ? <button className="startbtn" disabled={!ready} onClick={award}>{ready ? '發獎金 ▶' : '請選每組的獎金'}</button>
+          : <div className="mut">等待主持人公布結果…</div>)}
+        {msg && <div className="err">{msg}</div>}
+      </div>
     </div>
   );
 }

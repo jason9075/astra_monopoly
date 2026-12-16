@@ -7,7 +7,7 @@ import { Rng } from './rng';
 import { applyShock, backstory, bossImpact, crowdFill, crowdImpact, fluctuate, pGood, setPrice, updateCandle } from './stock';
 import { familyDecision } from './family';
 import { whaleDecision, whaleNet } from './whale';
-import { MINI_KINDS, dropBomb, gradeOf, initMini, miniInput, miniPayouts, miniScores, miniTick } from './minigame';
+import { DEFAULT_MINI_PRIZE, MINI_KINDS, dropBomb, gradeOf, initMini, miniInput, miniPayouts, miniScores, miniTick } from './minigame';
 
 class EngineError extends Error {}
 function fail(m: string): never { throw new EngineError(m); }
@@ -493,6 +493,15 @@ function startMini(c: Ctx) {
   if (kind === 'rps') parts = boss ? [roller.id, boss.id] : [roller.id];
   const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
   m.elapsed = -3; // intro countdown
+  if (kind === 'physical') {
+    // every team with someone in the game competes; tiers are the same money as the S / A / B grades
+    const z = c.g.minigamePrize ?? DEFAULT_MINI_PRIZE;
+    const teams = s.teams.filter(t => active(s, t.id).length);
+    m.elapsed = 0;
+    m.participants = teams.flatMap(t => active(s, t.id).map(p => p.id));
+    m.data.teams = teams.map(t => t.id);
+    m.data.tiers = [z.S, z.A, z.B];
+  }
   s.minigame = m; s.pending = { kind: 'game' };
   setPhase(c, 'MINIGAME');
   log(c, 'minigame', { game: kind, participants: parts });
@@ -848,7 +857,23 @@ function run(c: Ctx, a: Action) {
       c.fx.push({ type: 'fx:miniStart', kind: s.minigame.kind, duration: 0 });
       return;
     }
+    case 'host:miniAward': {
+      const m = s.minigame;
+      if (s.phase !== 'MINIGAME' || m?.kind !== 'physical') fail('no physical game');
+      const teams: string[] = m!.data.teams;
+      const ok = [0, ...m!.data.tiers];
+      if (!teams.every(id => ok.includes(a.prizes?.[id]))) fail('bad prize');
+      const prizes = Object.fromEntries(teams.map(id => [id, a.prizes[id]]));
+      const pay: Record<string, number> = {};
+      for (const id of teams) if (prizes[id]) for (const p of active(s, id)) { p.cash += prizes[id]; pay[p.id] = prizes[id]; }
+      m!.data.prizes = prizes; m!.finished = true;
+      log(c, 'minigameResult', { game: m!.kind, payouts: pay, prizes });
+      waitEnd(c, { type: 'fx:miniResult', kind: m!.kind, payouts: pay, prizes, duration: secs(5000) });
+      return;
+    }
     case 'mg:tick': {
+      // nothing runs on a clock; refusing keeps the server from saving and broadcasting 10×/s meanwhile
+      if (s.phase === 'MINIGAME' && s.minigame?.kind === 'physical') fail('waiting for host');
       if (s.phase !== 'MINIGAME' || !s.minigame || s.minigame.started === false) return;
       miniTick(s.minigame, a.dt);
       if (s.minigame.finished) finishMini(c);

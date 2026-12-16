@@ -1,7 +1,8 @@
 import type { MiniKind, MiniState } from './types';
 import { Rng } from './rng';
 
-export const MINI_KINDS: MiniKind[] = ['catch', 'whack', 'rps', 'clicker'];
+/** Games a ⭐ tile can draw. 'whack' is hidden for now: add it back here to bring it back. */
+export const MINI_KINDS: MiniKind[] = ['catch', 'rps', 'clicker', 'physical'];
 
 export type MiniGrade = 'S' | 'A' | 'B' | 'C';
 /** Prize per person by grade (GF 幣). Fixed amounts so a lucky minigame can't outweigh the board. */
@@ -12,9 +13,9 @@ export const MINI_GRADES: Record<'catch' | 'whack' | 'clicker', [number, number,
   whack: [20, 14, 7, 1],     // team hits, shared by everyone in the game
   clicker: [80, 55, 30, 1],  // taps in 10 s
 };
-const UNIT: Record<MiniKind, string> = { catch: '分', whack: '下', rps: '勝', clicker: '下' };
+const UNIT: Record<MiniKind, string> = { catch: '分', whack: '下', rps: '勝', clicker: '下', physical: '' };
 export function gradeOf(kind: MiniKind, score: number): MiniGrade | null {
-  if (kind === 'rps') return null;
+  if (kind === 'rps' || kind === 'physical') return null;
   const t = MINI_GRADES[kind];
   return score >= t[0] ? 'S' : score >= t[1] ? 'A' : score >= t[2] ? 'B' : score >= t[3] ? 'C' : null;
 }
@@ -27,6 +28,7 @@ export const MINI_INFO: Record<MiniKind, { name: string; who: string; how: strin
   whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: `全組合計打中次數評分:${gradeLine('whack')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary 1,000 GF 幣;輸了付給 Gary 1,000 GF 幣' },
   clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多分數越高', reward: `點擊次數評分:${gradeLine('clicker')},獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
+  physical: { name: '實體遊戲', who: '各組在場組員', how: '放下手機,看主持人!現場比一場,由主持人宣布結果', reward: '依現場結果,每人獎金 800 / 500 / 300 / 0 GF 幣' },
 };
 const CELLS = 9;
 
@@ -45,6 +47,10 @@ export function initMini(kind: MiniKind, participants: string[], rollerId: strin
   } else if (kind === 'rps') {
     base.duration = 60;
     base.data = { wins: { roller: 0, boss: 0 }, choices: { roller: null, boss: null }, roundStart: 0, history: [], stake: 1000, bossId: participants.find(p => p !== rollerId) ?? null };
+  } else if (kind === 'physical') {
+    // no rules card, no clock: it stays open until the host enters the result
+    base.duration = 0; base.started = true;
+    base.data = { teams: [], tiers: [], prizes: null };
   } else {
     base.duration = 10;
     base.data = { counts: { [rollerId]: 0 } };
@@ -162,7 +168,7 @@ export function miniScores(m: MiniState): Record<string, number> {
   if (m.kind === 'catch') for (const p of m.participants) out[p] = Math.max(0, d.scores[p]);
   else if (m.kind === 'whack') for (const p of m.participants) out[p] = d.hits;
   else if (m.kind === 'clicker') out[m.rollerId] = d.counts[m.rollerId];
-  else out[m.rollerId] = d.wins.roller;
+  else if (m.kind === 'rps') out[m.rollerId] = d.wins.roller;
   return out;
 }
 

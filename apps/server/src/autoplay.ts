@@ -153,6 +153,14 @@ export class AutoPlay {
   private minigame(s: GameState, rulesRead: boolean) {
     const m = s.minigame;
     if (!m) return;
+    if (m.kind === 'physical') {
+      // only the host knows who won in the room; bots make one up in a full bot game
+      if (rulesRead && this.mode === 'all') {
+        const prizes = Object.fromEntries((m.data.teams as string[]).map(id => [id, [0, ...m.data.tiers][this.rng.int(4)]]));
+        this.do({ type: 'host:miniAward', prizes }, '主持人公布實體遊戲結果');
+      }
+      return;
+    }
     if (m.started === false) { if (rulesRead && this.mode === 'all') this.do({ type: 'host:miniStart' }, '開始小遊戲'); return; }
     if (this.opts.fast) this.do({ type: 'mg:tick', dt: 0.4 }); // the server ticks too; this just speeds it up
     if (m.elapsed < 0) return;
