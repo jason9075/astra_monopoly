@@ -20,12 +20,21 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
   const viewerOf = (s: Socket): string | null => s.data.viewer ?? null;
   const isHost = (s: Socket) => s.data.host === true;
 
+  // own keys only: '__proto__' as an id would otherwise hand out Object.prototype as a "player"
+  const playerOf = (id: unknown) => typeof id === 'string' && Object.hasOwn(game.state.players, id) ? game.state.players[id] : undefined;
+
   io.on('connection', (sock: Socket) => {
+    // Anyone can send anything: a malformed message must not take the whole game down.
+    const listen = (ev: string, fn: (msg: any, ack?: Ack) => void) =>
+      sock.on(ev, (msg: unknown, ack: unknown) => {
+        try { fn(msg, typeof ack === 'function' ? ack as Ack : undefined); }
+        catch (e) { console.warn(`[socket] ${ev} failed:`, e instanceof Error ? e.message : e); }
+      });
     // --- identity ---
     // The main screen *is* the host console: entering it takes the host PIN once. The test page
     // (and the screen embedded in it) joins with `test` and skips the PIN on purpose: it is a
     // dev tool that can already reset the game, so gating it buys nothing.
-    sock.on('screen:join', (msg: { pin?: string; test?: boolean } | undefined, ack?: Ack) => {
+    listen('screen:join', (msg: { pin?: string; test?: boolean } | undefined, ack?: Ack) => {
       if (!msg?.test && msg?.pin !== cfg.game.hostPin) return ack?.({ ok: false, error: 'bad pin' });
       sock.data.viewer = 'screen';
       sock.data.host = true;
@@ -33,9 +42,9 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       ack?.({ ok: true });
     });
 
-    sock.on('player:join', (msg: { playerId?: string; token?: string; pin?: string }, ack?: Ack) => {
+    listen('player:join', (msg: { playerId?: string; token?: string; pin?: string }, ack?: Ack) => {
       const pid = msg?.playerId;
-      const p = pid ? game.state.players[pid] : undefined;
+      const p = playerOf(pid);
       // celebrity characters are AI-only: nobody logs in as one
       if (!pid || !p || p.role === 'family') return ack?.({ ok: false, error: 'unknown player' });
       const known = game.tokens[pid];
@@ -54,7 +63,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     });
 
     // reconnect by token alone (phone woke up, page reloaded)
-    sock.on('player:resume', (msg: { token?: string }, ack?: Ack) => {
+    listen('player:resume', (msg: { token?: string }, ack?: Ack) => {
       const hit = Object.entries(game.tokens).find(([, t]) => t === msg?.token);
       // a token from an older save may belong to a celebrity character someone used to play
       if (!hit || game.state.players[hit[0]]?.role === 'family') return ack?.({ ok: false, error: 'bad token' });
@@ -65,7 +74,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       sock.emit('state:sync', game.snapshot(pid));
     });
 
-    sock.on('disconnect', () => {
+    listen('disconnect', () => {
       const pid = sock.data.playerId as string | undefined;
       if (!pid) return;
       // only mark disconnected if no other socket for this player remains
@@ -74,17 +83,18 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     });
 
     // --- test page: act as any player without a token, reset the game, autoplay (unprotected) ---
-    sock.on('test:join', (msg: { playerId?: string }, ack?: Ack) => {
+    listen('test:join', (msg: { playerId?: string }, ack?: Ack) => {
       const pid = msg?.playerId;
-      if (!pid || !game.state.players[pid] || game.state.players[pid].role === 'family') return ack?.({ ok: false, error: 'unknown player' });
+      const p = playerOf(pid);
+      if (!pid || !p || p.role === 'family') return ack?.({ ok: false, error: 'unknown player' });
       sock.data.viewer = pid; sock.data.playerId = pid; sock.join(`p:${pid}`);
       game.dispatch({ type: 'conn', playerId: pid, connected: true });
       ack?.({ ok: true, playerId: pid });
       sock.emit('state:sync', game.snapshot(pid));
     });
-    sock.on('test:reset', (_: unknown, ack?: Ack) => { auto.stop(); game.reset(); ack?.({ ok: true }); });
+    listen('test:reset', (_: unknown, ack?: Ack) => { auto.stop(); game.reset(); ack?.({ ok: true }); });
     // bots play every phone (rolls, land, stocks, minigames) and Gary (trades, gifts, bombs)
-    sock.on('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number }, ack?: Ack) => {
+    listen('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number }, ack?: Ack) => {
       if (msg?.on) auto.start({ fast: !!msg.fast, days: Number(msg.days) || 0 }); else auto.stop();
       ack?.({ ok: true, ...auto.status() });
     });
@@ -95,16 +105,16 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     sock.emit('theme', theme.theme);
 
     // --- host (PIN protected) ---
-    sock.on('host:auth', (msg: { pin?: string }, ack?: Ack) => {
+    listen('host:auth', (msg: { pin?: string }, ack?: Ack) => {
       if (msg?.pin === cfg.game.hostPin) { sock.data.host = true; ack?.({ ok: true }); }
       else ack?.({ ok: false, error: 'bad pin' });
     });
     // settings page: read every tunable, or apply a patch (path → number, null = back to config/game.json)
-    sock.on('host:settings', (_: unknown, ack?: Ack) => {
+    listen('host:settings', (_: unknown, ack?: Ack) => {
       if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
       ack?.({ ok: true, settings: settings.view() });
     });
-    sock.on('host:settingsSet', (msg: { patch?: SettingsPatch }, ack?: Ack) => {
+    listen('host:settingsSet', (msg: { patch?: SettingsPatch }, ack?: Ack) => {
       if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
       if (!msg?.patch || typeof msg.patch !== 'object') return ack?.({ ok: false, error: 'bad request' });
       const err = settings.apply(msg.patch);
@@ -116,11 +126,11 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     // settings page: player list (names + pawn model). The running game must accept it first
     // (someone already on a team can't be removed mid-game), then it is persisted.
     const rosterView = () => ({ players: roster.players, base: roster.base, models: roster.models, characters: cfg.characters ?? [] });
-    sock.on('host:roster', (_: unknown, ack?: Ack) => {
+    listen('host:roster', (_: unknown, ack?: Ack) => {
       if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
       ack?.({ ok: true, ...rosterView() });
     });
-    sock.on('host:rosterSet', (msg: { players?: unknown }, ack?: Ack) => {
+    listen('host:rosterSet', (msg: { players?: unknown }, ack?: Ack) => {
       if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
       const bad = roster.check(msg?.players);
       if (bad) return ack?.({ ok: false, error: bad });
@@ -131,7 +141,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       console.log(`[roster] updated: ${players.map(p => p.id).join(', ')}`);
       ack?.({ ok: true, ...rosterView() });
     });
-    sock.on('host:themeSet', (msg: { theme?: unknown }, ack?: Ack) => {
+    listen('host:themeSet', (msg: { theme?: unknown }, ack?: Ack) => {
       if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
       if (!isThemeId(msg?.theme)) return ack?.({ ok: false, error: 'unknown theme' });
       theme.set(msg.theme);
@@ -140,7 +150,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
       ack?.({ ok: true, theme: msg.theme });
     });
     const hostAction = (ev: string, build: (msg: any) => Action | null) =>
-      sock.on(ev, (msg: any, ack?: Ack) => {
+      listen(ev, (msg: any, ack?: Ack) => {
         if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
         if (ev === 'host:restore') return ack?.({ ok: game.restoreFromDisk() });
         if (ev === 'host:restart') { auto.stop(); game.reset(); return ack?.({ ok: true }); }
@@ -148,7 +158,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
         const err = game.dispatch(a);
         ack?.(err ? { ok: false, error: err } : { ok: true });
       });
-    sock.on('host:proxy', (msg: { on?: boolean }, ack?: Ack) => {
+    listen('host:proxy', (msg: { on?: boolean }, ack?: Ack) => {
       if (!isHost(sock)) return ack?.({ ok: false, error: 'host only' });
       if (msg?.on) proxy.start({ fast: false, days: 0 }); else proxy.stop();
       console.log(`[proxy] offline stand-in ${msg?.on ? 'on' : 'off'}`);
@@ -159,7 +169,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     hostAction('host:setTeams', (m: { teams?: { id: string; members: string[] }[] }) =>
       Array.isArray(m?.teams) ? { type: 'host:setTeams', teams: m.teams.map(t => ({ id: String(t.id), members: (t.members ?? []).map(String) })) } : null);
     hostAction('host:assign', (m: { playerId?: string; teamId?: string }) =>
-      m?.playerId && m?.teamId ? { type: 'host:assign', playerId: m.playerId, teamId: m.teamId } : null);
+      m?.playerId && m?.teamId && playerOf(m.playerId) ? { type: 'host:assign', playerId: m.playerId, teamId: m.teamId } : null);
     hostAction('host:miniStart', () => ({ type: 'host:miniStart' }));
     hostAction('host:miniAward', (m: { prizes?: Record<string, number> }) =>
       m?.prizes && typeof m.prizes === 'object' ? { type: 'host:miniAward', prizes: m.prizes } : null);
@@ -184,7 +194,7 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
 
     // --- player actions: identity always comes from the socket, never from the payload ---
     const playerAction = (ev: string, build: (pid: string, msg: any) => Action) =>
-      sock.on(ev, (msg: any, ack?: Ack) => {
+      listen(ev, (msg: any, ack?: Ack) => {
         const pid = viewerOf(sock);
         if (!pid || pid === 'screen') return ack?.({ ok: false, error: 'not joined' });
         const err = game.dispatch(build(pid, msg ?? {}));

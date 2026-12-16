@@ -32,6 +32,18 @@ const connect = () => new Promise<Socket>(res => { const s = io(`http://localhos
 const lastState = (s: Socket) => { let st: any; s.on('state:sync', x => (st = x)); return () => st; };
 
 describe('server smoke', () => {
+  it('survives malformed messages', async () => {
+    await boot(mkdtempSync(join(tmpdir(), 'astra-bad-')));
+    const s = await connect();
+    s.emit('test:join', {}, 'not-a-function');
+    s.emit('player:join', null, 1);
+    expect((await emit(s, 'screen:join', { pin: '8888' })).ok).toBe(true);
+    s.emit('host:setTeams', { teams: [null] });
+    for (const ev of ['player:join', 'test:join']) expect((await emit(s, ev, { playerId: '__proto__' })).error).toBe('unknown player');
+    expect((await emit(s, 'screen:join', { pin: '8888' })).ok).toBe(true);
+    expect(await up()).toBe(true);
+    s.close();
+  }, 20_000);
   it('lobby → teams → roll → restart restores', async () => {
     await boot();
     const screen = await connect(); const sv = lastState(screen);
