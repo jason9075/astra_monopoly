@@ -410,6 +410,9 @@ describe('minigame prizes', () => {
     // land on game tiles until the draw picks the physical one
     for (let seed = 1; seed < 400 && s?.minigame?.kind !== 'physical'; seed++) {
       s = start(seed);
+      // teammates in jail or hospital are still listed and can win
+      const [x, y] = teamMembers(s, s.players[roller(s)].teamId!).filter(p => p.id !== roller(s!));
+      x.status = 'jail'; y.status = 'hospital';
       s = reduce(s, { type: 'turn:roll', playerId: roller(s), step: s.step }, cfg).state;
       for (let g = 0; g < 5 && s.phase === 'MOVING'; g++) s = reduce(s, adv(s), cfg).state;
       expect(s.minigame?.kind).not.toBe('whack');
@@ -418,6 +421,7 @@ describe('minigame prizes', () => {
     const g = s!, a = g.players[g.rollerId!].teamId!;
     const ids = teamMembers(g, a).map(p => p.id);
     expect([...g.minigame!.participants].sort()).toEqual([...ids].sort());
+    expect(teamMembers(g, a).map(p => p.status)).toEqual(expect.arrayContaining(['jail', 'hospital']));
     expect(g.minigame!.data.tiers).toEqual([800, 500, 300]);
     expect(reduce(g, { type: 'mg:tick', dt: 999 }, cfg).state).toBe(g);
     expect(reduce(g, { type: 'host:miniAward', prizes: { [ids[0]]: 9999 } }, cfg).error).toBe('bad prize');
