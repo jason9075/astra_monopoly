@@ -86,8 +86,9 @@ button{font-family:var(--font);font-size:18px;padding:10px 18px;border-radius:12
 .rules h1{font-size:52px;margin:0;color:var(--navy)}.rules p{font-size:26px;margin:6px 0;line-height:1.5}
 .rules .who{font-size:22px;font-weight:700}.rules .reward{font-size:24px;font-weight:800;color:var(--cta-d);background:var(--cream);border-radius:12px;padding:6px 16px}
 .rules .mut{color:var(--mut)}
-.physical .prow{display:flex;align-items:center;justify-content:space-between;gap:40px;width:100%;font-size:34px;padding:8px 0;border-bottom:1px solid var(--line)}
-.physical .picks{display:flex;gap:10px}.physical .picks button{font-size:22px;background:var(--cream2);color:var(--fg);border:2px solid var(--line)}
+.physical .prow{display:flex;align-items:center;justify-content:space-between;gap:40px;width:100%;font-size:26px;padding:6px 0;border-bottom:1px solid var(--line)}
+.physical{max-height:86vh;box-sizing:border-box}.physical .plist{overflow:auto;width:100%}
+.physical .picks{display:flex;gap:8px}.physical .picks button{font-size:19px;padding:7px 14px;background:var(--cream2);color:var(--fg);border:2px solid var(--line)}
 .physical .picks button.on{background:var(--acc);border-color:var(--acc-d)}.physical .won{font-weight:900}
 .physical .startbtn:disabled{opacity:.4;cursor:default}
 

@@ -7,7 +7,7 @@ export function Minigame({ state, player }: { state: GameState; player: Player }
   const m = state.minigame!;
   if (m.kind === 'physical') return (
     <div className="card"><div className="mut">🎮 小遊戲</div><h2>{MINI_INFO.physical.name}</h2>
-      <div><b>{state.players[m.rollerId]?.name}</b> 上場挑戰{player.id === m.rollerId ? ',就是你!' : ''}</div>
+      <div><b>{state.teams.find(t => t.id === m.teamId)?.name}</b> 組內競賽{m.participants.includes(player.id) ? ',你也要上場!' : ''}</div>
       <p style={{ lineHeight: 1.6 }}>{MINI_INFO.physical.how}</p></div>
   );
   const joined = m.participants.includes(player.id);

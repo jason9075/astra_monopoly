@@ -494,11 +494,11 @@ function startMini(c: Ctx) {
   const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
   m.elapsed = -3; // intro countdown
   if (kind === 'physical') {
-    // the roller plays for their own team; tiers are the same money as the S / A / B grades
+    // the roller's whole team competes among themselves (the host decides who gets what, so
+    // members in jail or hospital are listed too); tiers are the same money as the S / A / B grades
     const z = c.g.minigamePrize ?? DEFAULT_MINI_PRIZE;
     m.elapsed = 0;
-    m.participants = [roller.id];
-    m.data.teams = [roller.teamId!];
+    m.participants = members(s, roller.teamId!).map(p => p.id);
     m.data.tiers = [z.S, z.A, z.B];
   }
   s.minigame = m; s.pending = { kind: 'game' };
@@ -859,15 +859,14 @@ function run(c: Ctx, a: Action) {
     case 'host:miniAward': {
       const m = s.minigame;
       if (s.phase !== 'MINIGAME' || m?.kind !== 'physical') fail('no physical game');
-      const teams: string[] = m!.data.teams;
       const ok = [0, ...m!.data.tiers];
-      if (!teams.every(id => ok.includes(a.prizes?.[id]))) fail('bad prize');
-      const prizes = Object.fromEntries(teams.map(id => [id, a.prizes[id]]));
-      const pay: Record<string, number> = {};
-      for (const id of teams) if (prizes[id]) for (const p of active(s, id)) { p.cash += prizes[id]; pay[p.id] = prizes[id]; }
+      const prizes = Object.fromEntries(m!.participants.map(id => [id, a.prizes?.[id] ?? 0]));
+      if (!Object.values(prizes).every(v => ok.includes(v))) fail('bad prize');
+      const pay = Object.fromEntries(Object.entries(prizes).filter(([, v]) => v));
+      for (const [id, v] of Object.entries(pay)) s.players[id].cash += v;
       m!.data.prizes = prizes; m!.finished = true;
-      log(c, 'minigameResult', { game: m!.kind, payouts: pay, prizes });
-      waitEnd(c, { type: 'fx:miniResult', kind: m!.kind, payouts: pay, prizes, duration: secs(5000) });
+      log(c, 'minigameResult', { game: m!.kind, payouts: pay });
+      waitEnd(c, { type: 'fx:miniResult', kind: m!.kind, payouts: pay, duration: secs(5000) });
       return;
     }
     case 'mg:tick': {

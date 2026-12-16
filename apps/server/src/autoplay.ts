@@ -156,7 +156,7 @@ export class AutoPlay {
     if (m.kind === 'physical') {
       // only the host knows who won in the room; bots make one up in a full bot game
       if (rulesRead && this.mode === 'all') {
-        const prizes = Object.fromEntries((m.data.teams as string[]).map(id => [id, [0, ...m.data.tiers][this.rng.int(4)]]));
+        const prizes = Object.fromEntries(m.participants.map(id => [id, [0, ...m.data.tiers][this.rng.int(4)]]));
         this.do({ type: 'host:miniAward', prizes }, '主持人公布實體遊戲結果');
       }
       return;

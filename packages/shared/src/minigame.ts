@@ -28,7 +28,7 @@ export const MINI_INFO: Record<MiniKind, { name: string; who: string; how: strin
   whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: `全組合計打中次數評分:${gradeLine('whack')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary 1,000 GF 幣;輸了付給 Gary 1,000 GF 幣' },
   clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多分數越高', reward: `點擊次數評分:${gradeLine('clicker')},獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
-  physical: { name: '實體遊戲', who: '擲骰者', how: '放下手機,看主持人!擲骰者現場挑戰,由主持人宣布結果', reward: '依現場結果,擲骰者和在場隊友每人獎金 800 / 500 / 300 / 0 GF 幣' },
+  physical: { name: '實體遊戲', who: '踩到的那一隊全員', how: '放下手機,看主持人!隊員現場比一場,由主持人宣布結果', reward: '依現場結果,每個人各自拿 800 / 500 / 300 / 0 GF 幣' },
 };
 const CELLS = 9;
 
@@ -50,7 +50,7 @@ export function initMini(kind: MiniKind, participants: string[], rollerId: strin
   } else if (kind === 'physical') {
     // no rules card, no clock: it stays open until the host enters the result
     base.duration = 0; base.started = true;
-    base.data = { teams: [], tiers: [], prizes: null };
+    base.data = { tiers: [], prizes: null };
   } else {
     base.duration = 10;
     base.data = { counts: { [rollerId]: 0 } };

@@ -70,31 +70,30 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
   );
 }
 
-/** Played for real in the room: the roller plays, and the screen shows their team next to its prize. The host picks the prize, then pays it out. */
+/** Played for real in the room: the team's members compete, the host picks what each one won, then pays it out. */
 function Physical({ state, hostOk }: { state: GameState; hostOk: boolean }) {
-  const { teams, tiers, prizes } = state.minigame!.data as { teams: string[]; tiers: number[]; prizes: Record<string, number> | null };
+  const { participants, teamId, data } = state.minigame!;
+  const { tiers, prizes } = data as { tiers: number[]; prizes: Record<string, number> | null };
   const [pick, setPick] = useState<Record<string, number>>({});
   const [msg, setMsg] = useState('');
-  const ready = teams.every(id => pick[id] !== undefined);
+  const team = state.teams.find(t => t.id === teamId)!;
+  const ready = Object.keys(pick).length > 0; // anyone not picked gets 0
   const award = async () => { const r = await send('host:miniAward', { prizes: pick }); setMsg(r.ok ? '' : r.error ?? '失敗'); };
   return (
     <div className="overlay mini">
       <div className="rules physical">
         <h1>{NAMES.physical}{prizes && ' 結算'}</h1>
-        {!prizes && <div className="who">{state.players[state.minigame!.rollerId]?.name} 上場挑戰!</div>}
-        {teams.map(id => {
-          const t = state.teams.find(x => x.id === id)!;
-          return (
-            <div key={id} className="prow">
-              <b style={{ color: t.color }}>{t.name}</b>
-              {prizes ? <span className="won"><Gf v={prizes[id]} /></span>
-                : hostOk ? <span className="picks">{[...tiers, 0].map((v, i) =>
-                  <button key={i} className={pick[id] === v ? 'on' : ''} aria-pressed={pick[id] === v} onClick={() => setPick(p => ({ ...p, [id]: v }))}><Gf v={v} /></button>)}</span>
-                : <span className="won">—</span>}
-            </div>);
-        })}
-        <div className="mut">隊上每人都拿到這個金額</div>
-        {!prizes && (hostOk ? <button className="startbtn" disabled={!ready} onClick={award}>{ready ? '發獎金 ▶' : '請選獎金'}</button>
+        <div className="who" style={{ color: team.color }}>{team.name}</div>
+        <div className="plist">{participants.map(id => (
+          <div key={id} className="prow">
+            <b>{state.players[id]?.name ?? id}</b>
+            {prizes ? <span className="won"><Gf v={prizes[id]} /></span>
+              : hostOk ? <span className="picks">{[...tiers, 0].map((v, i) => {
+                const on = (pick[id] ?? 0) === v;
+                return <button key={i} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setPick(p => ({ ...p, [id]: v }))}><Gf v={v} /></button>; })}</span>
+              : <span className="won">—</span>}
+          </div>))}</div>
+        {!prizes && (hostOk ? <button className="startbtn" disabled={!ready} onClick={award}>{ready ? '發獎金 ▶' : '請選誰拿到多少'}</button>
           : <div className="mut">等待主持人公布結果…</div>)}
         {msg && <div className="err">{msg}</div>}
       </div>

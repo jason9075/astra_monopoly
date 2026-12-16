@@ -137,7 +137,7 @@ export interface WhaleReveal { id: string; name: string; emoji: string; startChi
 
 export interface Config { game: GameConfig; board: Tile[]; cards: Card[]; players: PlayerConfig[]; characters?: CharacterConfig[]; macro?: MacroEvent[] }
 
-/** 'physical': played for real in the room; the host only enters the team's prize */
+/** 'physical': played for real in the room; the host only enters who won how much */
 export type MiniKind = 'catch' | 'whack' | 'rps' | 'clicker' | 'physical';
 export interface MiniState {
   kind: MiniKind;
@@ -231,7 +231,7 @@ export type Action =
   | { type: 'mg:input'; playerId: string; data: any }
   | { type: 'mg:tick'; dt: number }
   | { type: 'host:miniStart' }
-  /** physical game result: prize per person, by team id, for the roller's team (one of the preset tiers, or 0) */
+  /** physical game result: prize by player id for the roller's team (a preset tier or 0; left out = 0) */
   | { type: 'host:miniAward'; prizes: Record<string, number> }
   /** flip the event card (host, or the roller from their phone) */
   | { type: 'card:reveal'; playerId?: string }
