@@ -1,6 +1,9 @@
 services:
   game:
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-}
     restart: unless-stopped
     environment:
       - S3_BUCKET=${S3_BUCKET:-}

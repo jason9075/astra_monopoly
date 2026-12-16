@@ -59,7 +59,7 @@ restore-s3: build
 
 # Docker 部署:DOMAIN=你的網域 just up
 up:
-    docker compose up -d --build
+    APP_VERSION=$(git log -1 --format=%cd-%h --date=format:%Y.%m.%d) docker compose up -d --build
 
 down:
     docker compose down

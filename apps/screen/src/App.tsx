@@ -73,10 +73,13 @@ export function App() {
   );
 }
 
+/** build date + commit, set in vite.config.ts */
+declare const __APP_VERSION__: string;
 function TopBar({ state, teamName, color }: { state: GameState; teamName: string; color: string }) {
   const label: Record<string, string> = { LOBBY: '等待玩家', TEAM_DRAW: '分組抽籤', WAIT_ROLL: '擲骰', MOVING: '移動中', BUY_DECISION: '決策中', CARD: '命運卡', MINIGAME: '小遊戲', END_TURN: '結算中', PAUSED: '暫停', SETTLEMENT: '結算' };
   return <div className="topbar"><img className="logoimg" src="/brand/astra_logo.svg" alt="astra" /><span className="logo">盛星大富翁</span><span>第 {state.round + 1} 天 · 步 {state.step}</span>
-    {state.phase !== 'LOBBY' && state.phase !== 'SETTLEMENT' && <span style={{ color }}>● {teamName}</span>}<span className="pill">{label[state.phase]}</span></div>;
+    {state.phase !== 'LOBBY' && state.phase !== 'SETTLEMENT' && <span style={{ color }}>● {teamName}</span>}<span className="pill">{label[state.phase]}</span>
+    <span className={'version' + (isTestView ? ' test' : '')}>v{__APP_VERSION__}</span></div>;
 }
 
 function Scoreboard({ state }: { state: GameState }) {

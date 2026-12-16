@@ -9,6 +9,7 @@ html,body,#root{margin:0;height:100%;background:#1a1a1a;overflow:hidden;font-fam
 .stage{position:relative;width:100vw;height:100vh} .stage canvas{position:absolute;inset:0}
 .boot{display:grid;place-items:center;height:100%;font-size:32px;background:var(--cream2);color:var(--fg)}
 .topbar{position:absolute;top:0;left:0;right:0;display:flex;gap:24px;align-items:center;padding:8px 24px;background:#fffffff0;color:var(--fg);border-bottom:4px solid var(--acc);box-shadow:0 2px 12px #0002;font-size:20px;z-index:5}
+.topbar .version{margin-left:auto;font-size:14px;opacity:.6;white-space:nowrap}.topbar .version.test{margin-right:70px}
 .logo{font-weight:800;font-size:24px;color:var(--navy)}.logoimg{height:30px;margin-right:-12px}.pill{background:var(--acc);color:var(--fg);font-weight:600;border-radius:99px;padding:2px 14px;font-size:16px}
 .panel{position:absolute;top:66px;width:250px;background:#ffffffeb;color:var(--fg);border-radius:15px;padding:10px 14px;z-index:4;backdrop-filter:blur(4px);box-shadow:0 5px 0 var(--acc) inset,0 4px 16px #0003}
 .panel.left{left:16px;width:200px}.panel.right{right:16px;width:180px}.panel h3{margin:8px 0 4px;font-size:15px;color:var(--navy)}
