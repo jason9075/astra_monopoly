@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MINI_INFO, type CatchDrop, type GameState } from '@astra/shared';
+import { MINI_INFO, miniRanks, type CatchDrop, type GameState } from '@astra/shared';
 import { send } from './net';
 import type { TimedFx } from './net';
 import { Gf, GF_BILL, GF_ICON } from './Gf';
@@ -31,13 +31,15 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
     const pay = result.payouts as Record<string, number>;
     const scores = (result.scores ?? {}) as Record<string, number>;
     const grades = (result.grades ?? {}) as Record<string, string | null>;
-    const ids = m.kind === 'rps' ? Object.keys(pay) : m.participants;
+    const ranks = m.kind === 'clicker' ? miniRanks(scores) : {};
+    const ids = m.kind === 'rps' ? Object.keys(pay) : m.kind === 'clicker' ? byScore(m.participants, scores) : m.participants;
     return (
       <div className="overlay mini"><h1>{NAMES[m.kind]} 結算</h1>
         {ids.map(id => (
           <div key={id} className="line big">
             <span>{nm(id)}</span>
-            {m.kind !== 'rps' && <span className="mut">{scores[id] ?? 0} 分</span>}
+            {m.kind !== 'rps' && <span className="mut">{scores[id] ?? 0} {m.kind === 'clicker' ? '下' : '分'}</span>}
+            {m.kind === 'clicker' && <Place rank={ranks[id]} />}
             {grades[id] && <span className={'grade g' + grades[id]}>{grades[id]}</span>}
             <b className={(pay[id] ?? 0) < 0 ? 'neg' : 'pos'}>{pay[id] ? <Gf v={pay[id]} sign /> : '—'}</b>
           </div>))}
@@ -62,11 +64,26 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
       {m.kind === 'whack' && <div><div className="holes">{Array.from({ length: 9 }, (_, i) => {
         const up = d.moles.find((mo: any) => mo.cell === i && !mo.hit && m.elapsed >= mo.t0 && m.elapsed < mo.t0 + mo.dur);
         return <div key={i} className="hole">{up ? '👔' : ''}</div>; })}</div><div className="count">{d.hits} 打中</div></div>}
-      {m.kind === 'clicker' && <div className="count">{d.counts[m.rollerId] ?? 0}<div className="mut">{nm(m.rollerId)} 狂點中!</div></div>}
+      {m.kind === 'clicker' && <Taps counts={d.counts} ids={m.participants} name={nm} />}
       {m.kind === 'rps' && <div><div className="count">{nm(m.rollerId)} {d.wins.roller} : {d.wins.boss} Gary</div>
         <div className="mut">賭注 <Gf v={d.stake} /> · {d.choices.roller ? '擲骰者已出拳' : '等擲骰者…'} / {d.choices.boss ? 'Gary 已出拳' : '等 Gary…'}</div>
         <div>{d.history.map((h: any, i: number) => <span key={i} className="chip">{{ rock: '✊', paper: '✋', scissors: '✌️' }[h.roller as string]} vs {{ rock: '✊', paper: '✋', scissors: '✌️' }[h.boss as string]}</span>)}</div></div>}
     </div>
+  );
+}
+
+const byScore = (ids: string[], scores: Record<string, number>) => [...ids].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0));
+const Place = ({ rank }: { rank?: number }) => rank ? <span className={'grade g' + ('SAB'[rank - 1] ?? 'C')}>{rank}</span> : <span />;
+
+/** Live tap race: rows stay put (re-sorting every tap is unreadable), the place badge and bar move. */
+function Taps({ counts, ids, name }: { counts: Record<string, number>; ids: string[]; name: (id: string) => string }) {
+  const ranks = miniRanks(counts), top = Math.max(1, ...Object.values(counts));
+  return (
+    <div className="taps">{ids.map(id => (
+      <div key={id} className="tap">
+        <Place rank={ranks[id]} /><span className="nm">{name(id)}</span>
+        <div className="bar"><i style={{ width: `${100 * (counts[id] ?? 0) / top}%` }} /></div><b>{counts[id] ?? 0}</b>
+      </div>))}</div>
   );
 }
 

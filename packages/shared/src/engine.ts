@@ -489,7 +489,6 @@ function startMini(c: Ctx) {
   const team = active(s, roller.teamId!).map(p => p.id);
   const boss = bossPlayer(s);
   let parts = team;
-  if (kind === 'clicker') parts = [roller.id];
   if (kind === 'rps') parts = boss ? [roller.id, boss.id] : [roller.id];
   const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
   m.elapsed = -3; // intro countdown

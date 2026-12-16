@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { MINI_INFO, catchPoints, recentCatches, type MiniState, type GameState, type Player } from '@astra/shared';
+import { MINI_INFO, catchPoints, miniRanks, recentCatches, type MiniState, type GameState, type Player } from '@astra/shared';
 import { send } from './socket';
 import { Gf } from './Gf';
 
@@ -30,7 +30,7 @@ export function Minigame({ state, player }: { state: GameState; player: Player }
       {m.kind !== 'rps' && <div className="timer">{remaining}s</div>}
       {m.kind === 'catch' && <Catch game={m} playerId={player.id} />}
       {m.kind === 'whack' && <Whack />}
-      {m.kind === 'clicker' && <Clicker count={m.data.counts[player.id] ?? 0} />}
+      {m.kind === 'clicker' && <Clicker counts={m.data.counts} playerId={player.id} />}
       {m.kind === 'rps' && <Rps m={m} player={player} />}
     </>
   );
@@ -83,10 +83,12 @@ function Whack() {
   );
 }
 
-function Clicker({ count }: { count: number }) {
+function Clicker({ counts, playerId }: { counts: Record<string, number>; playerId: string }) {
+  const rank = miniRanks(counts)[playerId];
   return (
     <div className="card"><h2>狂點加班!</h2>
-      <div className="timer">{count}</div>
+      <div className="timer">{counts[playerId] ?? 0}</div>
+      <div className="mut" style={{ textAlign: 'center' }}>{rank ? `目前第 ${rank} 名` : '快點下去!'}</div>
       <button className="big" onPointerDown={() => send('mg:input', {})}>加班 💼</button>
     </div>
   );

@@ -7,19 +7,18 @@ export const MINI_KINDS: MiniKind[] = ['catch', 'rps', 'clicker', 'physical'];
 export type MiniGrade = 'S' | 'A' | 'B' | 'C';
 /** Prize per person by grade (GF 幣). Fixed amounts so a lucky minigame can't outweigh the board. */
 export const DEFAULT_MINI_PRIZE: Record<MiniGrade, number> = { S: 800, A: 500, B: 300, C: 100 };
-/** Score needed for S / A / B / C (C = scored at all). rps is a straight bet with Gary instead. */
-export const MINI_GRADES: Record<'catch' | 'whack' | 'clicker', [number, number, number, number]> = {
+/** Score needed for S / A / B / C (C = scored at all). clicker pays by rank, rps is a straight bet with Gary. */
+export const MINI_GRADES: Record<'catch' | 'whack', [number, number, number, number]> = {
   catch: [24, 16, 8, 1],     // own points: coin 1, green bill 3, bomb −2
   whack: [20, 14, 7, 1],     // team hits, shared by everyone in the game
-  clicker: [80, 55, 30, 1],  // taps in 10 s
 };
-const UNIT: Record<MiniKind, string> = { catch: '分', whack: '下', rps: '勝', clicker: '下', physical: '' };
+const UNIT = { catch: '分', whack: '下' };
 export function gradeOf(kind: MiniKind, score: number): MiniGrade | null {
-  if (kind === 'rps' || kind === 'physical') return null;
+  if (kind !== 'catch' && kind !== 'whack') return null;
   const t = MINI_GRADES[kind];
   return score >= t[0] ? 'S' : score >= t[1] ? 'A' : score >= t[2] ? 'B' : score >= t[3] ? 'C' : null;
 }
-const gradeLine = (kind: 'catch' | 'whack' | 'clicker') =>
+const gradeLine = (kind: 'catch' | 'whack') =>
   MINI_GRADES[kind].map((v, i) => `${'SABC'[i]} ≥${v}${UNIT[kind]}`).join(' / ');
 
 /** Rules card shown on the main screen and phones before the host starts a minigame. */
@@ -27,7 +26,7 @@ export const MINI_INFO: Record<MiniKind, { name: string; who: string; how: strin
   catch: { name: '接錢大作戰', who: '全組在場組員', how: '在手機上左右滑動，籃子會等速移向指尖。看準落點，提早移動！限時 20 秒，GF 幣 1 分，綠色 GF 鈔票落得較快，值 3 分。小心 Gary 的炸彈 💣（扣 2 分）', reward: `看自己的分數評分:${gradeLine('catch')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   whack: { name: '打老闆地鼠', who: '全組在場組員', how: '主畫面九宮格會冒出老闆的頭,看準位置在手機點同一格打下去!共 20 秒', reward: `全組合計打中次數評分:${gradeLine('whack')},每人獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
   rps: { name: '老闆猜拳', who: '擲骰者 vs Gary', how: '擲骰者和 Gary 本人用手機出拳,三戰兩勝。15 秒沒出拳會自動幫你出', reward: '贏了拿 Gary 1,000 GF 幣;輸了付給 Gary 1,000 GF 幣' },
-  clicker: { name: '狂點加班', who: '擲骰者', how: '10 秒內狂點手機上的按鈕,點越多分數越高', reward: `點擊次數評分:${gradeLine('clicker')},獎金 S 800 / A 500 / B 300 / C 100 GF 幣` },
+  clicker: { name: '狂點加班', who: '全組在場組員', how: '全組一起比手速!10 秒內狂點手機上的按鈕,點最多的人第 1 名', reward: '組內排名給獎金:第 1 名 800 / 第 2 名 500 / 第 3 名 300 / 第 4 名以後 100 GF 幣(同分同名次,沒點就沒有)' },
   physical: { name: '實體遊戲', who: '踩到的那一隊全員', how: '放下手機,看主持人!隊員現場比一場,由主持人宣布結果', reward: '依現場結果,每個人各自拿 800 / 500 / 300 / 0 GF 幣' },
 };
 const CELLS = 9;
@@ -53,7 +52,7 @@ export function initMini(kind: MiniKind, participants: string[], rollerId: strin
     base.data = { tiers: [], prizes: null };
   } else {
     base.duration = 10;
-    base.data = { counts: { [rollerId]: 0 } };
+    base.data = { counts: Object.fromEntries(participants.map(p => [p, 0])) };
   }
   return base;
 }
@@ -73,7 +72,7 @@ export function miniInput(m: MiniState, playerId: string, input: any, bossId: st
     if (!['rock', 'paper', 'scissors'].includes(ch)) return;
     const side = playerId === m.rollerId ? 'roller' : playerId === bossId ? 'boss' : null;
     if (side && d.choices[side] == null) { d.choices[side] = ch; resolveRps(m); }
-  } else if (m.kind === 'clicker' && playerId === m.rollerId) {
+  } else if (m.kind === 'clicker' && m.participants.includes(playerId)) {
     if (d.counts[playerId] < 12 * Math.max(m.elapsed, 0.25) + 3) d.counts[playerId]++;
   }
 }
@@ -167,17 +166,27 @@ export function miniScores(m: MiniState): Record<string, number> {
   const d = m.data, out: Record<string, number> = {};
   if (m.kind === 'catch') for (const p of m.participants) out[p] = Math.max(0, d.scores[p]);
   else if (m.kind === 'whack') for (const p of m.participants) out[p] = d.hits;
-  else if (m.kind === 'clicker') out[m.rollerId] = d.counts[m.rollerId];
+  else if (m.kind === 'clicker') for (const p of m.participants) out[p] = d.counts[p];
   else if (m.kind === 'rps') out[m.rollerId] = d.wins.roller;
   return out;
 }
 
-/** Cash deltas per player id: a fixed prize per grade; rps is Gary's own money either way. */
+/** Place by score, 1 = best. Equal scores share a place (1, 1, 3); a score of 0 has none. */
+export function miniRanks(scores: Record<string, number>): Record<string, number> {
+  const all = Object.values(scores);
+  return Object.fromEntries(Object.entries(scores).filter(([, sc]) => sc > 0).map(([p, sc]) => [p, 1 + all.filter(x => x > sc).length]));
+}
+
+/** Cash deltas per player id: a fixed prize per grade (clicker: 1st / 2nd / 3rd / rest get the S / A / B / C prize); rps is Gary's own money either way. */
 export function miniPayouts(m: MiniState, bossId: string | null, prize: Record<MiniGrade, number> = DEFAULT_MINI_PRIZE): Record<string, number> {
   const d = m.data, out: Record<string, number> = {};
   if (m.kind === 'rps') {
     if (d.wins.roller > d.wins.boss) { out[m.rollerId] = d.stake; if (bossId) out[bossId] = -d.stake; }
     else if (d.wins.boss > d.wins.roller) { out[m.rollerId] = -d.stake; if (bossId) out[bossId] = d.stake; }
+    return out;
+  }
+  if (m.kind === 'clicker') {
+    for (const [p, r] of Object.entries(miniRanks(miniScores(m)))) out[p] = prize[(['S', 'A', 'B'] as const)[r - 1] ?? 'C'];
     return out;
   }
   for (const [p, sc] of Object.entries(miniScores(m))) {

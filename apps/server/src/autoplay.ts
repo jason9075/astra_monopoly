@@ -183,7 +183,7 @@ export class AutoPlay {
         const side = pid === m.rollerId ? 'roller' : 'boss';
         if (d.choices[side] == null && this.rng.next() < 0.3)
           this.do({ type: 'mg:input', playerId: pid, data: { choice: ['rock', 'paper', 'scissors'][this.rng.int(3)] } });
-      } else if (m.kind === 'clicker' && pid === m.rollerId) {
+      } else if (m.kind === 'clicker') {
         for (let i = 0; i < 2 + this.rng.int(3); i++) this.do({ type: 'mg:input', playerId: pid, data: {} });
       }
     }

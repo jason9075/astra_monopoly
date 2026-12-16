@@ -55,6 +55,9 @@ export class Game {
     if (r.error) return r.error;
     const changed = r.state !== this.state;
     this.state = r.state;
+    // a whole team mashing buttons would send the full state to every phone dozens of times a second;
+    // the 10×/s minigame tick saves and broadcasts these inputs anyway
+    if (action.type === 'mg:input' && this.state.phase === 'MINIGAME') return undefined;
     if (changed) {
       this.persist();
       this.out.broadcastState(v => snapshotFor(this.state, v));

@@ -439,9 +439,17 @@ describe('minigame prizes', () => {
     const c = initMini('catch', ['a', 'b'], 'a', 'red', 1);
     c.data.scores = { a: 40, b: -3 };
     expect(miniPayouts(c, null)).toEqual({ a: 800 });
-    const k = initMini('clicker', ['a'], 'a', 'red', 1);
-    k.data.counts.a = 60; expect(miniPayouts(k, null)).toEqual({ a: 500 });
-    expect(gradeOf('clicker', 200)).toBe('S');
+    expect(gradeOf('catch', 200)).toBe('S');
+  });
+  it('clicker: the whole team taps and is paid by place; ties share one, no taps no prize', () => {
+    const k = initMini('clicker', ['a', 'b', 'c', 'd', 'e'], 'a', 'red', 1);
+    k.started = true; k.elapsed = 1;
+    miniInput(k, 'b', {}, null); miniInput(k, 'outsider', {}, null);
+    expect(k.data.counts).toEqual({ a: 0, b: 1, c: 0, d: 0, e: 0 });
+    k.data.counts = { a: 20, b: 60, c: 40, d: 5, e: 0 };
+    expect(miniPayouts(k, null)).toEqual({ b: 800, c: 500, a: 300, d: 100 });
+    k.data.counts = { a: 60, b: 60, c: 40, d: 5, e: 5 };
+    expect(miniPayouts(k, null)).toEqual({ a: 800, b: 800, c: 300, d: 100, e: 100 });
   });
   it('catch: green bills are worth 3, coins 1, bombs −2', () => {
     const c = initMini('catch', ['a'], 'a', 'red', 1);
