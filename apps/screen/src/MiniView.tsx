@@ -70,7 +70,7 @@ export function MiniView({ state, result, hostOk }: { state: GameState; result?:
   );
 }
 
-/** Played for real in the room: each team's name next to its prize. The host picks the prizes, then pays them out. */
+/** Played for real in the room: the roller plays, and the screen shows their team next to its prize. The host picks the prize, then pays it out. */
 function Physical({ state, hostOk }: { state: GameState; hostOk: boolean }) {
   const { teams, tiers, prizes } = state.minigame!.data as { teams: string[]; tiers: number[]; prizes: Record<string, number> | null };
   const [pick, setPick] = useState<Record<string, number>>({});
@@ -81,6 +81,7 @@ function Physical({ state, hostOk }: { state: GameState; hostOk: boolean }) {
     <div className="overlay mini">
       <div className="rules physical">
         <h1>{NAMES.physical}{prizes && ' 結算'}</h1>
+        {!prizes && <div className="who">{state.players[state.minigame!.rollerId]?.name} 上場挑戰!</div>}
         {teams.map(id => {
           const t = state.teams.find(x => x.id === id)!;
           return (
@@ -92,8 +93,8 @@ function Physical({ state, hostOk }: { state: GameState; hostOk: boolean }) {
                 : <span className="won">—</span>}
             </div>);
         })}
-        <div className="mut">獎金為每人金額</div>
-        {!prizes && (hostOk ? <button className="startbtn" disabled={!ready} onClick={award}>{ready ? '發獎金 ▶' : '請選每組的獎金'}</button>
+        <div className="mut">隊上每人都拿到這個金額</div>
+        {!prizes && (hostOk ? <button className="startbtn" disabled={!ready} onClick={award}>{ready ? '發獎金 ▶' : '請選獎金'}</button>
           : <div className="mut">等待主持人公布結果…</div>)}
         {msg && <div className="err">{msg}</div>}
       </div>

@@ -232,9 +232,9 @@ describe('roll', () => {
   });
 });
 
-/** Host enters a physical game's result: first team the top prize, the others nothing. */
+/** Host enters a physical game's result: the top prize. */
 const award = (s: GameState): Action => ({ type: 'host:miniAward',
-  prizes: Object.fromEntries(s.minigame!.data.teams.map((id: string, i: number) => [id, i ? 0 : s.minigame!.data.tiers[0]])) });
+  prizes: Object.fromEntries(s.minigame!.data.teams.map((id: string) => [id, s.minigame!.data.tiers[0]])) });
 
 /** Host presses start if the rules card is up, then time passes. */
 function tickMini(s: GameState, dt: number) {
@@ -405,7 +405,7 @@ describe('land counts toward individual net worth', () => {
 });
 
 describe('minigame prizes', () => {
-  it('physical game: waits for the host, then pays every active member their team prize', () => {
+  it('physical game: waits for the host, then pays every active member of that team', () => {
     let s: GameState | undefined;
     // land on game tiles until the draw picks the physical one
     for (let seed = 1; seed < 400 && s?.minigame?.kind !== 'physical'; seed++) {
@@ -415,18 +415,20 @@ describe('minigame prizes', () => {
       expect(s.minigame?.kind).not.toBe('whack');
     }
     expect(s!.minigame?.kind).toBe('physical');
-    const g = s!, [a, b, c] = g.teams.map(t => t.id);
+    const g = s!, a = g.players[g.rollerId!].teamId!;
+    expect(g.minigame!.participants).toEqual([g.rollerId]);
+    expect(g.minigame!.data.teams).toEqual([a]);
     expect(g.minigame!.data.tiers).toEqual([800, 500, 300]);
     expect(reduce(g, { type: 'mg:tick', dt: 999 }, cfg).state).toBe(g);
-    expect(reduce(g, { type: 'host:miniAward', prizes: { [a]: 800, [b]: 0 } }, cfg).error).toBe('bad prize');
-    expect(reduce(g, { type: 'host:miniAward', prizes: { [a]: 9999, [b]: 0, [c]: 0 } }, cfg).error).toBe('bad prize');
-    const held = teamMembers(g, a)[0].id; g.players[held].status = 'jail';
-    const r = reduce(g, { type: 'host:miniAward', prizes: { [a]: 800, [b]: 300, [c]: 0 } }, cfg);
+    expect(reduce(g, { type: 'host:miniAward', prizes: {} }, cfg).error).toBe('bad prize');
+    expect(reduce(g, { type: 'host:miniAward', prizes: { [a]: 9999 } }, cfg).error).toBe('bad prize');
+    const held = teamMembers(g, a).find(p => p.id !== g.rollerId)!.id; g.players[held].status = 'jail';
+    const r = reduce(g, { type: 'host:miniAward', prizes: { [a]: 800 } }, cfg);
     expect(r.error).toBeUndefined();
     expect(r.state.phase).toBe('END_TURN');
-    const want: Record<string, number> = { [a]: 800, [b]: 300, [c]: 0 };
+    const want: Record<string, number> = { [a]: 800 };
     for (const p of Object.values(g.players).filter(x => x.teamId))
-      expect(r.state.players[p.id].cash - p.cash).toBe(p.id === held ? 0 : want[p.teamId!]);
+      expect(r.state.players[p.id].cash - p.cash).toBe(p.id === held ? 0 : want[p.teamId!] ?? 0);
     expect(reduce(r.state, { type: 'host:miniAward', prizes: want }, cfg).error).toBeTruthy();
   });
   it('pays a fixed prize per grade, never more than S', () => {

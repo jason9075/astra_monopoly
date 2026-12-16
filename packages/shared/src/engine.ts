@@ -494,12 +494,11 @@ function startMini(c: Ctx) {
   const m = initMini(kind, parts, roller.id, roller.teamId!, c.rng.int(2 ** 31));
   m.elapsed = -3; // intro countdown
   if (kind === 'physical') {
-    // every team with someone in the game competes; tiers are the same money as the S / A / B grades
+    // the roller plays for their own team; tiers are the same money as the S / A / B grades
     const z = c.g.minigamePrize ?? DEFAULT_MINI_PRIZE;
-    const teams = s.teams.filter(t => active(s, t.id).length);
     m.elapsed = 0;
-    m.participants = teams.flatMap(t => active(s, t.id).map(p => p.id));
-    m.data.teams = teams.map(t => t.id);
+    m.participants = [roller.id];
+    m.data.teams = [roller.teamId!];
     m.data.tiers = [z.S, z.A, z.B];
   }
   s.minigame = m; s.pending = { kind: 'game' };
