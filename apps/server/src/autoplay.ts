@@ -1,13 +1,15 @@
-import { Rng, SECTORS, nextRoller } from '@astra/shared';
-import type { Action, Config, GameState, Player } from '@astra/shared';
+import { GARY_MEMORY_START, Rng, SECTORS, garyDecision, nextRoller } from '@astra/shared';
+import type { Action, Config, GameState, GaryMemory, GaryStrategyId, Player } from '@astra/shared';
 import type { Game } from './game.js';
 
-export interface AutoOpts { fast: boolean; days: number }
+/** `gary`: scripted boss style (default `random`, the original free-form whale). `self`: a staff
+ *  player the tester plays by hand, so the bot never rolls, decides or trades for them. */
+export interface AutoOpts { fast: boolean; days: number; gary?: GaryStrategyId; self?: string | null }
 /** `all`: the test page's bot plays everyone, host included. `offline`: only stands in for players
  *  whose phone isn't connected (rolls, card flips, buy/upgrade, minigame input); it presses the host's
  *  continue / start only when every player concerned is offline. */
 export type AutoMode = 'all' | 'offline';
-export interface AutoStatus { on: boolean; fast: boolean; days: number; actions: number; last: string }
+export interface AutoStatus extends AutoOpts { on: boolean; actions: number; last: string }
 
 const DECIDE_MS = 1200;   // a "human" beat before rolling / deciding, so the main screen can be followed
 const RULES_MS = 2500;    // how long the minigame rules stay up before the bot host presses start
@@ -30,13 +32,15 @@ export class AutoPlay {
   private phaseKey = '';
   private phaseSince = 0;
   private campaign: { sec: (typeof SECTORS)[number]; side: 'buy' | 'sell'; left: number } | null = null;
+  private garyMem: GaryMemory = GARY_MEMORY_START;
+  private garyStep = -1;
 
   constructor(private game: Game, private cfg: Config, private notify: (st: AutoStatus) => void, private mode: AutoMode = 'all') {}
 
   /** Whether this bot may act for `pid`: everyone in `all` mode, only disconnected players in `offline`. */
   private actsFor(pid: string | null | undefined): pid is string {
     if (!pid) return false;
-    return this.mode === 'all' || this.game.state.players[pid]?.connected === false;
+    return this.mode === 'all' ? pid !== this.opts.self : this.game.state.players[pid]?.connected === false;
   }
 
   status(): AutoStatus { return { on: !!this.timer, ...this.opts, actions: this.actions, last: this.last }; }
@@ -44,6 +48,7 @@ export class AutoPlay {
   start(opts: AutoOpts) {
     this.stop(false);
     this.opts = opts; this.actions = 0; this.last = '';
+    this.campaign = null; this.garyMem = GARY_MEMORY_START; this.garyStep = -1;
     this.timer = setInterval(() => this.tick(), opts.fast ? 120 : 300);
     this.notify(this.status());
   }
@@ -84,11 +89,11 @@ export class AutoPlay {
         if (s.dayOpen) { if (this.opts.fast) this.do({ type: 'anim:done', step: s.step, phase: s.phase }); return; }
         if (!waited(DECIDE_MS)) return;
         const who = nextRoller(s, s.teams[s.currentTeam].id);
-        if (who) this.do({ type: 'turn:roll', playerId: who.id, step: s.step }, `${who.name} 擲骰`);
+        if (who && this.actsFor(who.id)) this.do({ type: 'turn:roll', playerId: who.id, step: s.step }, `${who.name} 擲骰`);
         return;
       }
       case 'CARD':
-        if (s.pending.kind === 'cardReveal') { if (waited(DECIDE_MS) && s.rollerId) this.do({ type: 'card:reveal', playerId: s.rollerId }, `${this.name(s.rollerId)} 翻開事件卡`); return; }
+        if (s.pending.kind === 'cardReveal') { if (waited(DECIDE_MS) && this.actsFor(s.rollerId)) this.do({ type: 'card:reveal', playerId: s.rollerId }, `${this.name(s.rollerId)} 翻開事件卡`); return; }
         if (this.opts.fast || waited(DECIDE_MS)) this.do({ type: 'host:cardClose' }, '主持人按繼續');
         return;
       case 'MOVING': case 'END_TURN':
@@ -195,12 +200,13 @@ export class AutoPlay {
     if (['LOBBY', 'SETTLEMENT', 'PAUSED'].includes(s.phase) || !Object.values(s.players).some(p => p.teamId)) return;
     const r = this.rng;
     if (r.next() < (this.opts.fast ? 0.35 : 0.12)) {
-      const staff = Object.values(s.players).filter(p => p.role === 'staff' && p.status !== 'jail');
+      const staff = Object.values(s.players).filter(p => p.role === 'staff' && p.status !== 'jail' && this.actsFor(p.id));
       const p = staff[r.int(staff.length)];
       const sec = SECTORS[r.int(SECTORS.length)];
       const price = s.stocks[sec].price;
-      const held = p.shares[sec];
-      if (held > 0 && r.next() < 0.4) {
+      const held = p?.shares[sec] ?? 0;
+      if (!p) { /* everyone left is jailed or played by hand */ }
+      else if (held > 0 && r.next() < 0.4) {
         const q = 1 + r.int(held);
         this.do({ type: 'stock:trade', playerId: p.id, sector: sec, qty: -q }, `${p.name} 賣 ${this.cfg.game.stock.sectors[sec].name} ${q} 股`);
       } else if (p.cash > price * 2) {
@@ -209,7 +215,8 @@ export class AutoPlay {
       }
     }
     const boss = Object.values(s.players).find(p => p.role === 'boss');
-    if (!boss) return;
+    if (!boss || !this.actsFor(boss.id)) return;
+    if ((this.opts.gary ?? 'random') !== 'random') return this.scriptedGary(s, boss.id);
     if (s.step >= (s.boss.nextTradeStep ?? 0) && r.next() < (this.opts.fast ? 0.15 : 0.04)) {
       // a whale with a plan: keeps working one sector for a few days (pump or short), then switches
       const b = this.cfg.game.boss;
@@ -225,5 +232,19 @@ export class AutoPlay {
       const amount = 1000 * (1 + r.int(3));
       if (p) this.do({ type: 'boss:gift', playerId: boss.id, to: p.id, amount }, `Gary 施捨 ${amount} GF 給 ${p.name}`);
     }
+  }
+
+  /** Scripted boss style: one decision at the start of each team turn, like a person who checks in every roll. */
+  private scriptedGary(s: GameState, bossId: string) {
+    if (s.phase !== 'WAIT_ROLL' || s.step === this.garyStep) return;
+    this.garyStep = s.step;
+    const ready = s.step >= (s.boss.nextTradeStep ?? 0);
+    const [o, mem] = garyDecision(this.opts.gary!, s, this.cfg.game, this.garyMem, ready, this.rng);
+    this.garyMem = mem;
+    if (!o) return;
+    if (o.kind === 'gift') { this.do({ type: 'boss:gift', playerId: bossId, to: o.to, amount: o.amount }, `Gary 施捨 ${o.amount} GF 給 ${this.name(o.to)}`); return; }
+    const sec = this.cfg.game.stock.sectors[o.sector].name;
+    const verb = o.side === 'buy' ? ((s.players[bossId].shares[o.sector] < 0) ? '回補' : '大買') : (s.players[bossId].shares[o.sector] > 0 ? '倒貨' : '放空');
+    this.do({ type: 'boss:trade', playerId: bossId, sector: o.sector, side: o.side, amount: Math.round(o.amount) }, `Gary ${verb} ${sec} ${Math.round(o.amount)} GF`);
   }
 }

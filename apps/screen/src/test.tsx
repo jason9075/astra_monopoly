@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { send, socket, useScreen } from './net';
-import { MINI_INFO, MINI_KINDS, type Card, type CardEffect, type MacroEvent } from '@astra/shared';
+import { GARY_STRATEGIES, MINI_INFO, MINI_KINDS, type Card, type CardEffect, type GaryStrategyId, type MacroEvent } from '@astra/shared';
 import { SECTOR_NAME } from './layout';
 import { WealthTable } from './WealthTable';
 import './style.css';
@@ -31,13 +31,16 @@ function TestPage() {
   const [a, setA] = useState('p02');
   const [b, setB] = useState('p01');
   const [msg, setMsg] = useState('');
-  const [auto, setAuto] = useState<{ on: boolean; fast: boolean; days: number; actions: number; last: string } | null>(null);
+  const [auto, setAuto] = useState<{ on: boolean; fast: boolean; days: number; actions: number; last: string; gary?: GaryStrategyId; self?: string | null } | null>(null);
   const [fast, setFast] = useState(false);
   const [days, setDays] = useState(5);
+  const [gary, setGary] = useState<GaryStrategyId>('random');
+  // play the left phone by hand: the bot never rolls, decides or trades for that employee
+  const [selfPlay, setSelfPlay] = useState(false);
   const [table, setTable] = useState(false);
   const [specials, setSpecials] = useState(false);
   useEffect(() => { const f = (st: any) => setAuto(st); socket.on('test:autoState', f); return () => { socket.off('test:autoState', f); }; }, []);
-  const toggleAuto = () => socket.emit('test:auto', { on: !auto?.on, fast, days }, (r: any) => r && setAuto(r));
+  const toggleAuto = () => socket.emit('test:auto', { on: !auto?.on, fast, days, gary, self: selfPlay ? a : null }, (r: any) => r && setAuto(r));
   if (!cfg) return <div style={{ padding: 20 }}>連線中…</div>;
   const act = async (ev: string) => { const r = await send(ev); setMsg(r.ok ? '' : `${ev}: ${r.error}`); };
   const reset = () => { if (confirm('重置整場遊戲?')) socket.emit('test:reset', {}, () => {}); };
@@ -60,6 +63,12 @@ function TestPage() {
           <button onClick={toggleAuto}>{auto?.on ? '⏹ 停止 auto' : '▶ auto 模擬'}</button>
           <label><input type="checkbox" checked={fast} disabled={auto?.on} onChange={e => setFast(e.target.checked)} />快轉</label>
           <label><input type="number" min={0} value={days} disabled={auto?.on} onChange={e => setDays(Math.max(0, Number(e.target.value)))} /> 天後結算</label>
+          <label title={GARY_STRATEGIES.find(x => x.id === gary)?.hint}>Gary
+            <select value={gary} disabled={auto?.on} onChange={e => setGary(e.target.value as GaryStrategyId)}>
+              {GARY_STRATEGIES.map(x => <option key={x.id} value={x.id} title={x.hint}>{x.label}</option>)}
+            </select>
+          </label>
+          <label title="左邊手機的員工由你自己操作,auto 不幫他擲骰、買地、買賣股票"><input type="checkbox" checked={selfPlay} disabled={auto?.on} onChange={e => setSelfPlay(e.target.checked)} />左手機自己玩</label>
           {auto?.on && <span className="mut">{auto.actions} 動作</span>}
           {auto?.last && <span className="autolast" title={auto.last}>{auto.last}</span>}
         </span>

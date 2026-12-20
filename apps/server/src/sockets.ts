@@ -1,5 +1,5 @@
 import type { Server, Socket } from 'socket.io';
-import { cleanRoster, isThemeId, nextRoller } from '@astra/shared';
+import { cleanRoster, isGaryStrategy, isThemeId, nextRoller } from '@astra/shared';
 import type { Action, Config, PlayerConfig } from '@astra/shared';
 import { AutoPlay } from './autoplay.js';
 import type { Game } from './game.js';
@@ -94,8 +94,13 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     });
     listen('test:reset', (_: unknown, ack?: Ack) => { auto.stop(); game.reset(); ack?.({ ok: true }); });
     // bots play every phone (rolls, land, stocks, minigames) and Gary (trades, gifts, bombs)
-    listen('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number }, ack?: Ack) => {
-      if (msg?.on) auto.start({ fast: !!msg.fast, days: Number(msg.days) || 0 }); else auto.stop();
+    // `gary`: scripted boss style; `self`: a staff member the tester plays by hand (the bot skips them)
+    listen('test:auto', (msg: { on?: boolean; fast?: boolean; days?: number; gary?: unknown; self?: unknown }, ack?: Ack) => {
+      if (msg?.on) {
+        const gary = isGaryStrategy(msg.gary) ? msg.gary : 'random';
+        const self = playerOf(msg.self)?.role === 'staff' ? msg.self as string : null;
+        auto.start({ fast: !!msg.fast, days: Number(msg.days) || 0, gary, self });
+      } else auto.stop();
       ack?.({ ok: true, ...auto.status() });
     });
     sock.emit('test:autoState', auto.status());
