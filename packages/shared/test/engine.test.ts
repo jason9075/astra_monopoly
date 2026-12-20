@@ -118,6 +118,19 @@ describe('setup', () => {
   });
 });
 
+describe('team draw rules', () => {
+  it('never deals a game.drawApart pair onto the same team', () => {
+    const apart = cfg.game.drawApart ?? {};
+    expect(Object.keys(apart).length).toBeGreaterThan(0);
+    for (let seed = 1; seed <= 200; seed++) {
+      let s = initState(cfg, seed);
+      s = reduce(s, { type: 'host:start' }, cfg).state;
+      s = reduce(s, { type: 'host:drawTeams' }, cfg).state;
+      for (const [a, bs] of Object.entries(apart)) for (const b of bs) expect(s.players[a].teamId, `seed ${seed}: ${a}/${b}`).not.toBe(s.players[b].teamId);
+    }
+  });
+});
+
 describe('formulas', () => {
   it('weak balance', () => {
     expect(pGood(0, cfg.game)).toBeCloseTo(0.45);

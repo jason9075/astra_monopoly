@@ -5,6 +5,7 @@
   "hospitalFee": 500,
   "teamCount": 3,
   "turnsPerDay": 15,
+  "drawApart": { "p14": ["p09", "p15", "p16"] },
   "macroChance": 0.3,
   "macroStartRound": 3,
   "macroGapDays": 3,

@@ -66,6 +66,8 @@ export interface GameConfig {
   /** team turns (one roll each) per day; unset = one round of every team. A day closes the daily candle,
    *  moves the market and resets Gary's once-a-day trade. */
   turnsPerDay?: number;
+  /** random team draw: player id → ids it is never dealt onto the same team with (manual line-ups ignore it) */
+  drawApart?: Record<string, string[]>;
   /** chance that market news (Config.macro) breaks at the end of a turn; 0 / unset = never */
   macroChance?: number;
   /** no news before this day (round index, 0 = day 1); default 3 */

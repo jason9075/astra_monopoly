@@ -546,6 +546,22 @@ function settle(c: Ctx) {
   c.fx.push({ type: 'fx:settlement', duration: 0 });
 }
 
+/**
+ * Shuffle for the round-robin deal (i-th id → team i % n). Reshuffles, a bounded number of times,
+ * until no game.drawApart pair lands on the same team; without rules it is a single shuffle.
+ */
+function drawOrder(c: Ctx, ids: string[]): string[] {
+  const n = c.s.teams.length;
+  const rules = Object.entries(c.g.drawApart ?? {});
+  const ok = (order: string[]) => {
+    const team = new Map(order.map((id, i) => [id, i % n]));
+    return rules.every(([a, bs]) => !team.has(a) || bs.every(b => !team.has(b) || team.get(a) !== team.get(b)));
+  };
+  let order = c.rng.shuffle(ids);
+  for (let i = 0; i < 500 && !ok(order); i++) order = c.rng.shuffle(ids);
+  return order;
+}
+
 // ---------- reducer ----------
 const TRADE_PHASES: Phase[] = ['TEAM_DRAW', 'WAIT_ROLL', 'MOVING', 'BUY_DECISION', 'CARD', 'MINIGAME', 'END_TURN'];
 
@@ -575,7 +591,7 @@ function run(c: Ctx, a: Action) {
     case 'host:drawTeams': {
       if (s.phase !== 'TEAM_DRAW') fail('not drawing');
       if (staff(s).length) fail('already drawn');
-      const order = c.rng.shuffle(allStaff(s).map(p => p.id));
+      const order = drawOrder(c, allStaff(s).map(p => p.id));
       order.forEach((id, i) => { s.players[id].teamId = s.teams[i % s.teams.length].id; s.players[id].seat = Math.floor(i / s.teams.length); });
       // each team starts with a random member standing on the board, and they roll first
       for (const t of s.teams) {
