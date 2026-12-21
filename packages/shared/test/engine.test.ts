@@ -481,6 +481,33 @@ describe('land counts toward individual net worth', () => {
   });
 });
 
+describe('team bonus', () => {
+  const withBonus = { ...cfg, game: { ...cfg.game, teamBonus: 3000 } };
+  it('pays every member of the top team, counted in their cash and net', () => {
+    let s = start(26);
+    const top = s.teams[1];
+    const rich = Object.values(s.players).find(p => p.teamId === top.id)!;
+    rich.cash += 50_000;
+    const cashBefore = Object.fromEntries(Object.values(s.players).map(p => [p.id, p.cash]));
+    s = reduce(s, { type: 'host:settle' }, withBonus).state;
+    const r = s.result!;
+    expect(r.teams[0].id).toBe(top.id);
+    for (const i of r.individual) {
+      const won = s.players[i.id].teamId === top.id;
+      expect(s.players[i.id].cash).toBe(cashBefore[i.id] + (won ? 3000 : 0));
+      expect(i.bonus).toBe(won ? 3000 : undefined);
+    }
+    const n = r.individual.filter(i => s.players[i.id].teamId === top.id).length;
+    expect(r.teams[0].bonus).toBe(3000 * n);
+    expect(r.teams.slice(1).every(t => !t.bonus)).toBe(true);
+  });
+  it('is off when unset', () => {
+    let s = start(26);
+    s = reduce(s, { type: 'host:settle' }, { ...cfg, game: { ...cfg.game, teamBonus: 0 } }).state;
+    expect(s.result!.individual.some(i => i.bonus) || s.result!.teams.some(t => t.bonus)).toBe(false);
+  });
+});
+
 describe('minigame prizes', () => {
   it('physical game: waits for the host, then pays each team member what they won', () => {
     let s: GameState | undefined;

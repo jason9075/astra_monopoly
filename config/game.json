@@ -3,6 +3,7 @@
   "family": { "startCash": 10000 },
   "salary": 1000,
   "hospitalFee": 500,
+  "teamBonus": 3000,
   "teamCount": 3,
   "turnsPerDay": 15,
   "drawApart": { "p14": ["p09", "p15", "p16"] },

@@ -74,6 +74,8 @@ export interface GameConfig {
   macroStartRound?: number;
   /** at least this many days between two news items; default 3 */
   macroGapDays?: number;
+  /** settlement: every member of the top team (by pre-bonus total; ties share it) gets this much GF; 0 / unset = off */
+  teamBonus?: number;
   rentRate: number; rentMultiplier: number; maxLevel: number;
   upgradeCostRate: number; diceCount: number;
   /** minigame prize per person by grade; defaults to DEFAULT_MINI_PRIZE */
@@ -216,7 +218,7 @@ export interface GameState {
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
   wealth?: { step: number; round: number; values: Record<string, number> }[];
   settleRequested: boolean;
-  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number }[]; teams: { id: string; name: string; total: number; propValue: number }[]; whale?: WhaleReveal };
+  result: null | { individual: { id: string; name: string; net: number; cash: number; stockValue: number; landValue?: number; bonus?: number }[]; teams: { id: string; name: string; total: number; propValue: number; bonus?: number }[]; whale?: WhaleReveal };
   log: GameEvent[];
   seq: number;
 }

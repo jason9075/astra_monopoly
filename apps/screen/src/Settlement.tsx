@@ -44,7 +44,7 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
       <h2 className="stitle">組別排名</h2>
       <div className="rank teams">{teamsShown.map(t => { const place = r.teams.indexOf(t) + 1; return (
         <div key={t.id} className={'line pop ' + (place === 1 ? 'top first' : '')} style={{ borderLeftColor: teamColor(t.id) }}>
-          <span>{place === 1 ? '🏆 冠軍' : `第 ${place} 名`} · <b style={{ color: teamColor(t.id) }}>{t.name}</b></span><b><Gf v={t.total} /></b></div>); })}</div>
+          <span>{place === 1 ? '🏆 冠軍' : `第 ${place} 名`} · <b style={{ color: teamColor(t.id) }}>{t.name}</b>{t.bonus ? <small className="mut"> · 團隊獎勵 +{fmt(t.bonus)}</small> : null}</span><b><Gf v={t.total} /></b></div>); })}</div>
       {shown > nt && <>
         <h2 className="stitle">個人排名(全部 {ranked.length} 人)</h2>
         <div className="rank">{visible.filter(i => ranked.indexOf(i) < podium).map(i => { const place = ranked.indexOf(i) + 1; return (

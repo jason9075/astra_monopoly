@@ -520,17 +520,27 @@ function finishMini(c: Ctx) {
 
 // ---------- settlement ----------
 function settle(c: Ctx) {
-  const { s } = c;
-  const individual = staff(s).map(p => {
+  const { s, g } = c;
+  const nets = () => staff(s).map(p => {
     const stockValue = SECTORS.reduce((a, sec) => a + p.shares[sec] * s.stocks[sec].price, 0);
     const land = landValue(s, p);
     return { id: p.id, name: p.name, net: Math.round(p.cash + stockValue + land), cash: p.cash, stockValue: Math.round(stockValue), landValue: land };
   }).sort((a, b) => b.net - a.net);
+  // members' nets already include the land they own
+  const teamTotal = (list: { id: string; net: number }[], id: string) =>
+    list.filter(i => s.players[i.id].teamId === id).reduce((a, i) => a + i.net, 0);
+  // team bonus: the top team by pre-bonus total (ties all win) pays every member into cash, then everything is recounted
+  const bonus = Math.max(0, g.teamBonus ?? 0);
+  const before = nets();
+  const best = Math.max(...s.teams.map(t => teamTotal(before, t.id)));
+  const winners = new Set(bonus && before.length ? s.teams.filter(t => teamTotal(before, t.id) === best).map(t => t.id) : []);
+  for (const p of staff(s)) if (p.teamId && winners.has(p.teamId)) p.cash += bonus;
+  const individual = nets().map(i => (winners.has(s.players[i.id].teamId ?? '') ? { ...i, bonus } : i));
   const teams = s.teams.map(t => {
     const propValue = s.properties.filter(p => p.teamId === t.id).reduce((a, p) => a + p.invested, 0);
-    // members' nets already include the land they own
-    const total = individual.filter(i => s.players[i.id].teamId === t.id).reduce((a, i) => a + i.net, 0);
-    return { id: t.id, name: t.name, total, propValue };
+    const total = teamTotal(individual, t.id);
+    const won = winners.has(t.id) ? bonus * individual.filter(i => s.players[i.id].teamId === t.id).length : 0;
+    return { id: t.id, name: t.name, total, propValue, ...(won ? { bonus: won } : {}) };
   }).sort((a, b) => b.total - a.total);
   const w = s.whale;
   const ch = w ? s.players[w.id] : null;

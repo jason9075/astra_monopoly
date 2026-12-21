@@ -32,6 +32,8 @@ export const SETTINGS: SettingDef[] = [
   { path: 'rentRate', group: '金錢', label: '過路費 = 地價 ×', min: 0, max: 5, step: 0.05 },
   { path: 'rentMultiplier', group: '金錢', label: '每升一級過路費 ×', min: 1, max: 10, step: 0.5 },
   { path: 'upgradeCostRate', group: '金錢', label: '升級費 = 地價 ×', min: 0, max: 5, step: 0.05 },
+  { path: 'teamBonus', group: '金錢', label: '冠軍隊每人獎勵 GF', min: 0, max: 1_000_000, step: 500,
+    hint: '結算時團隊總資產最高的組(同分都算),每位組員加這麼多 GF;0 = 不發' },
   ...(['S', 'A', 'B', 'C'] as const).map((k): SettingDef =>
     ({ path: `minigamePrize.${k}`, group: '小遊戲獎金(每人)', label: `${k} 級`, min: 0, max: 100_000, step: 100,
       ...(k === 'S' ? { hint: '狂點加班第 1 / 2 / 3 名和第 4 名以後 = S / A / B / C 級;實體遊戲的三種獎金 = S / A / B 級' } : {}) })),
