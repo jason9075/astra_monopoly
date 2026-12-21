@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError, maxBuy, dealOrder } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError, maxBuy, dealOrder, incomeReport } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -372,6 +372,12 @@ describe('full game simulation', () => {
       expect(s.result!.teams).toHaveLength(3);
       const nets = s.result!.individual.map(i => i.net);
       expect([...nets].sort((a, b) => b - a)).toEqual(nets);
+      // the income report accounts for every GF of each player's result
+      for (const i of s.result!.individual) {
+        const rep = incomeReport(s, i.id);
+        expect(rep.net).toBe(i.net);
+        expect(Math.abs(rep.other)).toBeLessThanOrEqual(SECTORS.length);
+      }
     }
   });
   it('is deterministic for a seed and state is JSON-safe (save/restore)', () => {

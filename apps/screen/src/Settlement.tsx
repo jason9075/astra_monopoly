@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { SECTORS, netWorth } from '@astra/shared';
 import type { GameState, Tile } from '@astra/shared';
 import { WealthTable } from './WealthTable';
+import { IncomeReport } from './IncomeReport';
 import { SECTOR_COLOR, SECTOR_NAME } from './layout';
 import { Gf } from './Gf';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 export function Settlement({ state, board }: { state: GameState; board?: Tile[] }) {
   const r = state.result!;
-  const [table, setTable] = useState(false);
+  const [table, setTable] = useState<'wealth' | 'income' | null>(null);
   // reveal order: teams from last to champion, then every player — 4th place and below all at once,
   // then 3rd, 2nd, 1st one by one — then Gary's review
   const nt = r.teams.length;
@@ -38,8 +39,12 @@ export function Settlement({ state, board }: { state: GameState; board?: Tile[] 
   const WHALE_KIND = { accumulate: '吸籌', pump: '拉抬', dump: '倒貨' } as const;
   return (
     <div className="overlay settle">
-      {table && <div className="wealthwrap"><WealthTable state={state} board={board} onClose={() => setTable(false)} /></div>}
-      <button className="wbtn" onClick={() => setTable(true)}>📊 資產一覽</button>
+      {table === 'wealth' && <div className="wealthwrap"><WealthTable state={state} board={board} onClose={() => setTable(null)} /></div>}
+      {table === 'income' && <div className="wealthwrap"><IncomeReport state={state} board={board} onClose={() => setTable(null)} /></div>}
+      <div className="wbtns">
+        <button className="wbtn" onClick={() => setTable('income')}>📑 收入明細</button>
+        <button className="wbtn" onClick={() => setTable('wealth')}>📊 資產一覽</button>
+      </div>
       <h1>🏁 最終排名</h1>
       <h2 className="stitle">組別排名</h2>
       <div className="rank teams">{teamsShown.map(t => { const place = r.teams.indexOf(t) + 1; return (

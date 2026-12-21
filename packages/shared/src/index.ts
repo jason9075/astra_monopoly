@@ -10,3 +10,4 @@ export * from './whale';
 export * from './roster';
 export * from './theme';
 export * from './gary-bot';
+export * from './report';
