@@ -547,18 +547,20 @@ function settle(c: Ctx) {
 }
 
 /**
- * Shuffle for the round-robin deal (i-th id → team i % n). Reshuffles, a bounded number of times,
- * until no game.drawApart pair lands on the same team; without rules it is a single shuffle.
+ * Shuffle for the round-robin deal (i-th id → team i % teamCount). Reshuffles, a bounded number of
+ * times, until no drawApart pair lands on the same team; without rules it is a single shuffle.
+ * Shared by the engine's draw and the screen's random line-up so both honour game.drawApart.
  */
-function drawOrder(c: Ctx, ids: string[]): string[] {
-  const n = c.s.teams.length;
-  const rules = Object.entries(c.g.drawApart ?? {});
-  const ok = (order: string[]) => {
-    const team = new Map(order.map((id, i) => [id, i % n]));
+export function dealOrder<T extends string>(
+  ids: T[], teamCount: number, drawApart: Record<string, string[]> | undefined, shuffle: (a: T[]) => T[],
+): T[] {
+  const rules = Object.entries(drawApart ?? {});
+  const ok = (order: T[]) => {
+    const team = new Map<string, number>(order.map((id, i) => [id, i % teamCount]));
     return rules.every(([a, bs]) => !team.has(a) || bs.every(b => !team.has(b) || team.get(a) !== team.get(b)));
   };
-  let order = c.rng.shuffle(ids);
-  for (let i = 0; i < 500 && !ok(order); i++) order = c.rng.shuffle(ids);
+  let order = shuffle(ids);
+  for (let i = 0; i < 500 && !ok(order); i++) order = shuffle(ids);
   return order;
 }
 
@@ -591,7 +593,7 @@ function run(c: Ctx, a: Action) {
     case 'host:drawTeams': {
       if (s.phase !== 'TEAM_DRAW') fail('not drawing');
       if (staff(s).length) fail('already drawn');
-      const order = drawOrder(c, allStaff(s).map(p => p.id));
+      const order = dealOrder(allStaff(s).map(p => p.id), s.teams.length, c.g.drawApart, a => c.rng.shuffle(a));
       order.forEach((id, i) => { s.players[id].teamId = s.teams[i % s.teams.length].id; s.players[id].seat = Math.floor(i / s.teams.length); });
       // each team starts with a random member standing on the board, and they roll first
       for (const t of s.teams) {

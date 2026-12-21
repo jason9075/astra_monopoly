@@ -48,7 +48,7 @@ export function App() {
       {!settled && <StockBoard state={state} />}
       {state.phase === 'LOBBY' && <Lobby state={state} compact={isTestView} publicUrl={cfg.publicUrl} />}
       {draw && <TeamDraw fx={draw as TimedFx} state={state} now={now} />}
-      {state.phase === 'TEAM_DRAW' && !draw && hostOk && !Object.values(state.players).some(p => p.teamId) && <TeamSetup state={state} />}
+      {state.phase === 'TEAM_DRAW' && !draw && hostOk && !Object.values(state.players).some(p => p.teamId) && <TeamSetup state={state} drawApart={cfg.game?.drawApart} />}
       {state.phase === 'WAIT_ROLL' && !state.dayOpen && (
         <div className="banner" style={{ borderColor: team.color }}>輪到 <b style={{ color: team.color }}>{team.name}</b> — 請 <b>{nextRoller(state, team.id)?.name ?? '隊員'}</b> 用手機擲骰!
           {/* safety net for the host: roll for the team if phones misbehave */}
@@ -352,7 +352,6 @@ const PHASE_LABEL: Record<GameState['phase'], string> = {
 function primaryAction(state: GameState): { ev: string; label: string }[] {
   const p = state.phase;
   if (p === 'LOBBY') return [{ ev: 'host:start', label: '▶ 開始遊戲' }];
-  if (p === 'TEAM_DRAW') return [{ ev: 'host:drawTeams', label: '🎲 分組抽籤' }];
   if (p === 'WAIT_ROLL') return [{ ev: 'host:roll', label: '🎲 代擲骰' }];
   if (p === 'BUY_DECISION') return state.pending.kind === 'upgrade'
     ? [{ ev: 'host:upgrade', label: '⬆ 代為升級' }, { ev: 'host:pass', label: '不升級' }]

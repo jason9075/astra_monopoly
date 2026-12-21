@@ -39,7 +39,9 @@ export function useScreen() {
   const [state, setState] = useState<GameState | null>(null);
   const [fx, setFx] = useState<TimedFx[]>([]);
   const [connected, setConnected] = useState(false);
-  const [cfg, setCfg] = useState<{ board: Config['board']; players: Config['players']; publicUrl?: string } | null>(null);
+  const [cfg, setCfg] = useState<{
+    board: Config['board']; players: Config['players']; publicUrl?: string; game?: Pick<Config['game'], 'drawApart'>;
+  } | null>(null);
   const [hostOk, setHostOk] = useState(false);
   const [checked, setChecked] = useState(false); // first join answered (so we know whether to ask for the PIN)
   const pin = useRef<string>(loadPin());

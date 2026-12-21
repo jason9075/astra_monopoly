@@ -1,16 +1,24 @@
 import { useState } from 'react';
-import type { GameState } from '@astra/shared';
+import { dealOrder, type GameState } from '@astra/shared';
 import { send } from './net';
 
 type Lineup = { id: string; members: string[] }[];
+
+/** Fisher–Yates on a copy; the line-up preview has no seeded rng to keep in step with. */
+const shuffle = <T,>(ids: T[]): T[] => {
+  const a = [...ids];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
 
 const ERR: Record<string, string> = { 'empty line-up': '至少要有一組有人', 'listed twice': '有人被排了兩次', 'already drawn': '已經分過組了' };
 
 /**
  * Host line-up before the game: pick a team, click people to add them in roll order.
  * Team order (◀ ▶) is the turn order; teams left empty sit out, people left in the pool just watch.
+ * The random buttons honour game.drawApart; hand-placed line-ups are left as the host made them.
  */
-export function TeamSetup({ state }: { state: GameState }) {
+export function TeamSetup({ state, drawApart }: { state: GameState; drawApart?: Record<string, string[]> }) {
   const staff = Object.values(state.players).filter(p => p.role === 'staff');
   const [lineup, setLineup] = useState<Lineup>(() => state.teams.map(t => ({ id: t.id, members: [] })));
   const [target, setTarget] = useState(state.teams[0].id);
@@ -29,8 +37,7 @@ export function TeamSetup({ state }: { state: GameState }) {
   const moveTeam = (k: number, d: number) => edit(l => { const j = k + d; if (j >= 0 && j < l.length) [l[k], l[j]] = [l[j], l[k]]; });
   // random: deal the given people round-robin into the teams (keeps the current team order)
   const deal = (ids: string[]) => {
-    const a = [...ids];
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    const a = dealOrder(ids, lineup.length, drawApart, shuffle);
     setLineup(l => l.map((t, k) => ({ id: t.id, members: a.filter((_, i) => i % l.length === k) })));
   };
   const online = staff.filter(p => p.connected).map(p => p.id);
@@ -38,7 +45,6 @@ export function TeamSetup({ state }: { state: GameState }) {
     const r = await send('host:setTeams', { teams: lineup });
     setMsg(r.ok ? '' : ERR[r.error!] ?? r.error ?? '失敗');
   };
-  const drawAll = async () => { const r = await send('host:drawTeams'); setMsg(r.ok ? '' : ERR[r.error!] ?? r.error ?? '失敗'); };
   const playing = lineup.filter(t => t.members.length);
 
   return (
@@ -75,7 +81,6 @@ export function TeamSetup({ state }: { state: GameState }) {
         <button onClick={() => setLineup(l => l.map(t => ({ id: t.id, members: [] })))}>清空</button>
         <button className="startbtn" disabled={!playing.length} onClick={confirm}>✅ 確定分組({playing.length} 組 · {placed.size} 人)</button>
       </div>
-      <button className="link" onClick={drawAll}>或:直接抽籤(全部 {staff.length} 人隨機,有動畫)</button>
       {msg && <div className="err">{msg}</div>}
       <div className="mut">Gary 是主力,不分組 👔</div>
     </div>

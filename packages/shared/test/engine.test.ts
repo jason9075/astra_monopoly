@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError, maxBuy } from '../src';
+import { initState, reduce, netWorth, pGood, bossImpact, Rng, SECTORS, ensureRep, nextRoller, snapshotFor, teamMembers, initMini, miniInput, miniTick, BASKET_SPEED, CATCH_STOPS, snapCatch, miniPayouts, recentCatches, gradeOf, fluctuate, rosterError, maxBuy, dealOrder } from '../src';
 import type { Action, Config, GameState } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -127,6 +127,22 @@ describe('team draw rules', () => {
       s = reduce(s, { type: 'host:start' }, cfg).state;
       s = reduce(s, { type: 'host:drawTeams' }, cfg).state;
       for (const [a, bs] of Object.entries(apart)) for (const b of bs) expect(s.players[a].teamId, `seed ${seed}: ${a}/${b}`).not.toBe(s.players[b].teamId);
+    }
+  });
+
+  it('dealOrder keeps drawApart pairs apart for the screen line-up too (5 teams, Math.random)', () => {
+    const apart = cfg.game.drawApart ?? {};
+    const ids = cfg.players.filter(p => p.role === 'staff').map(p => p.id);
+    const shuffle = (a: string[]) => {
+      const b = [...a];
+      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+      return b;
+    };
+    for (let k = 0; k < 200; k++) {
+      const order = dealOrder(ids, 5, apart, shuffle);
+      expect([...order].sort()).toEqual([...ids].sort());
+      const team = (id: string) => order.indexOf(id) % 5;
+      for (const [a, bs] of Object.entries(apart)) for (const b of bs) expect(team(a)).not.toBe(team(b));
     }
   });
 });
