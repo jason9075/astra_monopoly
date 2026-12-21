@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { GARY_MEMORY_START, GARY_STRATEGIES, coverAmount, garyDecision, initState, isGaryStrategy, netWorth, reduce, Rng } from '../src';
+import { GARY_MEMORY_START, GARY_STRATEGIES, garyAction, garyDecision, initState, isGaryStrategy, netWorth, reduce, Rng } from '../src';
 import type { Action, Config, GameState, GaryMemory, GaryStrategyId } from '../src';
 
 const rd = (f: string) => JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
@@ -23,10 +23,7 @@ function play(id: GaryStrategyId, n: number) {
     mem = next;
     if (!o) { orders.push(null); continue; }
     orders.push(o);
-    const a: Action = o.kind === 'gift'
-      ? { type: 'boss:gift', playerId: boss(s).id, to: o.to, amount: o.amount }
-      : { type: 'boss:trade', playerId: boss(s).id, sector: o.sector, side: o.side, amount: Math.round(o.amount) };
-    const r = reduce(s, a, cfg);
+    const r = reduce(s, garyAction(o, boss(s).id), cfg);
     expect(r.error, JSON.stringify(o)).toBeUndefined();
     s = r.state;
   }
@@ -44,29 +41,22 @@ describe('scripted Gary (test bot)', () => {
     for (const id of ['idle', 'random'] as const) expect(play(id, 12).orders.every(o => o === null)).toBe(true);
   });
 
-  it('pump buys twice, sits two steps, then dumps the whole position', () => {
+  it('pump goes long twice, sits two steps, then closes the whole position', () => {
     const { s, orders } = play('pump', 8);
-    const kinds = orders.map(o => (o?.kind === 'trade' ? o.side : null));
-    expect(kinds.slice(0, 4)).toEqual(['buy', 'buy', null, null]);
-    expect(kinds.slice(4)).toContain('sell');
+    const kinds = orders.map(o => (o?.kind === 'open' ? o.side : o?.kind ?? null));
+    expect(kinds.slice(0, 4)).toEqual(['long', 'long', null, null]);
+    expect(kinds.slice(4)).toContain('close');
     const sec = (orders[0] as any).sector;
-    expect(orders.filter(o => o?.kind === 'trade').every(o => (o as any).sector === sec)).toBe(true);
+    expect(orders.filter(o => o && o.kind !== 'gift').every(o => (o as any).sector === sec)).toBe(true);
     expect(boss(s).shares[sec as keyof typeof s.stocks]).toBe(0);
   });
 
-  it('short sells three times and covers back to flat', () => {
+  it('short opens three shorts and closes back to flat', () => {
     const { s, orders } = play('short', 20);
-    expect(orders.slice(0, 3).map(o => (o as any)?.side)).toEqual(['sell', 'sell', 'sell']);
+    expect(orders.slice(0, 3).map(o => (o as any)?.side)).toEqual(['short', 'short', 'short']);
+    expect(orders.slice(3).some(o => o?.kind === 'close')).toBe(true);
     const sec = (orders[0] as any).sector;
     expect(boss(s).shares[sec as keyof typeof s.stocks]).toBe(0);
-  });
-
-  it('a cover order buys back exactly the short', () => {
-    for (const [qty, price] of [[10, 300], [37, 300], [60, 1000], [200, 300]]) {
-      const amount = coverAmount(qty, price, cfg.game);
-      const impact = Math.min(cfg.game.boss.maxImpact, Math.floor(amount / price) * price / cfg.game.boss.depth);
-      expect(Math.floor(amount / (price * (1 + impact / 2))), `${qty}@${price}`).toBe(qty);
-    }
   });
 
   it('santa gives 2,000 to the poorest employee every 6 steps', () => {

@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Gf } from './Gf';
-import type { GameEvent, GameState, Tile } from '@astra/shared';
+import type { BossRecord, GameEvent, GameState, Tile } from '@astra/shared';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
@@ -25,7 +25,7 @@ function ledger(log: GameEvent[], id: string, tileName: (t: number) => string, i
         if (e.got?.[id]) add(e.got[id], '🪙 Gary 施捨');
         if (isBoss) add(-e.amount, '施捨');
         break;
-      case 'bossTrade': if (isBoss) add(e.side === 'buy' ? -e.amount : e.amount, `${e.side === 'buy' ? '大買' : '倒貨'} ${e.sector}`); break;
+      case 'bossTrade': if (isBoss) add(e.side === 'buy' ? -e.amount : e.amount, bossLabel(e as GameEvent & BossRecord)); break;
     }
   }
   return out;
@@ -131,4 +131,11 @@ export function WealthTable({ state, board, onClose }: { state: GameState; board
       )}
     </div>
   );
+}
+
+/** 做多 / 做空 / 平多 / 平空 for one of Gary's logged orders (old saves without `kind`: buy / sell). */
+function bossLabel(e: Pick<BossRecord, 'side' | 'kind' | 'sector' | 'pnl'>): string {
+  if (e.kind === 'close') return `${e.side === 'sell' ? '平多' : '平空'} ${e.sector}${e.pnl !== undefined ? `(${e.pnl >= 0 ? '+' : ''}${e.pnl.toLocaleString()})` : ''}`;
+  if (e.kind === 'open') return `${e.side === 'buy' ? '做多' : '做空'} ${e.sector}`;
+  return `${e.side === 'buy' ? '大買' : '倒貨'} ${e.sector}`;
 }

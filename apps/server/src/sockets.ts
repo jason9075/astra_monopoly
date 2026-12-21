@@ -212,7 +212,8 @@ export function attachSockets(io: Server, game: Game, cfg: Config, settings: Set
     playerAction('land:upgrade', (playerId, m) => ({ type: 'land:upgrade', playerId, step: Number(m.step) }));
     playerAction('stock:trade', (playerId, m) => ({ type: 'stock:trade', playerId, sector: m.sector, qty: Math.trunc(Number(m.qty)) }));
     playerAction('mg:input', (playerId, m) => ({ type: 'mg:input', playerId, data: m }));
-    playerAction('boss:trade', (playerId, m) => ({ type: 'boss:trade', playerId, sector: m.sector, amount: Number(m.amount), side: m.side }));
+    playerAction('boss:open', (playerId, m) => ({ type: 'boss:open', playerId, sector: m.sector, side: m.side, amount: Number(m.amount) }));
+    playerAction('boss:close', (playerId, m) => ({ type: 'boss:close', playerId, sector: m.sector, fraction: Number(m.fraction) }));
     playerAction('boss:gift', (playerId, m) => ({ type: 'boss:gift', playerId, to: String(m.to), amount: Number(m.amount) }));
     playerAction('boss:bomb', (playerId, m) => ({ type: 'boss:bomb', playerId, x: Number(m.x) }));
   });

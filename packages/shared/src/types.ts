@@ -168,7 +168,18 @@ export interface Candle { d: number; o: number; h: number; l: number; c: number 
 
 export interface GameEvent { seq: number; step: number; kind: string; [k: string]: any }
 
-export interface BossRecord { step: number; round: number; sector: Sector; side: 'buy' | 'sell'; amount: number; priceBefore: number; pctImpact: number; affected: number; empDelta: number }
+/** Gary's position side: long holds shares, short owes them (shares < 0). */
+export type BossSide = 'long' | 'short';
+/**
+ * One of Gary's orders. `side` is the price direction of the fill (buy = opens a long or covers a
+ * short); `kind` says whether it opened/added or closed, and a close carries the realised `pnl`.
+ */
+export interface BossRecord {
+  step: number; round: number; sector: Sector; side: 'buy' | 'sell'; amount: number; priceBefore: number;
+  pctImpact: number; affected: number; empDelta: number;
+  /** unset in old saves */
+  kind?: 'open' | 'close'; pnl?: number;
+}
 
 export interface GameState {
   phase: Phase; pausedFrom?: Phase;
@@ -197,7 +208,9 @@ export interface GameState {
   lastCard: { cardId: string; rollerId: string | null; effects: CardEffect[]; card?: Card; summary?: Fx[] } | null;
   boss: {
     /** first step (team turn) Gary may trade again; set from boss.cooldownTurns on each trade */
-    nextTradeStep: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[] };
+    nextTradeStep: number; records: BossRecord[]; gifts: { step: number; to: string; amount: number }[];
+    /** average entry price of each open position (per share, always positive); unset when flat */
+    avg?: Partial<Record<Sector, number>> };
   /** hidden whale (unset in old saves or when off); snapshots strip it before the settlement */
   whale?: WhaleState | null;
   /** net worth (cash + stocks at market) of every player, one point per finished turn; step 0 = after the team draw */
@@ -227,7 +240,10 @@ export type Action =
   | { type: 'land:pass'; playerId: string; step: number }
   | { type: 'land:upgrade'; playerId: string; step: number }
   | { type: 'stock:trade'; playerId: string; sector: Sector; qty: number }
-  | { type: 'boss:trade'; playerId: string; sector: Sector; amount: number; side: 'buy' | 'sell' }
+  /** open or add to a position worth `amount` GF; fails on the opposite side ('close first') */
+  | { type: 'boss:open'; playerId: string; sector: Sector; side: BossSide; amount: number }
+  /** close `fraction` (0–1] of the position, capped at boss.maxTrade per order */
+  | { type: 'boss:close'; playerId: string; sector: Sector; fraction: number }
   | { type: 'boss:gift'; playerId: string; to: string; amount: number }
   | { type: 'boss:bomb'; playerId: string; x: number }
   | { type: 'mg:input'; playerId: string; data: any }

@@ -213,16 +213,16 @@ describe('trading rules', () => {
   });
   it('boss waits cooldownTurns team turns between trades, can gift without cooldown', () => {
     let s = start();
-    let r = step(s, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: cfg.game.boss.rumorThreshold, side: 'buy' });
+    let r = step(s, { type: 'boss:open', playerId: 'p01', sector: 'TECH', amount: cfg.game.boss.rumorThreshold, side: 'long' });
     expect(r.error).toBeUndefined();
     expect(r.state.stocks.TECH.price).toBeGreaterThan(100);
     expect(r.fx.some(f => f.type === 'fx:rumor')).toBe(true);
-    expect(step(r.state, { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBe('cooldown');
+    expect(step(r.state, { type: 'boss:open', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'long' }).error).toBe('cooldown');
     const cd = cfg.game.boss.cooldownTurns!;
     expect(r.state.boss.nextTradeStep).toBe(r.state.step + cd);
     const later = (n: number) => ({ ...r.state, step: r.state.step + n });
-    expect(step(later(cd - 1), { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBe('cooldown');
-    expect(step(later(cd), { type: 'boss:trade', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'buy' }).error).toBeUndefined();
+    expect(step(later(cd - 1), { type: 'boss:open', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'long' }).error).toBe('cooldown');
+    expect(step(later(cd), { type: 'boss:open', playerId: 'p01', sector: 'TECH', amount: 5000, side: 'long' }).error).toBeUndefined();
     expect(step(r.state, { type: 'boss:gift', playerId: 'p01', to: 'red', amount: 1000 }).error).toBeUndefined();
   });
 });
@@ -316,7 +316,10 @@ function playGame(seed: number, turns: number) {
       if (!r.error) s = r.state;
     }
     if (brng.next() < 0.1) {
-      const r = reduce(s, { type: 'boss:trade', playerId: 'p01', sector: SECTORS[brng.int(5)], amount: 1000 + brng.int(20000), side: brng.next() < 0.5 ? 'buy' : 'sell' }, cfg);
+      const sector = SECTORS[brng.int(5)];
+      const r = reduce(s, brng.next() < 0.3
+        ? { type: 'boss:close', playerId: 'p01', sector, fraction: brng.next() < 0.5 ? 0.5 : 1 }
+        : { type: 'boss:open', playerId: 'p01', sector, amount: 1000 + brng.int(20000), side: brng.next() < 0.5 ? 'long' : 'short' }, cfg);
       if (!r.error) s = r.state;
     }
     if (!a) throw new Error('stuck in ' + s.phase);
@@ -378,7 +381,9 @@ describe('full game simulation', () => {
 
 describe('Gary as a whale', () => {
   const trade = (s: GameState, side: 'buy' | 'sell', amount: number) =>
-    reduce(s, { type: 'boss:trade', playerId: 'p01', sector: 'SHIP', amount, side }, cfg);
+    reduce(s, { type: 'boss:open', playerId: 'p01', sector: 'SHIP', amount, side: side === 'buy' ? 'long' : 'short' }, cfg);
+  const close = (s: GameState, fraction: number) =>
+    reduce({ ...s, boss: { ...s.boss, nextTradeStep: 0 } }, { type: 'boss:close', playerId: 'p01', sector: 'SHIP', fraction }, cfg);
   it('fills at the average of the before/after price', () => {
     const s = start(21); const p0 = s.stocks.SHIP.price;
     const r = trade(s, 'buy', 9000); expect(r.error).toBeUndefined();
@@ -404,6 +409,49 @@ describe('Gary as a whale', () => {
       s = x.state;
     }
     expect(blocked).toBe(true);
+  });
+  it('must close a position before trading the other way', () => {
+    const s = trade(start(26), 'buy', 5000).state;
+    expect(trade({ ...s, boss: { ...s.boss, nextTradeStep: 0 } }, 'sell', 5000).error).toBe('close first');
+    expect(reduce(s, { type: 'boss:close', playerId: 'p01', sector: 'TECH', fraction: 1 }, cfg).error).toBe('cooldown');
+    expect(close(s, 1).error).toBeUndefined();
+    expect(reduce({ ...s, boss: { ...s.boss, nextTradeStep: 0 } }, { type: 'boss:close', playerId: 'p01', sector: 'TECH', fraction: 1 }, cfg).error).toBe('no position');
+  });
+  it('tracks the average entry and books the pnl on close', () => {
+    let s = trade(start(27), 'buy', 5000).state;
+    const first = s.boss.records.at(-1)!, q1 = s.players.p01.shares.SHIP;
+    s = trade({ ...s, boss: { ...s.boss, nextTradeStep: 0 } }, 'buy', 5000).state;
+    const second = s.boss.records.at(-1)!, q2 = s.players.p01.shares.SHIP - q1;
+    expect(first.kind).toBe('open');
+    expect(s.boss.avg!.SHIP).toBeCloseTo((first.amount + second.amount) / (q1 + q2), 0);
+    const avg = s.boss.avg!.SHIP!, cash = s.players.p01.cash;
+    s = close(s, 0.5).state;
+    const rec = s.boss.records.at(-1)!;
+    const closed = q1 + q2 - s.players.p01.shares.SHIP;
+    expect(closed).toBe(Math.round((q1 + q2) / 2));
+    expect(rec).toMatchObject({ kind: 'close', side: 'sell' });
+    expect(Math.abs(rec.pnl! - (rec.amount - closed * avg))).toBeLessThanOrEqual(1); // both sides rounded
+    expect(s.players.p01.cash - cash).toBe(rec.amount);
+    expect(s.boss.avg!.SHIP).toBe(avg); // a partial close keeps the entry
+    s = close(s, 1).state;
+    expect(s.players.p01.shares.SHIP).toBe(0);
+    expect(s.boss.avg!.SHIP).toBeUndefined();
+  });
+  it('a short profits when it is covered lower', () => {
+    let s = trade(start(28), 'sell', 9000).state;
+    s.stocks.SHIP.price = Math.round(s.stocks.SHIP.price * 0.7);
+    s = close(s, 1).state;
+    expect(s.players.p01.shares.SHIP).toBe(0);
+    expect(s.boss.records.at(-1)).toMatchObject({ kind: 'close', side: 'buy' });
+    expect(s.boss.records.at(-1)!.pnl).toBeGreaterThan(0);
+  });
+  it('caps one close at maxTrade, so a big position unwinds over several orders', () => {
+    let s = start(29);
+    for (let i = 0; i < 3; i++) s = trade({ ...s, boss: { ...s.boss, nextTradeStep: 0 } }, 'buy', 9000).state;
+    const held = s.players.p01.shares.SHIP, price = s.stocks.SHIP.price;
+    s = close(s, 1).state;
+    expect(held - s.players.p01.shares.SHIP).toBe(Math.floor(cfg.game.boss.maxTrade! / price));
+    expect(s.players.p01.shares.SHIP).toBeGreaterThan(0);
   });
   it('prices drift back toward the open when left alone', () => {
     const flat = Object.fromEntries(Object.entries(cfg.game.stock.sectors).map(([k, v]) => [k, { ...v, sigma: 0 }]));
@@ -833,7 +881,7 @@ describe('AI celebrity characters', () => {
   it('count as holders for Gary\'s impact but never in the ranking or minigames', () => {
     let s = start(22);
     for (const p of Object.values(s.players)) if (p.role !== 'boss') p.shares.SHIP = p.id === 'buffett' ? 10 : 0;
-    s = step(s, { type: 'boss:trade', playerId: 'p01', sector: 'SHIP', amount: 5000, side: 'sell' }).state;
+    s = step(s, { type: 'boss:open', playerId: 'p01', sector: 'SHIP', amount: 5000, side: 'short' }).state;
     expect(s.boss.records.at(-1)!.affected).toBe(1);
     s = step(s, { type: 'host:settle' }).state;
     expect(s.result!.individual.some(i => s.players[i.id].role === 'family')).toBe(false);

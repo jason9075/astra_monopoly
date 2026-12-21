@@ -1,5 +1,5 @@
-import { GARY_MEMORY_START, Rng, SECTORS, garyDecision, nextRoller } from '@astra/shared';
-import type { Action, Config, GameState, GaryMemory, GaryStrategyId, Player } from '@astra/shared';
+import { GARY_MEMORY_START, Rng, SECTORS, garyAction, garyDecision, nextRoller } from '@astra/shared';
+import type { Action, BossSide, Config, GameState, GaryMemory, GaryOrder, GaryStrategyId, Player } from '@astra/shared';
 import type { Game } from './game.js';
 
 /** `gary`: scripted boss style (default `random`, the original free-form whale). `self`: a staff
@@ -31,7 +31,7 @@ export class AutoPlay {
   private last = '';
   private phaseKey = '';
   private phaseSince = 0;
-  private campaign: { sec: (typeof SECTORS)[number]; side: 'buy' | 'sell'; left: number } | null = null;
+  private campaign: { sec: (typeof SECTORS)[number]; side: BossSide; left: number } | null = null;
   private garyMem: GaryMemory = GARY_MEMORY_START;
   private garyStep = -1;
 
@@ -220,11 +220,16 @@ export class AutoPlay {
     if (s.step >= (s.boss.nextTradeStep ?? 0) && r.next() < (this.opts.fast ? 0.15 : 0.04)) {
       // a whale with a plan: keeps working one sector for a few days (pump or short), then switches
       const b = this.cfg.game.boss;
-      if (!this.campaign || this.campaign.left <= 0) this.campaign = { sec: SECTORS[r.int(SECTORS.length)], side: r.next() < 0.6 ? 'buy' : 'sell', left: 3 + r.int(4) };
+      if (!this.campaign || this.campaign.left <= 0) this.campaign = { sec: SECTORS[r.int(SECTORS.length)], side: r.next() < 0.6 ? 'long' : 'short', left: 3 + r.int(4) };
       this.campaign.left--;
       const { sec, side } = this.campaign;
       const amount = Math.min(b.maxTrade ?? Infinity, 4000 + r.int(6000));
-      this.do({ type: 'boss:trade', playerId: boss.id, sector: sec, amount, side }, `Gary ${side === 'buy' ? '大買' : boss.shares[sec] > 0 ? '倒貨' : '放空'} ${this.cfg.game.stock.sectors[sec].name} ${amount} GF`);
+      // a leftover position on the other side has to be closed before the campaign can build
+      const held = boss.shares[sec];
+      const o: GaryOrder = (side === 'long' ? held < 0 : held > 0)
+        ? { kind: 'close', sector: sec, fraction: 1 }
+        : { kind: 'open', sector: sec, side, amount };
+      this.do(garyAction(o, boss.id), `Gary ${this.garyVerb(o)}`);
     }
     if (r.next() < (this.opts.fast ? 0.01 : 0.004) && boss.cash > 3000) {
       const inGame = Object.values(s.players).filter(p => p.role === 'staff' && p.teamId);
@@ -242,9 +247,14 @@ export class AutoPlay {
     const [o, mem] = garyDecision(this.opts.gary!, s, this.cfg.game, this.garyMem, ready, this.rng);
     this.garyMem = mem;
     if (!o) return;
-    if (o.kind === 'gift') { this.do({ type: 'boss:gift', playerId: bossId, to: o.to, amount: o.amount }, `Gary 施捨 ${o.amount} GF 給 ${this.name(o.to)}`); return; }
+    this.do(garyAction(o, bossId), `Gary ${this.garyVerb(o)}`);
+  }
+
+  /** Log line for a bot order, e.g. 做多 🚢 航運 9000 GF. */
+  private garyVerb(o: GaryOrder): string {
+    if (o.kind === 'gift') return `施捨 ${o.amount} GF 給 ${this.name(o.to)}`;
     const sec = this.cfg.game.stock.sectors[o.sector].name;
-    const verb = o.side === 'buy' ? ((s.players[bossId].shares[o.sector] < 0) ? '回補' : '大買') : (s.players[bossId].shares[o.sector] > 0 ? '倒貨' : '放空');
-    this.do({ type: 'boss:trade', playerId: bossId, sector: o.sector, side: o.side, amount: Math.round(o.amount) }, `Gary ${verb} ${sec} ${Math.round(o.amount)} GF`);
+    if (o.kind === 'close') return `平倉 ${sec} ${Math.round(o.fraction * 100)}%`;
+    return `${o.side === 'long' ? '做多' : '做空'} ${sec} ${Math.round(o.amount)} GF`;
   }
 }

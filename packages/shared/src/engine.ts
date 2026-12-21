@@ -1,5 +1,5 @@
 import type {
-  Action, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, PlayerConfig, ReduceResult, Sector, Team,
+  Action, BossRecord, Card, CardEffect, Config, Fx, GameConfig, GameState, Phase, Player, PlayerConfig, ReduceResult, Sector, Team,
   Tile, WhaleState,
 } from './types';
 import { SECTORS } from './types';
@@ -564,6 +564,53 @@ export function dealOrder<T extends string>(
   return order;
 }
 
+/** Gary, checked for a trade on `sector` now (market open, cooldown over). */
+function bossTrader(c: Ctx, playerId: string, sector: Sector): Player {
+  const { s } = c;
+  if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
+  const b = s.players[playerId];
+  if (!b || b.role !== 'boss') fail('boss only');
+  if (s.step < (s.boss.nextTradeStep ?? 0)) fail('cooldown');
+  if (!SECTORS.includes(sector)) fail('bad order');
+  return b;
+}
+
+/**
+ * Fill one of Gary's orders: moves the price by his impact, fills at the before/after average,
+ * starts the cooldown and records it (rumor fx on a big one). Only an opening buy checks cash: a close
+ * always goes through. `entry` (a close's average entry price) adds the realised pnl to the record.
+ * `size` is the GF the order is judged by for impact and the rumor (default: shares at the quote).
+ */
+function bossFill(
+  c: Ctx, b: Player, sector: Sector, side: 'buy' | 'sell', shares: number, kind: 'open' | 'close',
+  { entry, size }: { entry?: number; size?: number } = {},
+): { rec: BossRecord; fill: number } {
+  const { s, g } = c;
+  const price = s.stocks[sector].price;
+  const v0 = size ?? shares * price;
+  const impact = bossImpact(Math.round(v0), side, g);
+  const fill = price * (1 + impact / 2);
+  const v = Math.round(shares * fill);
+  if (side === 'buy' && kind === 'open' && b.cash < v) fail('not enough chips');
+  const emp = holders(s); // employees and their family both feel the whale
+  const heldByCrowd = emp.reduce((x, p) => x + p.shares[sector], 0);
+  b.cash += side === 'buy' ? -v : v;
+  b.shares[sector] += side === 'buy' ? shares : -shares;
+  setPrice(s, g, sector, price * (1 + impact)); touchHistory(s, sector);
+  const after = s.stocks[sector].price;
+  s.boss.nextTradeStep = s.step + (g.boss.cooldownTurns ?? 3);
+  const rec: BossRecord = {
+    step: s.step, round: s.round, sector, side, amount: v, priceBefore: price, pctImpact: impact, kind,
+    affected: emp.filter(p => p.shares[sector] > 0).length, empDelta: Math.round(heldByCrowd * (after - price)),
+    // a long closes by selling (gains when the fill is above entry), a short by buying back
+    ...(entry !== undefined ? { pnl: Math.round((side === 'sell' ? 1 : -1) * shares * (fill - entry)) } : {}),
+  };
+  s.boss.records.push(rec);
+  log(c, 'bossTrade', rec);
+  if (v0 >= g.boss.rumorThreshold) c.fx.push({ type: 'fx:rumor', duration: 0 });
+  return { rec, fill };
+}
+
 // ---------- reducer ----------
 const TRADE_PHASES: Phase[] = ['TEAM_DRAW', 'WAIT_ROLL', 'MOVING', 'BUY_DECISION', 'CARD', 'MINIGAME', 'END_TURN'];
 
@@ -779,41 +826,47 @@ function run(c: Ctx, a: Action) {
       tradeStock(c, p, a.sector, a.qty);
       return;
     }
-    case 'boss:trade': {
-      if (!TRADE_PHASES.includes(s.phase)) fail('market closed');
-      const b = s.players[a.playerId];
-      if (!b || b.role !== 'boss') fail('boss only');
-      if (s.step < (s.boss.nextTradeStep ?? 0)) fail('cooldown');
-      if (!(a.amount > 0) || !SECTORS.includes(a.sector)) fail('bad order');
+    case 'boss:open': {
+      const b = bossTrader(c, a.playerId, a.sector);
+      if (a.side !== 'long' && a.side !== 'short') fail('bad order');
+      if (!(a.amount > 0)) fail('bad order');
       if (g.boss.maxTrade && a.amount > g.boss.maxTrade) fail('over trade limit');
+      const held = b.shares[a.sector];
+      if (a.side === 'long' ? held < 0 : held > 0) fail('close first');
       const price = s.stocks[a.sector].price;
-      let shares = Math.floor(a.amount / price);
-      // selling past zero opens a short; the limit is a fixed share count (shortLimit at the opening price),
-      // so a falling price doesn't keep widening it
-      if (a.side === 'sell') {
+      let shares: number;
+      // a long is judged by the amount asked (its impact is set before shrinking to fit the fill)
+      const size = a.side === 'long' ? a.amount : undefined;
+      if (a.side === 'long') {
+        // the whale eats his own impact: sized so the average fill fits the amount
+        const est = Math.floor(a.amount / price);
+        shares = Math.floor(a.amount / (price * (1 + bossImpact(Math.round(est * price), 'buy', g) / 2)));
+      } else {
+        // the short limit is a fixed share count (shortLimit at the opening price), so a falling price doesn't widen it
         const maxShort = Math.floor((g.boss.shortLimit ?? 0) / g.stock.sectors[a.sector].open);
-        const held = b.shares[a.sector];
-        shares = Math.min(shares, Math.max(0, held) + Math.max(0, maxShort + Math.min(0, held)));
+        shares = Math.min(Math.floor(a.amount / price), maxShort + held);
+        if (shares < 1 && Math.floor(a.amount / price) >= 1) fail('over short limit');
       }
-      if (shares < 1) fail(a.side === 'sell' && g.boss.shortLimit ? 'over short limit' : 'amount too small');
-      const impact = bossImpact(Math.round(shares * price), a.side, g);
-      // the whale eats his own impact: filled at the average of the before/after price
-      const fill = price * (1 + impact / 2);
-      if (a.side === 'buy') shares = Math.floor(a.amount / fill);
       if (shares < 1) fail('amount too small');
-      const v = Math.round(shares * fill);
-      if (a.side === 'buy' && b.cash < v) fail('not enough chips');
-      const emp = holders(s); // employees and their family both feel the whale
-      const held = emp.reduce((x, p) => x + p.shares[a.sector], 0);
-      b.cash += a.side === 'buy' ? -v : v;
-      b.shares[a.sector] += a.side === 'buy' ? shares : -shares;
-      setPrice(s, g, a.sector, price * (1 + impact)); touchHistory(s, a.sector);
-      const after = s.stocks[a.sector].price;
-      s.boss.nextTradeStep = s.step + (g.boss.cooldownTurns ?? 3);
-      const rec = { step: s.step, round: s.round, sector: a.sector, side: a.side, amount: v, priceBefore: price, pctImpact: impact, affected: emp.filter(p => p.shares[a.sector] > 0).length, empDelta: Math.round(held * (after - price)) };
-      s.boss.records.push(rec);
-      log(c, 'bossTrade', rec);
-      if ((a.side === 'buy' ? a.amount : shares * price) >= g.boss.rumorThreshold) c.fx.push({ type: 'fx:rumor', duration: 0 });
+      const { fill } = bossFill(c, b, a.sector, a.side === 'long' ? 'buy' : 'sell', shares, 'open', { size });
+      const avg = (s.boss.avg ??= {});
+      const was = Math.abs(held);
+      avg[a.sector] = ((avg[a.sector] ?? fill) * was + fill * shares) / (was + shares);
+      return;
+    }
+    case 'boss:close': {
+      const b = bossTrader(c, a.playerId, a.sector);
+      const held = b.shares[a.sector];
+      if (!held) fail('no position');
+      if (!(a.fraction > 0 && a.fraction <= 1)) fail('bad order');
+      const price = s.stocks[a.sector].price;
+      // capped at maxTrade like an open: impact is capped per order, so one huge close would undo
+      // several capped pumps for a fraction of their price move
+      const cap = g.boss.maxTrade ? Math.max(1, Math.floor(g.boss.maxTrade / price)) : Infinity;
+      const qty = Math.min(cap, Math.abs(held), Math.max(1, Math.round(Math.abs(held) * a.fraction)));
+      const entry = s.boss.avg?.[a.sector] ?? price; // old saves have no average: count from here
+      bossFill(c, b, a.sector, held > 0 ? 'sell' : 'buy', qty, 'close', { entry });
+      if (!b.shares[a.sector] && s.boss.avg) delete s.boss.avg[a.sector];
       return;
     }
     case 'boss:gift': {
