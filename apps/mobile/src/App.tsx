@@ -209,6 +209,20 @@ function useGameCfg(): GameConfig | null {
   return g;
 }
 
+interface Holding { qty: number; avg: number; pnl: number; pct: number }
+/** The player's long position in `sec` valued at `price`; null when flat (or bought before costs were tracked). */
+const holdingOf = (p: Player, sec: Sector, price: number): Holding | null => {
+  const qty = p.shares[sec]; const cost = p.cost?.[sec];
+  if (qty <= 0 || !cost) return null;
+  const avg = cost / qty;
+  return { qty, avg, pnl: qty * price - cost, pct: (price / avg - 1) * 100 };
+};
+const signed = (n: number) => (Math.round(n) > 0 ? '+' : Math.round(n) < 0 ? '-' : '') + fmt(Math.abs(n));
+/** Unrealised P&L, coloured by the Taiwan convention (red up, green down). */
+const Pnl = ({ h }: { h: Holding }) => (
+  <span className={h.pnl >= 0 ? 'up' : 'down'}>{signed(h.pnl)}({h.pnl >= 0 ? '+' : '-'}{fmtPct(h.pct)})</span>
+);
+
 function StockTab({ state, player }: { state: GameState; player: Player }) {
   const [msg, setMsg] = useState('');
   const g = useGameCfg();
@@ -230,16 +244,18 @@ function StockTab({ state, player }: { state: GameState; player: Player }) {
         const prev = candles.length > 1 ? candles[candles.length - 2].c : st.history[0];
         const chg = ((p - prev) / prev) * 100;
         const isOpen = open === sec;
+        const h = holdingOf(player, sec, p);
         return (
           <div className={'card stock' + (isOpen ? ' open' : '')} key={sec}>
             <button className="stockhead" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : sec)}>
-              <div className="grow"><b>{SECTOR_NAME[sec]}</b><div className="mut">持有 {player.shares[sec]} 股</div></div>
+              <div className="grow"><b>{SECTOR_NAME[sec]}</b><div className="mut">持有 {player.shares[sec]} 股{h && ` · 均價 ${fmt(h.avg)}`}</div></div>
               <div style={{ textAlign: 'right' }}><b>{fmt(p)}</b>
                 <div className={chg >= 0 ? 'up' : 'down'}>{chg >= 0 ? '▲' : '▼'}{fmtPct(chg)}</div></div>
               <span className="chev">›</span>
             </button>
             {isOpen && <>
               <KLine candles={candles} />
+              {h && <div className="posline mut">成本 {fmt(h.avg)} → 現價 {fmt(p)} · 損益 <Pnl h={h} /></div>}
               <div className="row">
                 {[1, 10].map(q => <button key={'b' + q} className="b g" disabled={closed} onClick={() => trade(sec, q)}>買 {q}</button>)}
                 <button className="b g" disabled={closed || most(p) < 1} onClick={() => trade(sec, most(p))}>全買</button>
@@ -267,7 +283,14 @@ function MeTab({ state, player }: { state: GameState; player: Player }) {
         <div className="row"><span>地產({state.properties.filter(x => x.ownerId === player.id).length} 塊)</span><b style={{ textAlign: 'right' }}><Gf v={landValue(state, player)} /></b></div>
         <div className="row"><span>總資產</span><b style={{ textAlign: 'right' }}><Gf v={netOf(state, player)} /></b></div>
       </div>
-      <div className="card"><h2>持股</h2>{SECTORS.map(s => <div className="row" key={s}><span>{SECTOR_NAME[s]}</span><span style={{ textAlign: 'right' }}>{player.shares[s]} 股</span></div>)}</div>
+      <div className="card"><h2>持股</h2>{SECTORS.map(s => {
+        const h = holdingOf(player, s, state.stocks[s].price);
+        return (
+          <div className="row" key={s}><span>{SECTOR_NAME[s]}</span>
+            <span style={{ textAlign: 'right' }}>{player.shares[s]} 股{h && <div className="mut">均價 {fmt(h.avg)} · <Pnl h={h} /></div>}</span>
+          </div>
+        );
+      })}</div>
       {!asPlayer && <button className="b" onClick={() => { setToken(null); location.reload(); }}>換人登入</button>}
     </>
   );

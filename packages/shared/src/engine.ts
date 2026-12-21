@@ -340,9 +340,14 @@ function tradeStock(c: Ctx, p: Player, sector: Sector, qty: number, soft = false
   if (qty > 0) {
     if (p.cash < 0 || p.cash < value) return bad('insufficient cash');
     p.cash -= value; p.shares[sector] += qty;
+    p.cost = { ...p.cost, [sector]: (p.cost?.[sector] ?? 0) + value };
   } else {
-    if (p.shares[sector] < -qty) return bad('not enough shares');
+    const held = p.shares[sector];
+    if (held < -qty) return bad('not enough shares');
     p.cash += value; p.shares[sector] += qty;
+    // selling keeps the average cost: drop the sold shares' share of the basis
+    const { [sector]: basis = 0, ...rest } = p.cost ?? {};
+    p.cost = p.shares[sector] ? { ...rest, [sector]: Math.round(basis * p.shares[sector] / held) } : rest;
   }
   const impact = crowdImpact(before * Math.abs(qty), qty > 0 ? 'buy' : 'sell', g);
   if (impact) { setPrice(s, g, sector, before * (1 + impact)); touchHistory(s, sector); }
@@ -977,8 +982,8 @@ export function snapshotFor(state: GameState, viewer: string): any {
   const players: Record<string, Player> = {};
   for (const [id, p] of Object.entries(state.players)) {
     if (id === viewer) players[id] = p;
-    else if (picksBuyer && p.role === 'staff' && p.teamId === me?.teamId) players[id] = { ...p, shares: zeroShares() };
-    else players[id] = { ...p, cash: 0, shares: zeroShares() };
+    else if (picksBuyer && p.role === 'staff' && p.teamId === me?.teamId) players[id] = { ...p, shares: zeroShares(), cost: undefined };
+    else players[id] = { ...p, cash: 0, shares: zeroShares(), cost: undefined };
   }
   return {
     ...state, whale, players, rngState: 0, deckGood: [], deckOther: [], deckMacro: [], log: [],

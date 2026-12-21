@@ -8,6 +8,8 @@ export type Phase =
 export interface Player {
   id: string; name: string; role: 'staff' | 'boss' | 'family'; teamId: string | null; avatarUrl: string;
   cash: number; shares: Record<Sector, number>;
+  /** GF paid for each sector's current holding (average-cost basis); unset when flat or in old saves */
+  cost?: Partial<Record<Sector, number>>;
   status: 'active' | 'jail' | 'hospital';
   heldUntilStep?: number;
   connected: boolean;

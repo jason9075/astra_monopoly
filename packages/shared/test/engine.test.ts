@@ -197,6 +197,27 @@ describe('trading rules', () => {
     expect(step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -3 }).error).toBeUndefined();
     expect(step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -4 }).error).toBe('not enough shares');
   });
+  it('tracks the average cost of a holding: buys add, sells keep the average, flat clears it', () => {
+    let s = start();
+    const p = Object.values(s.players).find(x => x.role === 'staff' && x.teamId)!;
+    let cash = p.cash;
+    s = step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: 1 }).state;
+    const paid1 = cash - s.players[p.id].cash; cash = s.players[p.id].cash;
+    s = step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: 3 }).state;
+    expect(s.players[p.id].shares.TECH).toBe(4);
+    const paid2 = cash - s.players[p.id].cash;
+    expect(s.players[p.id].cost?.TECH).toBe(paid1 + paid2);
+    const r = step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -2 });
+    expect(r.error).toBeUndefined(); s = r.state;
+    expect(s.players[p.id].cost?.TECH).toBe(Math.round((paid1 + paid2) / 2));
+    s = step(s, { type: 'stock:trade', playerId: p.id, sector: 'TECH', qty: -2 }).state;
+    expect(s.players[p.id].cost?.TECH).toBeUndefined();
+    // other players never see your cost basis
+    const other = Object.values(s.players).find(x => x.role === 'staff' && x.id !== p.id)!;
+    s = step(s, { type: 'stock:trade', playerId: p.id, sector: 'FIN', qty: 1 }).state;
+    expect(snapshotFor(s, other.id).players[p.id].cost).toBeUndefined();
+    expect(snapshotFor(s, p.id).players[p.id].cost?.FIN).toBeGreaterThan(0);
+  });
   it('crowd orders move the price and fill at the average, so a round trip loses a little', () => {
     let s = start();
     const p = Object.values(s.players).find(x => x.role === 'staff' && x.teamId)!;
