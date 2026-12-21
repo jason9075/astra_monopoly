@@ -45,8 +45,8 @@ const dayMove = (state: GameState, s: Sector) => {
 };
 
 /**
- * Gary's futures-style desk: account summary, open positions with close buttons, and an order
- * ticket (做多 / 做空). A position must be closed before trading the other way; every order,
+ * Gary's futures-style desk: account summary, an order ticket (做多 / 做空), and open positions
+ * with close buttons. A position must be closed before trading the other way; every order,
  * opening or closing, starts the cooldown.
  */
 export function BossPanel({ state, player }: { state: GameState; player: Player }) {
@@ -99,6 +99,54 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         <div className="mut" style={{ marginTop: 8 }}>{cooling ? <b className="cd">⏳ 再 {wait} 回合可下單</b> : <b className="ready">✅ 可下單</b>} · 開倉、平倉都會冷卻 {rules.boss.cooldownTurns ?? 3} 回合</div>
       </div>
 
+      <div className="card"><h2>下單</h2>
+        <ul className="sector-list" aria-label="選擇產業">{SECTORS.map(s => {
+          const move = dayMove(state, s);
+          const shares = player.shares[s];
+          return (
+            <li key={s}>
+              <button className="sector-option" aria-pressed={s === sector} onClick={() => setSector(s)}>
+                <span>
+                  {NAME[s]}
+                  {shares !== 0 && <span className={'tag ' + (shares > 0 ? 'long' : 'short')}>
+                    {shares > 0 ? '多' : '空'}
+                  </span>}
+                </span>
+                <b>{f(state.stocks[s].price)}</b>
+                <small className={move > 0 ? 'up' : move < 0 ? 'down' : 'mut'}>
+                  {move >= 0 ? '▲' : '▼'}{fmtPct(move * 100)}
+                </small>
+                <small className="mut">👥{crowd?.[s].people ?? 0}</small>
+              </button>
+            </li>
+          );
+        })}</ul>
+        <div className="bossform">
+          <label className="mut" htmlFor="boss-order-amount">下單金額（GF）</label>
+          <input id="boss-order-amount" type="number" inputMode="numeric"
+            value={amount} step={1000} max={rules.boss.maxTrade}
+            onChange={e => setAmount(Math.min(maxTrade, Number(e.target.value)))} />
+          <div className="row">{AMOUNT_PRESETS.filter(v => v <= maxTrade).map(v => (
+            <button key={v} className={'b' + (amount === v ? ' y' : '')} onClick={() => setAmount(v)}>{f(v)}</button>))}</div>
+        </div>
+        <div className="ticket">
+          <div>
+            <button className="b long" disabled={cooling || blocked('long') || long.qty < 1} onClick={() => open('long')}>做多</button>
+            <div className="mut">{blocked('long') ? '先平空單' : `約 ${long.qty} 口 @${f(long.fill)} · ▲${fmtPct(long.impact * 100)}`}</div>
+          </div>
+          <div>
+            <button className="b short" disabled={cooling || blocked('short') || short.qty < 1} onClick={() => open('short')}>做空</button>
+            <div className="mut">{blocked('short') ? '先平多單' : short.qty < 1 ? '放空額度用完了' : `約 ${short.qty} 口 @${f(short.fill)} · ▼${fmtPct(-short.impact * 100)}`}</div>
+          </div>
+        </div>
+        <div className="mut" style={{ marginTop: 8 }}>
+          {NAME[sector]} 還能放空 {shortRoom} 口 · 👥 散戶 {crowd?.[sector].people ?? 0} 人持有 {crowd?.[sector].shares ?? 0} 股
+          {amount >= rules.boss.rumorThreshold && ' · ⚠️ 主畫面會跳「傳聞主力動手了」'}
+        </div>
+        {msg && <div className="mut" style={{ marginTop: 6 }}><b>{msg}</b></div>}
+        <div className="mut" style={{ fontSize: 12, marginTop: 8 }}>💡 1 口 = 1 股。成交價是下單前後的平均價(大單自己吃滑價);單筆上限 <Gf v={rules.boss.maxTrade ?? 0} />,影響上限 {Math.round(rules.boss.maxImpact * 100)}%。股價每天會慢慢回到合理價,要連續出手才撐得住;拉抬後散戶追高會推得更高,再平倉倒給他們。要反手得先平倉。</div>
+      </div>
+
       <div className="card"><h2>部位</h2>
         {!pos.length && <div className="mut">目前空手</div>}
         {pos.map(p => {
@@ -119,39 +167,6 @@ export function BossPanel({ state, player }: { state: GameState; player: Player 
         })}
       </div>
 
-      <div className="card"><h2>下單</h2>
-        <div className="secgrid">{SECTORS.map(s => {
-          const m = dayMove(state, s), h = player.shares[s];
-          return (
-            <button key={s} className={'sec' + (s === sector ? ' on' : '')} onClick={() => setSector(s)}>
-              <span>{NAME[s]}{h ? <i className={'tag ' + (h > 0 ? 'long' : 'short')}>{h > 0 ? '多' : '空'}</i> : null}</span>
-              <b>{f(state.stocks[s].price)}</b>
-              <small><span className={m > 0 ? 'up' : m < 0 ? 'down' : 'mut'}>{m >= 0 ? '▲' : '▼'}{fmtPct(m * 100)}</span> <span className="mut">👥{crowd?.[s].people ?? 0}</span></small>
-            </button>);
-        })}</div>
-        <div className="bossform">
-          <input type="number" inputMode="numeric" value={amount} step={1000} max={rules.boss.maxTrade}
-            onChange={e => setAmount(Math.min(maxTrade, Number(e.target.value)))} />
-          <div className="row">{AMOUNT_PRESETS.filter(v => v <= maxTrade).map(v => (
-            <button key={v} className={'b' + (amount === v ? ' y' : '')} onClick={() => setAmount(v)}>{f(v)}</button>))}</div>
-        </div>
-        <div className="row ticket">
-          <div>
-            <button className="b long" disabled={cooling || blocked('long') || long.qty < 1} onClick={() => open('long')}>做多</button>
-            <div className="mut">{blocked('long') ? '先平空單' : `約 ${long.qty} 口 @${f(long.fill)} · ▲${fmtPct(long.impact * 100)}`}</div>
-          </div>
-          <div>
-            <button className="b short" disabled={cooling || blocked('short') || short.qty < 1} onClick={() => open('short')}>做空</button>
-            <div className="mut">{blocked('short') ? '先平多單' : short.qty < 1 ? '放空額度用完了' : `約 ${short.qty} 口 @${f(short.fill)} · ▼${fmtPct(-short.impact * 100)}`}</div>
-          </div>
-        </div>
-        <div className="mut" style={{ marginTop: 8 }}>
-          {NAME[sector]} 還能放空 {shortRoom} 口 · 👥 散戶 {crowd?.[sector].people ?? 0} 人持有 {crowd?.[sector].shares ?? 0} 股
-          {amount >= rules.boss.rumorThreshold && ' · ⚠️ 主畫面會跳「傳聞主力動手了」'}
-        </div>
-        {msg && <div className="mut" style={{ marginTop: 6 }}><b>{msg}</b></div>}
-        <div className="mut" style={{ fontSize: 12, marginTop: 8 }}>💡 1 口 = 1 股。成交價是下單前後的平均價(大單自己吃滑價);單筆上限 <Gf v={rules.boss.maxTrade ?? 0} />,影響上限 {Math.round(rules.boss.maxImpact * 100)}%。股價每天會慢慢回到合理價,要連續出手才撐得住;拉抬後散戶追高會推得更高,再平倉倒給他們。要反手得先平倉。</div>
-      </div>
       <AlmsBox state={state} player={player} />
       {state.phase === 'MINIGAME' && state.minigame?.kind === 'catch' && <BombBtn />}
     </>
